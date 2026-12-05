@@ -11,6 +11,7 @@ import pytest
 from xknx import XKNX
 from xknx.exceptions import (
     CommunicationError,
+    ConfirmationError,
     ManagementConnectionError,
     ManagementConnectionRefused,
 )
@@ -257,6 +258,134 @@ async def test_peer_disconnect_stops_pending_send_even_with_completed_waiters(
     await _assert_closed(peer, connection, by_peer=True)
 
 
+class _ConfirmingBus:
+    """A real xknx whose interface confirms every frame: the T_Connect negatively when
+    ``negative`` (no device on the bus took it)."""
+
+    def __init__(self, *, negative: bool) -> None:
+        from types import SimpleNamespace
+
+        self.xknx = XKNX()
+        self.negative = negative
+        self.sent: list[object] = []
+        self.xknx.knxip_interface = SimpleNamespace(send_cemi=self._send_cemi)  # type: ignore[assignment]
+
+    async def _send_cemi(self, cemi: object) -> None:
+        from dataclasses import replace
+
+        from xknx.cemi import CEMIFrame, CEMILData, CEMIMessageCode
+
+        assert isinstance(cemi, CEMIFrame) and isinstance(cemi.data, CEMILData)
+        self.sent.append(cemi.data.tpci)
+        negative = self.negative and isinstance(cemi.data.tpci, tpci.TConnect)
+        data = CEMILData(
+            flags=replace(cemi.data.flags, confirm_error=negative),
+            src_addr=cemi.data.src_addr,
+            dst_addr=cemi.data.dst_addr,
+            tpci=cemi.data.tpci,
+            payload=cemi.data.payload,
+        )
+        self.xknx.cemi_handler.handle_cemi_frame(
+            CEMIFrame(code=CEMIMessageCode.L_DATA_CON, data=data)
+        )
+
+
+async def test_a_connection_no_device_took_fails_at_its_first_exchange() -> None:
+    bus = _ConfirmingBus(negative=True)
+    connection = await bus.xknx.management.connect(_ADDRESS, rate_limit=0)
+    # At once, as unanswered: without sending the frame and waiting for its ACKs.
+    with pytest.raises(ManagementAckTimeout, match="no device on the bus took"):
+        await connection.request(apci.DeviceDescriptorRead(descriptor=0))
+    assert not any(isinstance(sent, tpci.TDataConnected) for sent in bus.sent)
+    await bus.xknx.management.disconnect(_ADDRESS)
+    assert not management_transport._UNCONFIRMED
+
+
+@pytest.mark.parametrize("negative", [False, True])
+async def test_the_address_check_takes_an_unconfirmed_connection_for_a_free_address(
+    negative: bool,
+) -> None:
+    from xknx.management.procedures.network.nm_individual_address_check import (
+        nm_individual_address_check,
+    )
+
+    bus = _ConfirmingBus(negative=negative)
+    assert await nm_individual_address_check(bus.xknx, _ADDRESS) is False
+    # Without the negative confirmation the frame went out and was repeated unacknowledged.
+    frames = [sent for sent in bus.sent if isinstance(sent, tpci.TDataConnected)]
+    assert len(frames) == (0 if negative else 4)
+
+
+async def test_devices_that_take_a_connection_without_confirming_it() -> None:
+    bus = _ConfirmingBus(negative=True)
+    with management_transport.negative_connect_confirmations(
+        bus.xknx, _ADDRESS, "M-0009_A-2077-11-1234"
+    ):
+        connection = await bus.xknx.management.connect(_ADDRESS, rate_limit=0)
+        # The frame goes out (and, unanswered here, is repeated).
+        with pytest.raises(ManagementAckTimeout):
+            await connection.send_data(_WRITE)
+    assert any(isinstance(sent, tpci.TDataConnected) for sent in bus.sent)
+    assert not management_transport._ACCEPTING
+    # Not for other applications, nor without one.
+    for application in ("M-0009_A-2079-11-1234", None):
+        with management_transport.negative_connect_confirmations(
+            bus.xknx, _ADDRESS, application
+        ):
+            assert not management_transport._ACCEPTING
+
+
+async def test_the_t_disconnect_of_a_failed_exchange_goes_before_a_new_t_connect() -> (
+    None
+):
+    # through xknx's real cEMI handler: its send lock orders the frames as they are awaited
+    bus = _ConfirmingBus(negative=False)
+    connection = await bus.xknx.management.connect(_ADDRESS, rate_limit=0)
+    with pytest.raises(ManagementAckTimeout):
+        await connection.request(apci.DeviceDescriptorRead(descriptor=0))
+    await bus.xknx.management.disconnect(_ADDRESS)
+    await bus.xknx.management.connect(_ADDRESS, rate_limit=0)
+    assert [type(sent).__name__ for sent in bus.sent] == [
+        "TConnect",
+        *["TDataConnected"] * (management.MANAGEMENT_MAX_REPETITIONS + 1),
+        "TDisconnect",
+        "TConnect",
+    ]
+    await bus.xknx.management.disconnect(_ADDRESS)
+
+
+async def test_a_t_connect_from_the_connected_device_is_ignored() -> None:
+    from xknx.cemi import CEMIFrame, CEMILData, CEMIMessageCode
+
+    bus = _ConfirmingBus(negative=False)
+    connection = await bus.xknx.management.connect(_ADDRESS, rate_limit=0)
+
+    def t_connect(source: IndividualAddress) -> CEMIFrame:
+        return CEMIFrame(
+            code=CEMIMessageCode.L_DATA_IND,
+            data=CEMILData.init_from_telegram(
+                Telegram(
+                    destination_address=bus.xknx.current_address,
+                    tpci=tpci.TConnect(),
+                ),
+                src_addr=source,
+            ),
+        )
+
+    bus.sent.clear()
+    bus.xknx.cemi_handler.handle_cemi_frame(t_connect(_ADDRESS))
+    await asyncio.sleep(0.01)
+    # neither refused with a T_Disconnect nor closed
+    assert not bus.sent
+    assert connection._connected
+    assert bus.xknx.connection_manager.cemi_count_incoming == 1
+    # one from another device is refused, as xknx does
+    bus.xknx.cemi_handler.handle_cemi_frame(t_connect(IndividualAddress("1.3.40")))
+    await asyncio.sleep(0.01)
+    assert bus.sent == [tpci.TDisconnect()]
+    await bus.xknx.management.disconnect(_ADDRESS)
+
+
 @pytest.mark.parametrize("answers", [False, True])
 async def test_individual_address_check(answers: bool) -> None:
     """NM_IndividualAddress_Check: an address nothing answers at is free, also after the
@@ -338,6 +467,120 @@ async def test_send_failure_closes_connection(wait_for_ack: bool) -> None:
     peer.on_data = fail
     with pytest.raises(ManagementConnectionError, match="interface unavailable"):
         await connection.send_data(_WRITE, wait_for_ack=wait_for_ack)
+    await _assert_closed(peer, connection)
+
+
+async def test_a_frame_the_interface_did_not_confirm_is_repeated() -> None:
+    peer = _Peer()
+    connection = await peer.connect()
+
+    def respond(telegram: Telegram) -> None:
+        if len(peer.sequences) == 1:
+            # lost by the interface: no L_Data.con, so no ACK either
+            raise ConfirmationError("L_DATA_CON Data Link Layer confirmation timed out")
+        peer.ack(telegram)
+
+    peer.on_data = respond
+    await connection.send_data(_WRITE)
+    await connection.send_data(_WRITE)
+    assert peer.sequences == [0, 0, 1]
+    assert not any(isinstance(t.tpci, tpci.TDisconnect) for t in peer.sent)
+    await connection.disconnect()
+
+
+async def test_an_ack_of_a_frame_without_confirmation_is_taken() -> None:
+    peer = _Peer()
+    connection = await peer.connect()
+
+    def respond(telegram: Telegram) -> None:
+        # the device took it, only the interface's confirmation got lost
+        peer.ack(telegram)
+        raise ConfirmationError("L_DATA_CON Data Link Layer confirmation timed out")
+
+    peer.on_data = respond
+    await connection.send_data(_WRITE)
+    assert peer.sequences == [0]
+    await connection.disconnect()
+
+
+async def test_a_restart_the_device_acked_without_confirmation_is_sent(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """#390: the interface the connection runs through acknowledges its restart and restarts
+    before its L_Data.con; the ACK shows the restart arrived."""
+    peer = _Peer()
+    connection = await peer.connect()
+
+    def respond(telegram: Telegram) -> None:
+        peer.ack(telegram)
+        raise ConfirmationError("L_DATA_CON Data Link Layer confirmation timed out")
+
+    peer.on_data = respond
+    programmer = DeviceProgrammer(XknxBusConnection(connection))
+    with caplog.at_level(logging.INFO):
+        await programmer.restart()
+    assert peer.sequences == [0]
+    assert "unexpected ACK" not in caplog.text
+    assert "the device acknowledged it" in caplog.text
+    await connection.disconnect()
+
+
+async def test_an_unconfirmed_frame_sent_without_ack_fails_without_an_ack() -> None:
+    peer = _Peer()
+    connection = await peer.connect()
+
+    def fail(_: Telegram) -> None:
+        raise ConfirmationError("L_DATA_CON Data Link Layer confirmation timed out")
+
+    peer.on_data = fail
+    with pytest.raises(
+        ManagementConnectionError, match=r"sequence 0 .*confirmation timed out"
+    ):
+        await connection.send_data(apci.Restart(), wait_for_ack=False)
+    assert peer.sequences == [0]
+    await _assert_closed(peer, connection)
+
+
+async def test_a_nak_does_not_stand_for_a_confirmation() -> None:
+    peer = _Peer()
+    connection = await peer.connect()
+
+    def nak(telegram: Telegram) -> None:
+        assert isinstance(telegram.tpci, tpci.TDataConnected)
+        peer.receive(tpci.TNak(telegram.tpci.sequence_number))
+        raise ConfirmationError("L_DATA_CON Data Link Layer confirmation timed out")
+
+    peer.on_data = nak
+    with pytest.raises(ManagementConnectionError, match="confirmation timed out"):
+        await connection.send_data(apci.Restart(), wait_for_ack=False)
+    await _assert_closed(peer, connection)
+
+
+async def test_a_frame_sent_without_ack_takes_its_ack_quietly(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    peer = _Peer()
+    connection = await peer.connect()
+    peer.on_data = peer.ack
+    with caplog.at_level(logging.WARNING):
+        await connection.send_data(apci.Restart(), wait_for_ack=False)
+    assert "unexpected ACK" not in caplog.text
+    await connection.disconnect()
+
+
+async def test_a_frame_never_confirmed_closes_the_connection() -> None:
+    peer = _Peer()
+    connection = await peer.connect()
+
+    def fail(_: Telegram) -> None:
+        raise ConfirmationError("L_DATA_CON Data Link Layer confirmation timed out")
+
+    peer.on_data = fail
+    with pytest.raises(
+        ManagementConnectionError, match=r"sequence 0 .*confirmation timed out"
+    ):
+        await connection.send_data(_WRITE)
+    assert peer.sequences == [0, 0, 0, 0]
     await _assert_closed(peer, connection)
 
 

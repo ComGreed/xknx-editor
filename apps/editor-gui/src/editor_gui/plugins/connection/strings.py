@@ -36,6 +36,23 @@ class ConnectionStrings:
         return _("Gateway IP")
 
     @property
+    def SETTING_GATEWAY_IP_HINT(self) -> str:
+        return _(
+            "An open connection to the gateway connects to the new address once it is entered."
+        )
+
+    @property
+    def SETTING_USE_PROJECT_BUS_CONNECTION(self) -> str:
+        return _("Use the Project's Bus Connection")
+
+    @property
+    def SETTING_USE_PROJECT_BUS_CONNECTION_HINT(self) -> str:
+        return _(
+            "While a project is open whose backbone line has a Bus Connection (Topology), the "
+            "connection goes through it instead of the gateway set here."
+        )
+
+    @property
     def SETTING_USB_INTERFACE(self) -> str:
         return _("USB Interface")
 
@@ -300,6 +317,11 @@ class ConnectionStrings:
         return _("Mask Version: {mask}")
 
     @property
+    def USB_MEDIUM(self) -> str:
+        # {medium}: TP or RF, as lines name their medium
+        return _("Medium: {medium}")
+
+    @property
     def USB_ADDRESS_LABEL(self) -> str:
         return _("Individual Address")
 
@@ -325,6 +347,19 @@ class ConnectionStrings:
     @property
     def USB_ADDRESS_INVALID(self) -> str:
         return _("{address} is not an individual address (area.line.device).")
+
+    @property
+    def USB_ADDRESS_COUPLER(self) -> str:
+        return _(
+            "{address} is the address of a coupler (device address 0); a USB interface "
+            "can't have it."
+        )
+
+    @property
+    def USB_ADDRESS_DEFAULT(self) -> str:
+        return _(
+            "{address} is the default individual address; a USB interface can't have it."
+        )
 
     @property
     def USB_ADDRESS_BUSY(self) -> str:
@@ -356,6 +391,268 @@ class ConnectionStrings:
             "This interface forgets its individual address when unplugged, so it is set "
             "again on every connect."
         )
+
+    @property
+    def USB_DOMAIN_ADDRESS_LABEL(self) -> str:
+        return _("Domain Address")
+
+    @property
+    def USB_DOMAIN_ADDRESS_FROM_LINE(self) -> str:
+        # a drop-down of the project's RF lines; choosing one fills in its domain address
+        return _("From Line")
+
+    @property
+    def USB_DOMAIN_ADDRESS_HINT(self) -> str:
+        return _(
+            "The interface sends with this domain address and receives only the telegrams of "
+            "devices with it."
+        )
+
+    @property
+    def USB_DOMAIN_ADDRESS_INVALID(self) -> str:
+        return _(
+            "{address} is not an RF domain address (4 and 8 hexadecimal digits, e.g. "
+            "0001:23456789)."
+        )
+
+    @property
+    def USB_DOMAIN_ADDRESS_BUSY(self) -> str:
+        return _("The domain address of the interface is being set.")
+
+    @property
+    def USB_NOT_RF(self) -> str:
+        return _("The connected USB interface is not a KNX RF interface.")
+
+    @property
+    def USB_DOMAIN_ADDRESS_FAILED(self) -> str:
+        return _("The domain address could not be set: {error}")
+
+    @property
+    def USB_DOMAIN_ADDRESS_SETTING(self) -> str:
+        return _("Setting the domain address…")
+
+    @property
+    def SETTING_USB_LOCAL_DEVICE(self) -> str:
+        return _("Local Device Access")
+
+    @property
+    def SETTING_USB_LOCAL_DEVICE_HINT(self) -> str:
+        return _(
+            "Connects to the KNX device the USB interface is part of (e.g. an actuator with a "
+            "USB port of its own) instead of the bus. Only this device can then be reached, "
+            "for downloads and readouts; group telegrams, broadcasts and the bus monitor are "
+            "not available. Needs a cEMI interface."
+        )
+
+    @property
+    def USB_LOCAL_DEVICE_OPTION(self) -> str:
+        # a checkbox: connect through the cEMI transport layer instead of to the bus
+        return _("Connect to the interface's own device (local device access)")
+
+    @property
+    def STATUS_LOCAL_DEVICE(self) -> str:
+        # {target}: the USB interface, e.g. "KNX-USB Interface (USB)"; {address}: the
+        # individual address of its own device
+        return _("{target}, local device access to {address}")
+
+    @property
+    def LOCAL_DEVICE_ADDRESS_UNKNOWN(self) -> str:
+        # stands for the individual address of the interface's own device when it is unknown
+        return _("(address unknown)")
+
+    @property
+    def USB_LOCAL_DEVICE_DETAILS(self) -> str:
+        return _("Local device access: only this device is reached")
+
+    @property
+    def USB_LOCAL_DEVICE_SWITCHING(self) -> str:
+        return _("Switching the connection…")
+
+    @property
+    def USB_LOCAL_DEVICE_FAILED(self) -> str:
+        return _("The connection could not be switched: {error}")
+
+    @property
+    def USB_LOCAL_DEVICE_BUSY(self) -> str:
+        return _("The connection of the interface is being switched.")
+
+    @property
+    def LOCAL_DEVICE_OTHER_DEVICE(self) -> str:
+        # {local}: the individual address of the USB interface's own device
+        return _(
+            "Through local device access only the USB interface's own device {local} can be "
+            "reached, not {address}."
+        )
+
+    @property
+    def LOCAL_DEVICE_NO_GROUP_TELEGRAMS(self) -> str:
+        return _(
+            "Through local device access only the USB interface's own device {local} can be "
+            "reached: group telegrams can't be sent."
+        )
+
+    @property
+    def LOCAL_DEVICE_NO_BROADCASTS(self) -> str:
+        return _(
+            "Through local device access only the USB interface's own device {local} can be "
+            "reached: broadcasts can't be sent."
+        )
+
+    @property
+    def LOCAL_DEVICE_NO_BUS_MONITOR(self) -> str:
+        return _(
+            "Through local device access only the USB interface's own device {local} can be "
+            "reached: the bus monitor can't run."
+        )
+
+    @property
+    def LOCAL_DEVICE_SCAN_RANGE(self) -> str:
+        return _(
+            "Through local device access only the USB interface's own device {local} can be "
+            "reached: scan from {local} to {local}."
+        )
+
+    @property
+    def IP_SERVER_HEADER(self) -> str:
+        return _("KNXnet/IP Server")
+
+    @property
+    def IP_SERVER_ENABLED(self) -> str:
+        # a checkbox
+        return _("Run a KNXnet/IP server for other tools (USB to IP bridge)")
+
+    @property
+    def IP_SERVER_HINT(self) -> str:
+        return _(
+            "Other tools (another editor, Home Assistant, a commissioning tool) connect to it "
+            "over the network and use this USB interface as a KNXnet/IP interface. Each tunnel "
+            "gets one of the tunnel addresses, which have to be free addresses of the "
+            "interface's line. It runs while the editor is connected to the bus through the "
+            "interface, and opens a network port: turn it on only where that is wanted."
+        )
+
+    @property
+    def IP_SERVER_PORT(self) -> str:
+        return _("Port")
+
+    @property
+    def IP_SERVER_LISTEN(self) -> str:
+        return _("Listen On")
+
+    @property
+    def IP_SERVER_LISTEN_ALL(self) -> str:
+        return _("All network interfaces")
+
+    @property
+    def IP_SERVER_LISTEN_LOCAL(self) -> str:
+        return _("This computer only")
+
+    @property
+    def IP_SERVER_DISCOVERY(self) -> str:
+        # a checkbox: the server answers the searches of KNXnet/IP clients
+        return _("Answer searches (discovery)")
+
+    @property
+    def IP_SERVER_TCP(self) -> str:
+        # a checkbox: tunnels over TCP besides UDP
+        return _("Offer TCP")
+
+    @property
+    def IP_SERVER_ADDRESSES(self) -> str:
+        return _("Tunnel Addresses")
+
+    @property
+    def IP_SERVER_SUGGEST(self) -> str:
+        # fills in free addresses of the interface's line
+        return _("Suggest")
+
+    @property
+    def IP_SERVER_NAME(self) -> str:
+        return _("Name")
+
+    @property
+    def IP_SERVER_APPLY(self) -> str:
+        return _("Apply")
+
+    def IP_SERVER_RUNNING(self, count: int) -> str:
+        # {port}: the network port; {count}: the open tunnels
+        return _.plural(
+            "KNXnet/IP server on port {port}, {count} tunnel",
+            "KNXnet/IP server on port {port}, {count} tunnels",
+            count,
+        )
+
+    @property
+    def IP_SERVER_STOPPED(self) -> str:
+        return _("The KNXnet/IP server is not running.")
+
+    @property
+    def IP_SERVER_NO_TUNNELS(self) -> str:
+        return _("No tunnels open")
+
+    @property
+    def IP_SERVER_CHANNEL(self) -> str:
+        # the communication channel of a tunnel
+        return _("Channel")
+
+    @property
+    def IP_SERVER_CLIENT(self) -> str:
+        return _("Client")
+
+    @property
+    def IP_SERVER_PROTOCOL(self) -> str:
+        return _("Protocol")
+
+    @property
+    def IP_SERVER_ADDRESS(self) -> str:
+        return _("Address")
+
+    @property
+    def IP_SERVER_NO_ADDRESSES(self) -> str:
+        return _("At least one tunnel address is needed.")
+
+    @property
+    def IP_SERVER_ADDRESS_TWICE(self) -> str:
+        return _("The tunnel address {address} is given twice.")
+
+    @property
+    def IP_SERVER_ADDRESS_INTERFACE(self) -> str:
+        return _("{address} is the individual address of the interface itself.")
+
+    @property
+    def IP_SERVER_ADDRESS_LINE(self) -> str:
+        # {line}: the line of the interface, e.g. 1.1
+        return _("{address} is not on the line of the interface ({line}).")
+
+    @property
+    def IP_SERVER_ADDRESS_USED(self) -> str:
+        return _("{address} is the individual address of the device {name}.")
+
+    @property
+    def IP_SERVER_PORT_INVALID(self) -> str:
+        return _("{port} is not a port (1 to 65535).")
+
+    @property
+    def IP_SERVER_NEEDS_USB(self) -> str:
+        return _(
+            "The KNXnet/IP server runs only while the editor is connected through a KNX USB "
+            "interface."
+        )
+
+    @property
+    def IP_SERVER_NOT_LOCAL(self) -> str:
+        return _(
+            "The KNXnet/IP server doesn't run with local device access: the connection "
+            "reaches only the interface's own device."
+        )
+
+    @property
+    def IP_SERVER_BUSY(self) -> str:
+        return _("The KNXnet/IP server is being started or stopped.")
+
+    @property
+    def IP_SERVER_FAILED(self) -> str:
+        return _("The KNXnet/IP server could not start: {error}")
 
     @property
     def SECTION_MANUAL(self) -> str:
@@ -514,6 +811,120 @@ class ConnectionStrings:
     @property
     def BUS_CONNECTION_UNSUPPORTED(self) -> str:
         return _("This kind of connection is not supported.")
+
+    @property
+    def MENU_CONFIGURED_CONNECTIONS(self) -> str:
+        return _("Configured Connections…")
+
+    @property
+    def CONFIGURED_TITLE(self) -> str:
+        return _("Configured Connections")
+
+    @property
+    def CONFIGURED_NEW(self) -> str:
+        return _("New")
+
+    @property
+    def CONFIGURED_DELETE(self) -> str:
+        return _("Delete")
+
+    @property
+    def CONFIGURED_IMPORT(self) -> str:
+        return _("Import…")
+
+    @property
+    def CONFIGURED_EXPORT(self) -> str:
+        return _("Export…")
+
+    @property
+    def CONFIGURED_USE_AS_PROJECT(self) -> str:
+        return _("Use as project connection")
+
+    @property
+    def CONFIGURED_PROJECT_TAG(self) -> str:
+        return _("Project connection")
+
+    @property
+    def CONFIGURED_HOST(self) -> str:
+        return _("IP Address or Host Name")
+
+    @property
+    def CONFIGURED_PROTOCOL_AUTO(self) -> str:
+        return _("Automatic")
+
+    @property
+    def CONFIGURED_USE_NAT(self) -> str:
+        return _("Use NAT mode")
+
+    @property
+    def CONFIGURED_NONE(self) -> str:
+        return _("No configured connections yet.")
+
+    @property
+    def CONFIGURED_HOST_INVALID(self) -> str:
+        return _("The address is neither an IP address nor a valid host name.")
+
+    @property
+    def CONFIGURED_DEFAULT_NAME(self) -> str:
+        return _("IP Tunneling")
+
+    @property
+    def CONFIGURED_EXPORT_FAILED(self) -> str:
+        return _("The file could not be written: {error}")
+
+    @property
+    def CONFIGURED_IMPORT_FAILED(self) -> str:
+        return _("The file could not be read: {error}")
+
+    @property
+    def CONFIGURED_EXPORTED(self) -> str:
+        return _("Connections exported to {name}.")
+
+    @property
+    def CONFIGURED_FILE_FILTER(self) -> str:
+        return _("XML Files")
+
+    @property
+    def CONFIGURED_IMPORT_TITLE(self) -> str:
+        return _("Import Connections")
+
+    @property
+    def CONFIGURED_EXPORT_TITLE(self) -> str:
+        return _("Export Connections")
+
+    @property
+    def CONFIGURED_NO_PROJECT(self) -> str:
+        return _("Open a project to use a connection as its connection.")
+
+    @property
+    def SETTING_CONFIGURED_CONNECTIONS_HINT(self) -> str:
+        return _(
+            "Interfaces entered once by their address: offered in the Gateway menu, in Select "
+            "Connection and as a project's Bus Connection, also those a gateway search can't "
+            "find."
+        )
+
+    @property
+    def CONFIGURED_NAME(self) -> str:
+        return _("Name")
+
+    @property
+    def CONFIGURED_PORT(self) -> str:
+        return _("Port")
+
+    @property
+    def CONFIGURED_PROTOCOL(self) -> str:
+        return _("Protocol")
+
+    def CONFIGURED_IMPORTED(self, count: int) -> str:
+        return _.plural(
+            "{count} connection imported.", "{count} connections imported.", count
+        ).format(count=count)
+
+    def SETTING_CONFIGURED_COUNT(self, count: int) -> str:
+        return _.plural("{count} connection", "{count} connections", count).format(
+            count=count
+        )
 
 
 S = ConnectionStrings()

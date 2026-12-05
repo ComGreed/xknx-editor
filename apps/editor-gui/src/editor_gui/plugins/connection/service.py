@@ -6,15 +6,15 @@ import functools
 import threading
 import time
 import traceback
-from collections.abc import Awaitable, Callable, Collection, Coroutine
+from collections.abc import Awaitable, Callable, Collection, Coroutine, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
 from xknx.cemi.cemi_frame import CEMIFrame, CEMILData
 from xknx.cemi.const import CEMIMessageCode
-from xknx.exceptions import ManagementConnectionError
+from xknx.exceptions import CouldNotParseAddress, ManagementConnectionError
 from xknx.management.procedures.device.dm_restart_r_co import dm_restart
 from xknx.management.procedures.network.nm_individual_address_read import (
     nm_individual_address_read,
@@ -22,20 +22,23 @@ from xknx.management.procedures.network.nm_individual_address_read import (
 from xknx.management.procedures.network.nm_individual_address_serial_number_write import (
     nm_individual_address_serial_number_write,
 )
-from xknx.telegram import GroupAddress, Telegram
+from xknx.telegram import GroupAddress, IndividualAddress, Telegram
 from xknx.telegram.apci import GroupValueRead, GroupValueWrite
 
 if TYPE_CHECKING:
     from xknx import XKNX
     from xknx.secure.data_secure import DataSecure
-    from xknx.telegram import IndividualAddress
 
     from editor_gui.device import Device
     from editor_gui.memory_read import MemoryReadRequest
     from editor_gui.net import TelegramSource
+    from editor_gui.plugin_blob_readers.siemens_dali.download import Configuration
     from editor_gui.plugins.base import Logger
     from editor_gui.plugins.keyring.service import KeyringService
+    from editor_gui.plugins.project.service import RouteCoupler
+    from editor_gui.programming_siemens_dali2 import IdentificationControl
     from xknxeditor.catalog.core.hardware import FactoryData
+    from xknxeditor.download.communication_path import Installation, KnxMedium
     from xknxeditor.download.data_secure import DeviceSecurity
     from xknxeditor.download.image import GroupCommunication
     from xknxeditor.download.ip_config import IpDeviceConfig
@@ -66,6 +69,9 @@ class LinkInfo:
     # "Udp" or "Tcp"; empty for routing and USB.
     protocol: str = ""
     medium: str = "Tp"
+    # Local device access through a USB interface: the individual address of its own device,
+    # the only one reached ("" while unknown); None for a connection to the bus.
+    local_device: str | None = None
 
     @property
     def options(self) -> str:
@@ -87,7 +93,10 @@ class LinkInfo:
     def endpoint_name(self) -> str:
         """The name with the endpoint, e.g. ``IP Tunneling (192.168.1.10:3671 Udp)``."""
         if self.connector == "Usb":
-            return f"{self.name} (USB)"
+            if self.local_device is None:
+                return f"{self.name} (USB)"
+            device = f" {self.local_device}" if self.local_device else ""
+            return f"{self.name} (USB, local device{device})"
         suffix = f" {self.protocol}" if self.protocol else ""
         return f"{self.name} ({self.host}:{self.port}{suffix})"
 
@@ -96,11 +105,39 @@ class LinkInfo:
 # device info readout, a parameter script, a restart, a master reset, a DALI run): the user sees
 # its failure there, so it raises no toast (``widgets.toasts.log_toast``).
 SHOWN_IN_OPERATIONS = "operations"
+# Logged when no device can send a group telegram the connection sends secured.
+NO_SECURE_SENDER_FOR_WRITE = (
+    "No suitable device available for sending this secure group value write"
+)
+NO_SECURE_SENDER_FOR_READ = (
+    "No suitable device available for sending this secure group value read"
+)
 
 
 class DeviceCertificateRequired(Exception):
     """A secure download needs the device's FDSK: it still uses its factory key, which the
     project does not know (no device certificate for its serial number)."""
+
+
+@dataclass(frozen=True, slots=True)
+class LocalDevice:
+    """The connection reaches the own device of a KNX USB interface through its cEMI Transport
+    Layer (local device access) instead of the bus: only this device, by its individual address
+    (None while it is unknown: then the device first connected to)."""
+
+    address: str | None
+
+
+# What an operation reaches besides devices: group telegrams, broadcasts, or the bus monitor.
+LocalReach = Literal["group", "broadcast", "bus_monitor"]
+
+
+def _address_text(address: str) -> str:
+    """An individual address as it is printed (``1.0.2``), ``address`` itself when it is none."""
+    try:
+        return str(IndividualAddress(address.strip()))
+    except CouldNotParseAddress:
+        return address
 
 
 class OperationNotStarted(Exception):
@@ -138,6 +175,19 @@ class OperationConnector(Protocol):
         ...
 
 
+def _siemens_dca_configuration(device: Device, blob: bytes) -> Configuration:
+    from editor_gui.plugin_blob_readers.siemens_dali.download import (
+        compile_configuration,
+    )
+
+    if device.app is None:
+        raise ValueError("Missing Siemens application")
+    current = next((e.data for e in device.binary_data if e.name == "BLOB_PARA"), None)
+    if current != blob:
+        raise ValueError("Siemens DALI configuration changed while queued")
+    return compile_configuration(blob, device.app.id)
+
+
 def _connects[F: Callable[..., Any]](op: str) -> Callable[[F], F]:
     """An online operation: while no connection is open it first connects through the
     ``OperationConnector`` (when there is one), then runs; its future is the operation's."""
@@ -147,6 +197,22 @@ def _connects[F: Callable[..., Any]](op: str) -> Callable[[F], F]:
         def run(self: ConnectionService, *args: Any, **kwargs: Any) -> Any:
             target = args[0] if args else kwargs.get("device")
             scope = args[1] if len(args) > 1 else kwargs.get("scope")
+            if op in ("dali_commissioning", "siemens_dali_commissioning"):
+                if kwargs.get(
+                    "writes", op == "dali_commissioning"
+                ) and self.writes_refused(op):
+                    return None
+                operation = args[1] if len(args) > 1 else kwargs.get("op")
+                validate = getattr(operation, "validate_device", None)
+                if validate is not None:
+                    validate(target)
+            elif op == "siemens_dca_program":
+                if self.writes_refused(op):
+                    return None
+                if target is None:
+                    raise ValueError("Missing Siemens device")
+                blob = args[1] if len(args) > 1 else kwargs["blob_xml"]
+                _siemens_dca_configuration(target, blob)
             if (
                 op == "program_device"
                 and target is not None
@@ -171,9 +237,9 @@ def _connects[F: Callable[..., Any]](op: str) -> Callable[[F], F]:
                 and (self.xknx is None or connector.opened_for_operations())
             ):
                 return self.connect_for_operation(
-                    op, lambda: method(self, *args, **kwargs)
+                    op, lambda: self.start_operation(method, args, kwargs)
                 )
-            return method(self, *args, **kwargs)
+            return self.start_operation(method, args, kwargs)
 
         return cast(F, run)
 
@@ -220,6 +286,7 @@ class ConnectionService:
         self._busmonitor_start: Callable[[], None] | None = None
         self._busmonitor_stop: Callable[[], None] | None = None
         self._busmonitor_supported: Callable[[], bool] | None = None
+        self._busmonitor_local_device: Callable[[], bool] | None = None
         self._busmonitor_state = BusmonitorState.OFF
         self.busmonitor_error: str | None = None
         # Details of the last failed start, for the log and tooltips.
@@ -233,6 +300,8 @@ class ConnectionService:
         self.block_bus_writes = False
         # The task behind each future of run_async while it runs (cancel_operation).
         self._operation_tasks: dict[Future[Any], list[asyncio.Task[Any]]] = {}
+        # How many operations run_async scheduled (see start_operation).
+        self._scheduled_operations = 0
         # Global KNX master data (mask-version default procedures), injected at
         # startup. Required to resolve an UNLOAD scope and default/merged procedures.
         self.master: MasterData | None = None
@@ -252,18 +321,47 @@ class ConnectionService:
         self.project_keys: Callable[[Device], DeviceKeys | None] | None = None
         # The open project's access key (BCU key) for devices with access protection.
         self.project_access_key: Callable[[], int] | None = None
+        # The domain address of a device's KNX RF line (or None): a KNX RF USB interface gets it
+        # before the device's download, and a new device gets it with its individual address.
+        self.project_rf_domain_address: Callable[[Device], bytes | None] | None = None
+        # The project's couplers on the routes to devices: address, media of the primary and
+        # the secondary side, and whether they block point-to-point and broadcast messages (see
+        # ProjectService.route_couplers). Every bus operation prepares those on its way.
+        self.project_route_couplers: Callable[[], Sequence[RouteCoupler]] | None = None
+        # The RF mode of the project's KNX RF Multi devices, by individual address (see
+        # ProjectService.rf_device_modes), and the domain address a KNX IP device gets with its
+        # individual address (see ProjectService.device_ip_domain_address).
+        self.project_rf_device_modes: Callable[[], dict[str, str]] | None = None
+        self.project_ip_domain_address: (
+            Callable[[Device], tuple[bytes | None, bool]] | None
+        ) = None
+        # Whether the serial number stored for a device is known to be its own (see
+        # ProjectService.serial_number_known): its address then goes to it by serial number
+        # without looking for a device in programming mode first.
+        self.project_serial_number_known: Callable[[Device], bool] | None = None
         # The open project's device at an individual address (or None): a download reads the
         # maximum APDU length only of couplers on the route that the project has.
         self.project_device: Callable[[str], object | None] | None = None
         # The open project's KNX IP Secure tunnels of an interface (by its individual address),
-        # its routing backbone ``(key, latency ms)`` and its Data Secure tables ``(group keys,
-        # senders with their last valid Sequence Number)``; they take precedence over the keyring.
+        # its routing backbone ``(key, latency ms)`` and its Data Secure tables for a connection
+        # with an individual address (raw, None when unknown), through an RF interface with a
+        # domain address (else None): ``(group keys, senders with their last valid Sequence
+        # Number, group addresses sent secured)``; they take precedence over the keyring.
         self.project_tunnels: Callable[[str], list[SecureTunnel]] | None = None
         self.project_backbone: Callable[[], tuple[bytes, int] | None] | None = None
         self._group_keys: dict[int, bytes] = {}
+        # The domain address of the RF interface the connection's Data Secure was last built for.
+        self._data_secure_rf_domain: int | None = None
         self.project_data_secure: (
-            Callable[[], tuple[dict[int, bytes], dict[int, int]] | None] | None
+            Callable[
+                [int | None, int | None],
+                tuple[dict[int, bytes], dict[int, int], set[int]] | None,
+            ]
+            | None
         ) = None
+        # The device that sends a group read or write (True) on a secured group address (raw)
+        # for the connection (see ProjectService.secure_group_sender).
+        self.project_secure_sender: Callable[[int, bool], Device | None] | None = None
         # Download individual addresses by serial number when the device's is known.
         self.use_serial_number = True
         # Current point-to-point bus operation, so the UI can show a
@@ -285,6 +383,13 @@ class ConnectionService:
         # and the operation behind each future connect_for_operation returned, for its cancel.
         self.operation_connector: OperationConnector | None = None
         self._connected_operations: dict[Future[Any], Future[Any] | None] = {}
+        # Local device access (set by the connection plugin while it is connected so): only the
+        # own device of the KNX USB interface is reached, and the writer of that device's
+        # individual address (the interface's own address, written on a new connect).
+        self.local_device: LocalDevice | None = None
+        self._local_address_writer: Callable[[str], Future[None]] | None = None
+        # Why the last operation was refused before it started, and when (take_refusal).
+        self._refusal: tuple[str, float] | None = None
 
     @property
     def busy_operation(self) -> tuple[str, str] | None:
@@ -316,6 +421,13 @@ class ConnectionService:
         memory, or ``None`` while it writes none."""
         with self._busy_lock:
             return self._busy_memory_progress
+
+    @functools.cached_property
+    def siemens_dali2_identification(self) -> IdentificationControl:
+        """Share the controller between the device editor and MCP on the UI thread."""
+        from editor_gui.programming_siemens_dali2 import IdentificationControl
+
+        return IdentificationControl()
 
     def _set_busy(self, kind: str, address: str) -> None:
         with self._busy_lock:
@@ -363,6 +475,25 @@ class ConnectionService:
         with self._busy_lock:
             ended, self._ended_operations = self._ended_operations, []
         return ended
+
+    def start_operation(
+        self,
+        method: Callable[..., Any],
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+    ) -> Any:
+        """Call the online operation ``method``. When it raises before it scheduled anything,
+        the operation slot it took is released as failed, so no operation is left running
+        and the following ones are not kept waiting."""
+        with self._busy_lock:
+            was_free = self._busy is None
+        scheduled = self._scheduled_operations
+        try:
+            return method(self, *args, **kwargs)
+        except Exception as exc:
+            if was_free and self._scheduled_operations == scheduled:
+                self.end_operation("failed", str(exc) or type(exc).__name__)
+            raise
 
     def _clear_busy(self) -> None:
         with self._busy_lock:
@@ -413,6 +544,80 @@ class ConnectionService:
         with self._busy_lock:
             self._not_connected_notice = time.monotonic()
         return True
+
+    def set_local_address_writer(self, write: Callable[[str], Future[None]]) -> None:
+        """How the individual address of the USB interface's own device is written while the
+        connection reaches only it (local device access): the future ends once it is written."""
+        self._local_address_writer = write
+
+    def local_device_refusal(
+        self, *addresses: str, reaches: LocalReach | None = None
+    ) -> str | None:
+        """While the connection reaches only the own device of the KNX USB interface (local
+        device access): why an operation on the devices at ``addresses``, or one that sends
+        what ``reaches`` names, can't run. None when it can, and always for a connection to the
+        bus."""
+        from editor_gui.plugins.connection.strings import S
+
+        local = self.local_device
+        if local is None or self._xknx is None:
+            return None
+        own = local.address or S.LOCAL_DEVICE_ADDRESS_UNKNOWN
+        if reaches == "group":
+            return S.LOCAL_DEVICE_NO_GROUP_TELEGRAMS.format(local=own)
+        if reaches == "broadcast":
+            return S.LOCAL_DEVICE_NO_BROADCASTS.format(local=own)
+        if reaches == "bus_monitor":
+            return S.LOCAL_DEVICE_NO_BUS_MONITOR.format(local=own)
+        if local.address is None:
+            return None
+        for address in addresses:
+            if _address_text(address) != local.address:
+                return S.LOCAL_DEVICE_OTHER_DEVICE.format(
+                    local=own, address=_address_text(address)
+                )
+        return None
+
+    def local_device_range_refusal(self, start: str, end: str) -> str | None:
+        """While the connection reaches only the USB interface's own device: why the devices
+        from ``start`` to ``end`` can't be scanned (any range but that device's address)."""
+        from editor_gui.plugins.connection.strings import S
+
+        local = self.local_device
+        if local is None or self._xknx is None:
+            return None
+        first, last = _address_text(start), _address_text(end)
+        if first == last and local.address in (None, first):
+            return None
+        own = local.address or S.LOCAL_DEVICE_ADDRESS_UNKNOWN
+        return S.LOCAL_DEVICE_SCAN_RANGE.format(local=own)
+
+    def local_device_refused(
+        self, op: str, *addresses: str, reaches: LocalReach | None = None
+    ) -> bool:
+        """Guard for an operation while the connection reaches only the USB interface's own
+        device: refuses it (logged, see ``take_refusal``) before anything is sent when it would
+        reach another device, a group or every device; returns whether it did."""
+        reason = self.local_device_refusal(*addresses, reaches=reaches)
+        if reason is None:
+            return False
+        self.refuse(op, reason)
+        return True
+
+    def refuse(self, op: str, reason: str) -> None:
+        """Log why ``op`` does not start, kept for ``take_refusal``."""
+        self._log.error(reason, operation=op)
+        with self._busy_lock:
+            self._refusal = (reason, time.monotonic())
+
+    def take_refusal(self, max_age: float = 10.0) -> str | None:
+        """Why the last operation was refused before it started (``refuse``), once, when that
+        was within ``max_age`` seconds; None otherwise."""
+        with self._busy_lock:
+            refusal, self._refusal = self._refusal, None
+        if refusal is None or time.monotonic() - refusal[1] > max_age:
+            return None
+        return refusal[0]
 
     def can_reach_bus(self) -> bool:
         """Whether an online operation can run: a connection is open, or one can be opened for
@@ -472,7 +677,10 @@ class ConnectionService:
                 return
             if operation is None:
                 connector.release()
-                result.set_exception(OperationNotStarted(f"{op} could not start"))
+                reason = self.take_refusal()
+                result.set_exception(
+                    OperationNotStarted(reason or f"{op} could not start")
+                )
                 return
             self._connected_operations[result] = operation
 
@@ -572,10 +780,20 @@ class ConnectionService:
         start: Callable[[], None],
         stop: Callable[[], None],
         supported: Callable[[], bool],
+        local_device: Callable[[], bool] | None = None,
     ) -> None:
+        """``local_device``: whether the configured connection is a USB interface's local
+        device access, which the bus monitor can't use either."""
         self._busmonitor_start = start
         self._busmonitor_stop = stop
         self._busmonitor_supported = supported
+        self._busmonitor_local_device = local_device
+
+    def busmonitor_unsupported_error(self) -> str:
+        """Why the configured connection can't run a bus monitor, as ``busmonitor_error`` names
+        it: "local_device" (a USB interface's local device access) or "routing"."""
+        local = self._busmonitor_local_device
+        return "local_device" if local is not None and local() else "routing"
 
     @property
     def busmonitor_state(self) -> BusmonitorState:
@@ -628,9 +846,15 @@ class ConnectionService:
         xknx: XKNX | None,
         loop: asyncio.AbstractEventLoop | None,
     ) -> None:
+        previous = self._xknx
+        if previous is not None and previous is not xknx:
+            from xknxeditor.download.communication_path import release_installation
+
+            release_installation(previous)
         self._xknx = xknx
         self._loop = loop
         if xknx is None:
+            self.local_device = None
             self.interface_max_apdu_length = None
             self.interface_name = None
             self.interface_address = None
@@ -669,6 +893,12 @@ class ConnectionService:
                 hex=raw_cemi.hex(" "),
             )
             return None
+        if isinstance(cemi.data, CEMILData) and (
+            self.local_device_refused("send_cemi", reaches="group")
+            if isinstance(cemi.data.dst_addr, GroupAddress)
+            else self.local_device_refused("send_cemi", str(cemi.data.dst_addr))
+        ):
+            return None
         reencoded = cemi.to_knx()
         if reencoded != raw_cemi:
             self._log.error(
@@ -684,13 +914,111 @@ class ConnectionService:
     def send_group_telegram(
         self, address: str, payload: GroupValueRead | GroupValueWrite
     ) -> Future[Any] | None:
-        """Send a group read or write to ``address`` (e.g. ``1/2/3``)."""
+        """Send a group read or write to ``address`` (e.g. ``1/2/3``). One the connection sends
+        secured goes through a device commissioned securely that sends on it (see
+        :meth:`_send_through_device`)."""
+        if self._sent_secured(address):
+            return self._send_through_device(address, payload)
         telegram = Telegram(destination_address=GroupAddress(address), payload=payload)
         frame = CEMIFrame(
             code=CEMIMessageCode.L_DATA_REQ,
             data=CEMILData.init_from_telegram(telegram),
         )
         return self.send_cemi(frame.to_knx())
+
+    def _sent_secured(self, address: str) -> bool:
+        """Whether a device sends the open connection's group telegrams to the group address
+        secured (see :meth:`data_secure`)."""
+        from .group_security import ConnectionDataSecure
+
+        if self._xknx is None:
+            return False
+        data_secure = self._xknx.cemi_handler.data_secure
+        return (
+            isinstance(data_secure, ConnectionDataSecure)
+            and data_secure.via_device
+            and GroupAddress(address) in data_secure.sent_secured
+        )
+
+    def secure_sender_refusal(self, address: str, *, write: bool) -> str:
+        """Why a group write (``write``) or read to ``address`` is not sent, "" when it is: the
+        connection sends it secured, but no device can send it (see
+        :meth:`_send_through_device`)."""
+        if not self._sent_secured(address):
+            return ""
+        device = self._secure_sender(address, write)
+        if device is not None and device.individual_address:
+            return ""
+        return NO_SECURE_SENDER_FOR_WRITE if write else NO_SECURE_SENDER_FOR_READ
+
+    def _secure_sender(self, address: str, write: bool) -> Device | None:
+        if self.project_secure_sender is None:
+            return None
+        return self.project_secure_sender(GroupAddress(address).raw, write)
+
+    def _send_through_device(
+        self, address: str, payload: GroupValueRead | GroupValueWrite
+    ) -> Future[Any] | None:
+        """Have the device that suits best (``project_secure_sender``) send a group read or
+        write secured, with Group Object Diagnostics: it holds the key and a Sequence Number
+        its receivers know. Nothing is sent when no device suits."""
+        from xknx.telegram import IndividualAddress
+
+        from xknxeditor.download.group_object_diagnostics import (
+            read_command,
+            send_command,
+            write_command,
+        )
+
+        write = isinstance(payload, GroupValueWrite)
+        raw = GroupAddress(address).raw
+        device = self._secure_sender(address, write)
+        if device is None or not device.individual_address:
+            self._log.error(
+                NO_SECURE_SENDER_FOR_WRITE if write else NO_SECURE_SENDER_FOR_READ,
+                address=address,
+            )
+            return None
+        command = (
+            write_command(raw, payload.value)
+            if isinstance(payload, GroupValueWrite)
+            else read_command(raw)
+        )
+        future = self.run_async(
+            send_command(
+                self._connected_xknx,
+                IndividualAddress(device.individual_address),
+                self._security_for(device),
+                command,
+            )
+        )
+        if future is not None:
+            future.add_done_callback(
+                functools.partial(
+                    self._log_device_send_result,
+                    address=address,
+                    sender=device.individual_address,
+                )
+            )
+        return future
+
+    def _log_device_send_result(
+        self, future: Future[Any], *, address: str, sender: str
+    ) -> None:
+        if future.cancelled():
+            return
+        exc = future.exception()
+        if exc is not None:
+            self._log.error(
+                "Secured group telegram not sent",
+                address=address,
+                sender=sender,
+                error=str(exc),
+            )
+        else:
+            self._log.debug(
+                "Secured group telegram sent", address=address, sender=sender
+            )
 
     def _log_send_cemi_result(self, future: Future[Any]) -> None:
         if future.cancelled():
@@ -716,7 +1044,11 @@ class ConnectionService:
 
     @_connects("read_programming_mode_devices")
     def read_programming_mode_devices(self, timeout: float = 3.0) -> Future[Any] | None:
-        if self.not_connected("read_programming_mode_devices"):
+        if self.not_connected(
+            "read_programming_mode_devices"
+        ) or self.local_device_refused(
+            "read_programming_mode_devices", reaches="broadcast"
+        ):
             return None
         return self.run_async(
             nm_individual_address_read(self._connected_xknx, timeout=timeout)
@@ -730,7 +1062,9 @@ class ConnectionService:
         reads) and releases it in the done-callback. The result is a list of
         :class:`~editor_gui.programming.ScannedDevice`; the caller attaches its own callback to
         consume it."""
-        if self.not_connected("scan_programming_mode"):
+        if self.not_connected("scan_programming_mode") or self.local_device_refused(
+            "scan_programming_mode", reaches="broadcast"
+        ):
             return None
         from editor_gui.programming import scan_programming_mode_devices
 
@@ -772,6 +1106,10 @@ class ConnectionService:
             "assign_individual_address_by_serial"
         ) or self.not_connected("assign_individual_address_by_serial"):
             return None
+        if self.local_device_refused(
+            "assign_individual_address_by_serial", reaches="broadcast"
+        ):
+            return None
         self._log.debug(
             "Assigning individual address by serial",
             address=address,
@@ -789,6 +1127,9 @@ class ConnectionService:
             "assign_individual_address"
         ):
             return None
+        if self.local_device is not None:
+            # No broadcast reaches it: the interface's own device gets it as its address.
+            return self._write_local_device_address(address, address)
         self._log.debug("Assigning individual address", address=address)
         # Write the address to the device in programming mode without restarting it. xknx's
         # nm_individual_address_write restarts the device here, which leaves it briefly unreachable
@@ -802,7 +1143,9 @@ class ConnectionService:
         """Whether a device on the bus answers at ``address`` (NM_IndividualAddress_Check: a
         connection and a device descriptor read), over the open connection; the future's result
         is a bool. ``None`` when no connection is open."""
-        if self.not_connected("individual_address_occupied"):
+        if self.not_connected(
+            "individual_address_occupied"
+        ) or self.local_device_refused("individual_address_occupied", address):
             return None
         from xknx.management.procedures.network.nm_individual_address_check import (
             nm_individual_address_check,
@@ -832,6 +1175,8 @@ class ConnectionService:
             return None
         if not device.individual_address:
             self._log.warning("Device has no individual address", device=device.name)
+            return None
+        if self.local_device_refused("restart", device.individual_address):
             return None
         if not self.begin_operation("restart", device.individual_address):
             self._log.warning("A bus operation is already running", device=device.name)
@@ -890,6 +1235,8 @@ class ConnectionService:
             return None
         if not device.individual_address:
             self._log.warning("Device has no individual address", device=device.name)
+            return None
+        if self.local_device_refused("reset", device.individual_address):
             return None
         if not self.begin_operation("reset", device.individual_address):
             self._log.warning("A bus operation is already running", device=device.name)
@@ -1047,28 +1394,51 @@ class ConnectionService:
                 backbone = (key, 2000)
         return backbone
 
-    def data_secure(self) -> DataSecure | None:
-        """KNX Data Secure for the group communication of the open connection: the keys of the
-        secured group addresses and their senders, from the project, else from the loaded
-        keyring; ``None`` without any."""
-        from xknx.secure.data_secure import DataSecure
+    def data_secure(
+        self, local_address: int | None = None, rf_domain_address: int | None = None
+    ) -> DataSecure | None:
+        """KNX Data Secure for the group communication of the open connection, whose individual
+        address is ``local_address`` (raw; None when unknown), through an RF interface with
+        ``rf_domain_address`` (else None): the group keys and the senders,
+        from the project, else from the loaded keyring; ``None`` without any keys. Plain
+        telegrams are always taken, secured ones decrypted with any key there is. On the group
+        addresses the project secures where the connection is, a device sending on them sends
+        its group telegrams secured (see :meth:`send_group_telegram`); with only a keyring, the
+        connection secures them itself on all it has keys for (see
+        :class:`~.group_security.ConnectionDataSecure`)."""
         from xknx.telegram import GroupAddress, IndividualAddress
 
+        from .group_security import ConnectionDataSecure
+
+        self._data_secure_rf_domain = rf_domain_address
         tables = (
-            self.project_data_secure() if self.project_data_secure is not None else None
+            self.project_data_secure(local_address, rf_domain_address)
+            if self.project_data_secure is not None
+            else None
         )
-        if not tables and self.keyring is not None:
-            tables = self.keyring.data_secure_tables()
-        if not tables or not tables[0]:
+        via_device = bool(tables)
+        if tables:
+            group_keys, senders, secured = tables
+        else:
+            ring = (
+                self.keyring.data_secure_tables() if self.keyring is not None else None
+            )
+            if not ring:
+                self._group_keys = {}
+                return None
+            group_keys, senders = ring
+            secured = set(group_keys)
+        if not group_keys:
             self._group_keys = {}
             return None
-        group_keys, senders = tables
         self._group_keys = dict(group_keys)
-        return DataSecure(
+        return ConnectionDataSecure(
             group_key_table={GroupAddress(raw): key for raw, key in group_keys.items()},
             individual_address_table={
                 IndividualAddress(raw): sequence for raw, sequence in senders.items()
             },
+            sent_secured={GroupAddress(raw) for raw in secured},
+            via_device=via_device,
         )
 
     def secure_group_keys(self) -> dict[int, bytes]:
@@ -1081,7 +1451,9 @@ class ConnectionService:
         runs: a secured download hooks into the same place)."""
         if self._xknx is None or self.busy_operation is not None:
             return
-        self._xknx.cemi_handler.data_secure = self.data_secure()
+        self._xknx.cemi_handler.data_secure = self.data_secure(
+            self._xknx.current_address.raw, self._data_secure_rf_domain
+        )
 
     @_connects("program_device")
     def program_device(
@@ -1101,6 +1473,7 @@ class ConnectionService:
         disable_security: bool = False,
         routing_blocking: bool | None = None,
         in_programming_mode: bool = False,
+        confirm_serial_number: Callable[[bytes, bytes], Awaitable[bool]] | None = None,
     ) -> Future[Any] | None:
         """Download the device's configured application/parameters onto the bus.
 
@@ -1114,7 +1487,10 @@ class ConnectionService:
         answer yet gets its address by ``serial_number`` when given. ``tool_key`` commissions the
         device securely; ``disable_security`` switches it to plain communication with the key it
         holds. For an unload of everything, ``in_programming_mode`` has the user put the device
-        into programming mode first (``waiting`` is called while none is).
+        into programming mode first (``waiting`` is called while none is). A device in programming
+        mode gets the address before the one with ``serial_number``; ``confirm_serial_number``
+        (found, stored) is asked when the secured device in programming mode has another serial
+        number.
         """
         if self.writes_refused("program_device") or self.not_connected(
             "program_device"
@@ -1127,12 +1503,18 @@ class ConnectionService:
             from xknxeditor.download.scope import DownloadScope
 
             overwrite = scope is DownloadScope.OVERWRITE_INDIVIDUAL_ADDRESS
+            if self.local_device is not None:
+                # No broadcast reaches it: the interface's own device gets the address.
+                return self._write_local_device_address(
+                    device.individual_address, device.name
+                )
             return self._download_individual_address(
                 device,
                 current_address if overwrite else None,
                 overwrite,
                 waiting,
                 None if overwrite else serial_number,
+                confirm_serial_number,
             )
         from editor_gui.device_plugins import download_needs_plugin_confirmation
 
@@ -1154,6 +1536,8 @@ class ConnectionService:
         scope = scope or DownloadScope.FULL
         # Before the bus slot is taken: a missing device certificate is reported to the caller.
         security = self._download_security(device, tool_key)
+        if self.local_device_refused("program", device.individual_address):
+            return None
         if not self.begin_operation("program", device.individual_address):
             self._log.warning("A bus operation is already running", device=device.name)
             return None
@@ -1172,6 +1556,7 @@ class ConnectionService:
             scope=scope.name,
             secure=security is not None,
         )
+        ip_domain = self._ip_domain_address(device)
         future = self.run_async(
             download_device(
                 self._connected_xknx,
@@ -1197,6 +1582,12 @@ class ConnectionService:
                 in_programming_mode=in_programming_mode,
                 waiting=waiting,
                 route_couplers=self._route_couplers(device),
+                rf_domain_address=self._rf_domain_address(device),
+                rf_interface_domain=self._interface_domain_address(device) is not None,
+                ip_domain_address=ip_domain[0],
+                ip_system_broadcast=ip_domain[1],
+                serial_number_known=self._serial_number_known(device),
+                confirm_serial_number=confirm_serial_number,
             )
         )
         if future is not None:
@@ -1248,6 +1639,7 @@ class ConnectionService:
         overwrite: bool,
         waiting: Callable[[], None] | None,
         serial_number: bytes | None,
+        confirm_serial_number: Callable[[bytes, bytes], Awaitable[bool]] | None = None,
     ) -> Future[Any] | None:
         from xknxeditor.download.commissioning import download_individual_address
 
@@ -1273,16 +1665,26 @@ class ConnectionService:
             serial=serial_number.hex().upper() if serial_number else None,
             secure=(current_security or security) is not None,
         )
+        domain_address = self._rf_domain_address(device)
+        ip_domain_address, ip_system_broadcast = self._ip_domain_address(device)
         future = self.run_async(
-            download_individual_address(
+            _in_rf_domain(
                 self._connected_xknx,
-                device.individual_address,
-                current_address=current_address,
-                security=security,
-                current_security=current_security,
-                master=self.master,
-                waiting=waiting,
-                serial_number=serial_number,
+                self._interface_domain_address(device),
+                download_individual_address(
+                    self._connected_xknx,
+                    device.individual_address,
+                    current_address=current_address,
+                    security=security,
+                    current_security=current_security,
+                    master=self.master,
+                    waiting=waiting,
+                    serial_number=serial_number,
+                    domain_address=domain_address or ip_domain_address,
+                    ip_system_broadcast=ip_system_broadcast,
+                    serial_number_known=self._serial_number_known(device),
+                    confirm_serial_number=confirm_serial_number,
+                ),
             )
         )
         if future is not None:
@@ -1290,6 +1692,33 @@ class ConnectionService:
         else:
             self._clear_busy()
         return future
+
+    def _write_local_device_address(
+        self, address: str, name: str
+    ) -> Future[Any] | None:
+        """Download the individual address ``address`` (of the project's device ``name``) to the
+        USB interface's own device while the connection reaches only it: it is written as the
+        interface's own address, the connection being opened again with it (no broadcast can
+        reach the device). None when it can't start."""
+        writer = self._local_address_writer
+        if writer is None:
+            return None
+        if not self.begin_operation("program", address):
+            self._log.warning("A bus operation is already running", device=name)
+            return None
+        self._log.info(
+            "Downloading individual address to the USB interface's own device",
+            device=name,
+            address=address,
+        )
+        try:
+            written = writer(address)
+        except ValueError as err:
+            self._clear_busy()
+            self.refuse("program_device", str(err))
+            return None
+        written.add_done_callback(self._log_program_result)
+        return written
 
     def _route_couplers(self, device: Device) -> list[IndividualAddress]:
         """The project's couplers between this connection and ``device`` (read here, not on
@@ -1306,6 +1735,128 @@ class ConnectionService:
             IndividualAddress(device.individual_address),
         )
         return [coupler for coupler in couplers if lookup(str(coupler)) is not None]
+
+    def _rf_domain_address(self, device: Device) -> bytes | None:
+        """The domain address of the device's KNX RF line, read here (not on the bus thread)."""
+        getter = self.project_rf_domain_address
+        return getter(device) if getter is not None else None
+
+    def _update_installation(self) -> None:
+        """Give the connection the project's couplers before an operation is scheduled (read
+        here, not on the bus thread), so its paths go through them (see
+        :mod:`xknxeditor.download.communication_path`)."""
+        from xknxeditor.download.communication_path import set_installation
+
+        xknx = self._xknx
+        if xknx is None or self.project_route_couplers is None:
+            return
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is not None and running is self._loop:
+            return
+        set_installation(xknx, self._installation())
+
+    def _installation(self) -> Installation:
+        """The project's couplers with the Data Secure material and the access key they are
+        reached with."""
+        from xknx.telegram import IndividualAddress
+
+        from editor_gui.device import Device as ProjectDevice
+        from editor_gui.plugins.connection.usb import (
+            is_rf_multi_usb_connection,
+            rf_multi_switch,
+        )
+        from xknxeditor.download.communication_path import (
+            Coupler,
+            Installation,
+            RFMode,
+        )
+
+        couplers: dict[IndividualAddress, Coupler] = {}
+        access_key = self._access_key()
+        lookup = self.project_route_couplers
+        routes: Sequence[RouteCoupler] = lookup() if lookup is not None else ()
+        for route_coupler in routes:
+            address = route_coupler.address
+            device = (
+                self.project_device(address)
+                if self.project_device is not None
+                else None
+            )
+            security = (
+                self._security_for(device)
+                if isinstance(device, ProjectDevice)
+                else None
+            )
+            key = IndividualAddress(address)
+            couplers[key] = Coupler(
+                key,
+                _knx_medium(route_coupler.primary),
+                _knx_medium(route_coupler.secondary),
+                security=security,
+                block_unicast=route_coupler.blocking,
+                block_broadcast=route_coupler.blocking,
+                access_key=access_key,
+                ip_system_broadcast=route_coupler.ip_system_broadcast,
+                secure_system_broadcast=route_coupler.secure_system_broadcast,
+                rf_multi=route_coupler.rf_multi,
+            )
+        modes = self.project_rf_device_modes() if self.project_rf_device_modes else {}
+        xknx = self._xknx
+        return Installation(
+            couplers,
+            connection_medium=_connection_medium(xknx),
+            rf_multi_connection=xknx is not None and is_rf_multi_usb_connection(xknx),
+            rf_multi_switch=rf_multi_switch(xknx) if xknx is not None else None,
+            rf_modes={
+                IndividualAddress(address): RFMode.MULTI_FAST
+                if mode == "MultiFast"
+                else RFMode.READY
+                for address, mode in modes.items()
+            },
+        )
+
+    def _ip_domain_address(self, device: Device) -> tuple[bytes | None, bool]:
+        """The domain address a KNX IP device gets with its individual address, and whether it
+        takes the commissioning as system broadcasts (read here, not on the bus thread); none
+        for the interface the connection runs through itself."""
+        getter = self.project_ip_domain_address
+        if getter is None or (
+            self._xknx is not None
+            and device.individual_address == str(self._xknx.current_address)
+        ):
+            return None, False
+        return getter(device)
+
+    def _serial_number_known(self, device: Device) -> bool:
+        """Whether the serial number stored for ``device`` is known to be its own (read here,
+        not on the bus thread)."""
+        getter = self.project_serial_number_known
+        return getter is not None and getter(device)
+
+    def _interface_domain_address(self, device: Device) -> bytes | None:
+        """The domain address a KNX RF USB interface needs to reach ``device``: the one of its
+        RF line, unless the interface is on an RF line of another domain behind a coupler of its
+        own, which routes to the device (read here, not on the bus thread)."""
+        from xknx.telegram import IndividualAddress
+
+        from xknxeditor.download.communication_path import KnxMedium
+
+        domain_address = self._rf_domain_address(device)
+        if domain_address is None or not device.individual_address:
+            return None
+        installation = self._installation()
+        if installation.rf_connection and any(
+            coupler.secondary is KnxMedium.RF and not downwards
+            for coupler, downwards in installation.path(
+                self._connected_xknx.current_address,
+                IndividualAddress(device.individual_address),
+            )
+        ):
+            return None
+        return domain_address
 
     def _access_key(self) -> int:
         """The project's access key, read here (not on the bus thread)."""
@@ -1482,6 +2033,8 @@ class ConnectionService:
                 "An address download cannot be tested", device=device.name
             )
             return None
+        if self.local_device_refused("test", device.individual_address):
+            return None
         if not self.begin_operation("test", device.individual_address):
             self._log.warning("A bus operation is already running", device=device.name)
             return None
@@ -1564,7 +2117,11 @@ class ConnectionService:
         from xknxeditor.download.procedure import MemoryServices, memory_services
 
         security = self._security_for(device)
-        services = memory_services(device.app) if device.app else MemoryServices()
+        services = (
+            memory_services(device.app, self.master) if device.app else MemoryServices()
+        )
+        if self.local_device_refused("read_memory", device.individual_address):
+            return None
         if not self.begin_operation("read_memory", device.individual_address):
             return None
         future = self.run_async(
@@ -1602,6 +2159,8 @@ class ConnectionService:
             return None
         from editor_gui.device_info import read_device_info
 
+        if self.local_device_refused("device_info", device.individual_address):
+            return None
         if not self.begin_operation("device_info", device.individual_address):
             self._log.warning("A bus operation is already running", device=device.name)
             return None
@@ -1661,6 +2220,8 @@ class ConnectionService:
 
         if self.not_connected("mdt_firmware"):
             return None
+        if self.local_device_refused("mdt_firmware", device.individual_address):
+            return None
         if not self.begin_operation("mdt_firmware", device.individual_address):
             return None
         try:
@@ -1706,6 +2267,8 @@ class ConnectionService:
             return None
         if not device.individual_address or device.app is None:
             raise ValueError("Device has no individual address or application")
+        if self.local_device_refused("mdt_symbols", device.individual_address):
+            return None
         if not self.begin_operation("mdt_symbols", device.individual_address):
             return None
         try:
@@ -1770,6 +2333,8 @@ class ConnectionService:
             return None
         if not device.individual_address or device.app is None:
             raise ValueError("Device has no individual address or application")
+        if self.local_device_refused("mdt_symbols", device.individual_address):
+            return None
         if not self.begin_operation("mdt_symbols", device.individual_address):
             return None
         try:
@@ -1828,6 +2393,11 @@ class ConnectionService:
             run_dali_operation,
         )
 
+        if self.local_device_refused("dali", device.individual_address):
+            return None
+        validate = getattr(op, "validate_device", None)
+        if validate is not None:
+            validate(device)
         if not self.begin_operation("dali", device.individual_address):
             self._log.warning("A bus operation is already running", device=device.name)
             return None
@@ -1890,13 +2460,17 @@ class ConnectionService:
         self,
         device: Device,
         op: Callable[[Any], Coroutine[Any, Any, Any]],
+        *,
+        writes: bool = False,
     ) -> Future[Any] | None:
-        """Run one Siemens N141/03 DALI operation (currently read-only scan).
+        """Run one Siemens DALI operation in the exclusive bus slot.
 
         ``op`` receives a raw :class:`~xknxeditor.dali.connection.Programmer` and returns a
         coroutine (e.g. ``lambda p: scan_n141_03(p, line=0)``). Shares the exclusive bus slot with
         the other point-to-point operations.
         """
+        if writes and self.writes_refused("siemens_dali_commissioning"):
+            return None
         if self.not_connected("siemens_dali_commissioning"):
             return None
         if not device.individual_address:
@@ -1904,6 +2478,11 @@ class ConnectionService:
             return None
         from editor_gui.programming_dali import run_siemens_dali_operation
 
+        if self.local_device_refused("siemens_dali", device.individual_address):
+            return None
+        validate = getattr(op, "validate_device", None)
+        if validate is not None:
+            validate(device)
         if not self.begin_operation("siemens_dali", device.individual_address):
             self._log.warning("A bus operation is already running", device=device.name)
             return None
@@ -1932,12 +2511,7 @@ class ConnectionService:
         device: Device,
         blob_xml: bytes,
     ) -> Future[int] | None:
-        """Push the Siemens N141/03 DCA ``DaliDevice`` property-image onto the device.
-
-        Returns a Future with the number of property writes that succeeded. The DCA
-        property-table is derived from the project's BLOB_PARA; the port lives in
-        :mod:`editor_gui.plugin_blob_readers.siemens_dali.download`.
-        """
+        """Program the saved classic Siemens DALI configuration and apply it to devices."""
         if self.writes_refused("siemens_dca_program") or self.not_connected(
             "siemens_dca_program"
         ):
@@ -1945,17 +2519,21 @@ class ConnectionService:
         if not device.individual_address:
             self._log.warning("Device has no individual address", device=device.name)
             return None
+        if self.local_device_refused("siemens_dca", device.individual_address):
+            return None
+        from editor_gui.plugin_blob_readers.siemens_dali.download import (
+            program_configuration,
+        )
+
+        config = _siemens_dca_configuration(device, blob_xml)
         if not self.begin_operation("siemens_dca", device.individual_address):
             self._log.warning("A bus operation is already running", device=device.name)
             return None
         security = self._security_for(device)
-        from editor_gui.plugin_blob_readers.siemens_dali.download import (
-            program_dalidevice,
-        )
         from editor_gui.programming_dali import run_siemens_dali_operation
 
         async def _runner(programmer: Any) -> int:
-            return await program_dalidevice(programmer, blob_xml)
+            return await program_configuration(programmer, config)
 
         future = self.run_async(
             run_siemens_dali_operation(
@@ -1973,8 +2551,60 @@ class ConnectionService:
         )
         return future
 
+    @_connects("gira_dali_commissioning")
+    def run_gira_dali(
+        self,
+        device: Device,
+        op: Callable[[Any], Coroutine[Any, Any, Any]],
+        *,
+        writes: bool = False,
+    ) -> Future[Any] | None:
+        """Run one Gira/Insta DALI operation in the exclusive bus slot."""
+        if writes and self.writes_refused("gira_dali_commissioning"):
+            return None
+        if self.not_connected("gira_dali_commissioning"):
+            return None
+        if not device.individual_address:
+            self._log.warning("Device has no individual address", device=device.name)
+            return None
+        from editor_gui.programming_dali import run_gira_dali_operation
+
+        if self.local_device_refused("gira_dali", device.individual_address):
+            return None
+        if not self.begin_operation("gira_dali", device.individual_address):
+            self._log.warning("A bus operation is already running", device=device.name)
+            return None
+        security = self._security_for(device)
+        future = self.run_async(
+            run_gira_dali_operation(
+                self._connected_xknx,
+                device.individual_address,
+                security,
+                op,
+                interface_max_apdu_length=self.interface_max_apdu_length,
+            )
+        )
+        if future is None:
+            self._clear_busy()
+            return None
+        future.add_done_callback(
+            functools.partial(self._log_dali_result, address=device.individual_address)
+        )
+        return future
+
     def run_async(self, coro: Coroutine[Any, Any, Any]) -> Future[Any] | None:
         if self._loop is None:
+            coro.close()
+            return None
+        try:
+            self._update_installation()
+        except Exception as exc:
+            # Not started: the caller frees the bus as for a missing connection, and no
+            # operation is left behind as running.
+            self._log.error(
+                "Could not prepare the communication paths",
+                error=str(exc) or type(exc).__name__,
+            )
             coro.close()
             return None
         # The task the coroutine runs in, for cancel_operation.
@@ -1987,6 +2617,7 @@ class ConnectionService:
             return await coro
 
         future = asyncio.run_coroutine_threadsafe(tracked(), self._loop)
+        self._scheduled_operations += 1
         self._operation_tasks[future] = started
         future.add_done_callback(self._forget_operation_task)
         return future
@@ -2012,6 +2643,57 @@ class ConnectionService:
             self._loop.call_soon_threadsafe(started[0].cancel)
         else:
             future.cancel()
+
+
+async def _in_rf_domain(
+    xknx: XKNX, domain_address: bytes | None, operation: Coroutine[Any, Any, Any]
+) -> Any:
+    """Run ``operation`` after a KNX RF USB interface got ``domain_address`` (the domain of a
+    device on a KNX RF line), so it reaches the device; without one, as it is."""
+    from editor_gui.plugins.connection.usb import ensure_rf_domain_address
+
+    try:
+        if domain_address is not None:
+            await ensure_rf_domain_address(xknx, domain_address)
+    except BaseException:
+        operation.close()
+        raise
+    return await operation
+
+
+# The project's media (``MT-…``) as the couplers' sides.
+_KNX_MEDIA: dict[str, KnxMedium] = {}
+
+
+def _connection_medium(xknx: XKNX | None) -> KnxMedium:
+    """The medium of the connection: KNX RF through a KNX RF USB interface, KNX IP for
+    routing, else TP1 (a tunnel, a TP USB interface)."""
+    from xknx.io import ConnectionType
+
+    from editor_gui.plugins.connection.usb import is_rf_usb_connection
+    from xknxeditor.download.communication_path import KnxMedium
+
+    if xknx is None:
+        return KnxMedium.TP
+    if is_rf_usb_connection(xknx):
+        return KnxMedium.RF
+    config = getattr(xknx.knxip_interface, "connection_config", None)
+    if getattr(config, "connection_type", None) in (
+        ConnectionType.ROUTING,
+        ConnectionType.ROUTING_SECURE,
+    ):
+        return KnxMedium.IP
+    return KnxMedium.TP
+
+
+def _knx_medium(medium: str) -> KnxMedium:
+    from xknxeditor.download.communication_path import KnxMedium
+
+    if not _KNX_MEDIA:
+        _KNX_MEDIA.update(
+            {"MT-1": KnxMedium.PL, "MT-2": KnxMedium.RF, "MT-5": KnxMedium.IP}
+        )
+    return _KNX_MEDIA.get(medium, KnxMedium.TP)
 
 
 def _factory_image(device: Device) -> FactoryData | None:

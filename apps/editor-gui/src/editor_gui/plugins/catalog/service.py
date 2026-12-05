@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import threading
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -12,6 +14,8 @@ from editor_gui.concurrency import io_guarded
 from editor_gui.languages import product_language, product_text_languages
 from editor_gui.plugins.catalog.filters import OnlineFilters
 from xknxeditor.prod import Application
+
+logger = logging.getLogger(__name__)
 
 # The settings file the download language was stored in (see _forget_stored_language).
 _CATALOG_SETTINGS = "catalog"
@@ -31,9 +35,7 @@ if TYPE_CHECKING:
         ProgramSummary,
     )
     from xknxeditor.catalog.core.hardware import FactoryData
-    from xknxeditor.namespaces.intermediate.application_program_t import (
-        ApplicationProgram,
-    )
+    from xknxeditor.prod.registry import ApplicationFacts
 
 
 def _version_key(product: ProductSummary) -> tuple[str, str]:
@@ -137,6 +139,13 @@ def _forget_stored_language() -> None:
         (config_dir() / f"{_CATALOG_SETTINGS}.json").unlink()
 
 
+def _capability_name(value: object) -> str | None:
+    """The XML name of an RF capability enum value."""
+    if value is None:
+        return None
+    return str(getattr(value, "value", value))
+
+
 class CatalogService:
     def __init__(
         self,
@@ -163,6 +172,7 @@ class CatalogService:
         self._factory_images: dict[str, FactoryData | None] = {}
         # Second application programs (PEI programs) by hardware program id, read once.
         self._second_applications: dict[str, Application | None] = {}
+        self._rf_capabilities: dict[str, tuple[str | None, str | None]] = {}
         # Shared with the project service so a background import can hold both while it writes.
         self._io_lock = io_lock or threading.RLock()
         # Manufacturer list from the KNX online catalog service (cached next to the db), named from
@@ -293,13 +303,19 @@ class CatalogService:
         *,
         cancel: threading.Event | None = None,
         progress: Callable[[int, int], None] | None = None,
+        parsed_share: Callable[[float], None] | None = None,
     ) -> list[ProductSummary]:
         """Ingest product data a project carries (a ``.knxproj``, or the archive of an ``.xknx``
         project's product data): only programs the catalog lacks are added, and ``Catalog.xml`` may
-        be missing. ``progress`` hears the application programs parsed, out of how many. Returns
-        the newly added product versions."""
+        be missing. ``progress`` hears the application programs parsed, out of how many,
+        ``parsed_share`` the share (0 to 1) of their XML parsed. Returns the newly added product
+        versions."""
         return self._import_knxprod_bytes(
-            data, require_catalog=False, cancel=cancel, progress=progress
+            data,
+            require_catalog=False,
+            cancel=cancel,
+            progress=progress,
+            parsed_share=parsed_share,
         )
 
     def import_product_source(
@@ -320,14 +336,16 @@ class CatalogService:
         *,
         cancel: threading.Event | None = None,
         progress: Callable[[int, int], None] | None = None,
+        parsed_share: Callable[[float], None] | None = None,
     ) -> ImportedProducts:
         """Import a ``.knxprod`` (or a ``.vd1``-``.vd5`` product database) and return every product
         version it provides, new or already in the catalog. Unlike :meth:`import_knxprod` (which
         returns only the newly added versions), this lets a re-import still list the file's products
-        instead of dead-ending at "nothing new"."""
+        instead of dead-ending at "nothing new". ``progress`` hears the conversion of a product
+        database, ``parsed_share`` the share (0 to 1) of the application XML parsed."""
         # A product database is converted before the lock is taken: that takes long for a big one.
         data = _as_knxprod(path.read_bytes(), cancel=cancel, progress=progress)
-        return self._import_contents(data, cancel=cancel)
+        return self._import_contents(data, cancel=cancel, parsed_share=parsed_share)
 
     def import_product_source_contents(
         self,
@@ -336,25 +354,31 @@ class CatalogService:
         *,
         cancel: threading.Event | None = None,
         progress: Callable[[int, int], None] | None = None,
+        parsed_share: Callable[[float], None] | None = None,
     ) -> ImportedProducts:
         """Like :meth:`import_product_source`, but returns every product version the source provides
-        (new or already present), so a re-import still lists the file's products."""
+        (new or already present), so a re-import still lists the file's products. ``progress``
+        hears the conversion, ``parsed_share`` the share (0 to 1) of the application XML parsed."""
         from xknxeditor.prod import knxprod_from_source
 
         # Converted outside the lock (a product database takes long), stored under it.
         knxprod = knxprod_from_source(
             data, master_xml, cancel=cancel, progress=progress
         )
-        return self._import_contents(knxprod, cancel=cancel)
+        return self._import_contents(knxprod, cancel=cancel, parsed_share=parsed_share)
 
     def _import_contents(
-        self, data: bytes, *, cancel: threading.Event | None
+        self,
+        data: bytes,
+        *,
+        cancel: threading.Event | None,
+        parsed_share: Callable[[float], None] | None = None,
     ) -> ImportedProducts:
         """Store ``.knxprod`` bytes; every product version they provide (also the ones the catalog
         has from another file), and which are new."""
         with self._io_lock:
             before = {_version_key(p) for p in self.get_products()}
-            self._service.import_knxprod(data, cancel=cancel)
+            self._service.import_knxprod(data, cancel=cancel, parsed_share=parsed_share)
             self._forget_products()
             products = self._service.products_for_archive(data)
         return ImportedProducts(
@@ -368,11 +392,16 @@ class CatalogService:
         require_catalog: bool = True,
         cancel: threading.Event | None = None,
         progress: Callable[[int, int], None] | None = None,
+        parsed_share: Callable[[float], None] | None = None,
     ) -> list[ProductSummary]:
         """Each product version (product and hardware program) new in the catalog."""
         before = {_version_key(p) for p in self.get_products()}
         self._service.import_knxprod(
-            data, require_catalog=require_catalog, cancel=cancel, progress=progress
+            data,
+            require_catalog=require_catalog,
+            cancel=cancel,
+            progress=progress,
+            parsed_share=parsed_share,
         )
         self._forget_products()
         added: dict[tuple[str, str], ProductSummary] = {}
@@ -443,15 +472,53 @@ class CatalogService:
         product versions.
 
         Defaults to the editor's languages (:attr:`online_languages`), with the variants of them
-        the products offer (a manufacturer may label its texts "de" or "es-MX")."""
-        from editor_gui.plugins.catalog.online_catalog import with_variants
+        the products offer (a manufacturer may label its texts "de" or "es-MX").
+
+        The service refuses (400 Bad Request) a request that bundles a product without an
+        application, such as a power supply, with any other product, although it hands out each of
+        them on its own. A refused request for several items is therefore repeated per item. An
+        item that fails on its own is logged with its id and skipped, so the others still arrive;
+        the error is raised only when none of the items could be downloaded."""
+        from editor_gui.plugins.catalog.online_catalog import (
+            OnlineCatalogHTTPError,
+            with_variants,
+        )
 
         if language_ids is None:
             language_ids = with_variants(
                 self.online_languages, self._offered_languages(catalog_item_ids)
             )
-        data = self._online_client.download_product(catalog_item_ids, language_ids)
+        try:
+            data = self._online_client.download_product(catalog_item_ids, language_ids)
+        except OnlineCatalogHTTPError as exc:
+            if exc.http_status != 400 or len(catalog_item_ids) < 2:
+                raise
+            return self._download_item_by_item(catalog_item_ids, language_ids)
         return self._import_knxprod_bytes(data)
+
+    def _download_item_by_item(
+        self, catalog_item_ids: list[str], language_ids: list[str]
+    ) -> list[ProductSummary]:
+        """Download and import each item on its own, skipping (and logging) the ones that fail."""
+        from editor_gui.plugins.catalog.online_catalog import OnlineCatalogError
+
+        added: list[ProductSummary] = []
+        downloaded = 0
+        first_error: OnlineCatalogError | None = None
+        for item_id in catalog_item_ids:
+            try:
+                data = self._online_client.download_product([item_id], language_ids)
+            except OnlineCatalogError as exc:
+                logger.warning(
+                    "Online catalog item %s could not be downloaded: %s", item_id, exc
+                )
+                first_error = first_error or exc
+                continue
+            downloaded += 1
+            added += self._import_knxprod_bytes(data)
+        if not downloaded and first_error is not None:
+            raise first_error
+        return added
 
     def _offered_languages(self, catalog_item_ids: list[str]) -> list[str]:
         """The text languages of the given catalog items, as the cached index or the products
@@ -529,6 +596,10 @@ class CatalogService:
         source = self._service.application_source(application_id)
         return None if source is None else f"{source}|{product_text_languages()}"
 
+    @io_guarded(lambda: None)
+    def _application_facts(self, application_id: str) -> ApplicationFacts | None:
+        return self._service.application_facts(application_id)
+
     def unloaded_application(
         self, application_id: str, name: str, version: str, manufacturer_id: str
     ) -> Application:
@@ -536,11 +607,16 @@ class CatalogService:
         first used (on any thread)."""
         language = product_text_languages()
 
-        def load() -> ApplicationProgram:
-            return self._service.load_application_program(application_id, language)
+        def load() -> Application:
+            return self._service.load_application(application_id, language)
 
         return Application.unloaded(
-            application_id, name, version, manufacturer_id, load
+            application_id,
+            name,
+            version,
+            manufacturer_id,
+            load,
+            facts=partial(self._application_facts, application_id),
         )
 
     @io_guarded(list)
@@ -610,6 +686,35 @@ class CatalogService:
                 return hardware.hardware[hardware_id].raw.is_power_line_repeater
         raise ValueError("Powerline hardware program is missing")
 
+    @io_guarded(lambda: (None, None))
+    def rf_capabilities(
+        self, hardware2program_id: str
+    ) -> tuple[str | None, str | None]:
+        """The KNX RF capabilities of a hardware program, as its ``RFTxCapabilities`` and
+        ``RFRxCapabilities`` name them (e.g. ``Ready``, ``ReadyFastSlow``); ``None`` when it has
+        none or the catalog lacks it. Read from the product's archive, cached."""
+        cached = self._rf_capabilities.get(hardware2program_id)
+        if cached is not None:
+            return cached
+        from xknxeditor.prod import parse_hardware_xml
+        from xknxeditor.prod.archive import Archive
+
+        result: tuple[str | None, str | None] = (None, None)
+        source = self.get_program_source(hardware2program_id)
+        if source is not None:
+            path, manufacturer = source
+            with Archive(path, require_catalog=False) as archive:
+                hardware = parse_hardware_xml(archive.get_hardware_xml(manufacturer))
+            program = hardware.programs.get(hardware2program_id)
+            if program is not None:
+                raw = program.raw
+                result = (
+                    _capability_name(raw.rftx_capabilities),
+                    _capability_name(raw.rfrx_capabilities),
+                )
+        self._rf_capabilities[hardware2program_id] = result
+        return result
+
     @io_guarded(lambda: None)
     def ip_config(self, hardware2program_id: str) -> str | None:
         """Who sets the IP configuration of a product's application: "Tool" or "Custom"
@@ -675,3 +780,4 @@ class CatalogService:
         self._programs = {}
         self._replaces = {}
         self._sources = {}
+        self._rf_capabilities = {}

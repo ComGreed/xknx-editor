@@ -14,10 +14,17 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 import zipfile
-from collections.abc import Callable, Collection, Generator, Iterable, Mapping
+from collections.abc import (
+    Callable,
+    Collection,
+    Generator,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
 
 from editor_gui.concurrency import (
     io_guarded,
@@ -34,7 +41,7 @@ from editor_gui.device import (
     device_label,
     flag_letter,
 )
-from editor_gui.device_info import serial_to_project
+from editor_gui.device_info import device_app_version_text, serial_to_project
 from editor_gui.device_plugins import ConfigurationApp, configuration_apps
 from editor_gui.device_snapshot import (
     SnapshotState,
@@ -66,7 +73,7 @@ from xknxeditor.namespaces.intermediate import (
 from xknxeditor.namespaces.intermediate.enable_t import Enable
 from xknxeditor.prod import Application
 from xknxeditor.prod.errors import ImportCancelled, check_cancelled
-from xknxeditor.prod.gc_pause import gc_paused
+from xknxeditor.prod.gc_pause import gc_paused, release_long_lived
 from xknxeditor.prod.parser_v2.calculation import VALIDATION_FAILED
 from xknxeditor.proj import (
     AdditionalAddressError,
@@ -75,7 +82,6 @@ from xknxeditor.proj import (
 )
 from xknxeditor.proj import ProjectService as _ProjectService
 from xknxeditor.proj import import_ga_export as _import_ga_export
-from xknxeditor.proj import import_knxproj as _import_knxproj
 from xknxeditor.proj import is_ga_export as _is_ga_export
 from xknxeditor.proj import write_ga_export as _write_ga_export
 from xknxeditor.proj.core.addressing import (
@@ -95,6 +101,7 @@ from xknxeditor.proj.core.manufacturer_xml import DeviceProduct as ProductRefs
 from xknxeditor.proj.core.medium import (
     IP_ROUTER_MASKS,
     MEDIUM_NAMES,
+    MEDIUM_RF,
     MEDIUM_TP,
     MediumError,
     device_fits,
@@ -112,6 +119,7 @@ from xknxeditor.proj.core.service import DEFAULT_MULTICAST_ADDRESS
 from xknxeditor.proj.core.space_rules import SpaceRuleError, holds_devices
 
 if TYPE_CHECKING:
+    from editor_gui.plugin_blob_readers.dali_backup.e64pro import Edit as E64Edit
     from editor_gui.plugin_params import PluginMapping, PluginSectionView
     from editor_gui.plugin_providers import (
         NativeConfiguration,
@@ -131,6 +139,7 @@ if TYPE_CHECKING:
     )
     from editor_gui.programming_mdt import FirmwareReadTarget, SymbolReadTarget
     from xknxeditor.catalog import ProductDeletion, ProductSummary, ProgramSummary
+    from xknxeditor.dali.report import DiagnosticReport
     from xknxeditor.download.image import GroupCommunication
     from xknxeditor.download.ip_config import IpDeviceConfig
     from xknxeditor.download.ip_secure import IpSecureConfig
@@ -170,6 +179,9 @@ if TYPE_CHECKING:
 _INSTALLATION = 0
 # How often the evaluation in the background looks whether the user paused (seconds).
 _RECHECK_IDLE_POLL = 0.1
+# After each device the evaluation in the background rests this many times as long as the device
+# took: it takes at most half of the time, so the editor stays responsive meanwhile.
+_RECHECK_REST = 1.0
 
 ParamMode = Literal["edit", "transfer", "raw"]
 """How a parameter change is applied: ``edit`` runs calculations and validations, ``transfer``
@@ -246,6 +258,12 @@ def _parse_individual_address(text: str) -> int | None:
     if not (0 <= area <= 0xF and 0 <= line <= 0xF and 0 <= device <= 0xFF):
         return None
     return (area << 12) | (line << 8) | device
+
+
+def _three_level_address(raw: int) -> str:
+    """A raw 16-bit group-address value as a three-level string ("1/2/3"); a fallback for a
+    routed address the project has no group address for."""
+    return f"{(raw >> 11) & 0x1F}/{(raw >> 8) & 0x7}/{raw & 0xFF}"
 
 
 def _parse_group_address(text: str) -> int | None:
@@ -392,12 +410,7 @@ def _device_source_key(row: Any) -> tuple[Any, ...]:
         tuple(_row_values(p) for p in row.parameters),
         tuple(_row_values(mi) for mi in row.module_instances),
         tuple(_row_values(co) for co in row.com_objects),
-        tuple(
-            (r.name, bytes(r.data or b""))
-            for r in getattr(row, "binary_data", ())
-            if r.name in native_blob_names()
-            or r.name in ("BLOB_STRING", "PT2EtsPlugin")
-        ),
+        tuple((r.name, bytes(r.data or b"")) for r in getattr(row, "binary_data", ())),
     )
 
 
@@ -1010,26 +1023,25 @@ class ElementDetails:
 def format_bus_access(bus_access: dict[str, str] | None) -> str:
     """A bus connection kept with a segment, as shown: its name and where it connects to
     ("IP Tunneling (192.168.16.103:3671 Tcp)"); "" for none."""
+    from editor_gui.plugins.connection.configured import parse_fields, parse_parameter
+
     if not bus_access:
         return ""
-    fields: dict[str, str] = {}
-    for part in bus_access.get("Parameter", "").split(";"):
-        key, _, value = part.partition("=")
-        if key.strip():
-            fields[key.strip()] = value.strip().strip('"')
-    name = fields.get("Name") or bus_access.get("Name", "") or fields.get("Type", "")
-    host = fields.get("HostAddress", "")
-    if not host:
+    parameter = bus_access.get("Parameter", "")
+    fields = parse_fields(parameter)
+    name = fields.get("name") or bus_access.get("Name", "") or fields.get("type", "")
+    tunnel = parse_parameter(parameter)
+    if tunnel is None:
         return name
-    where = f"{host}:{fields.get('Port') or 3671}"
-    protocol = fields.get("ProtocolType", "")
-    return f"{name} ({where} {protocol})".replace(" )", ")")
+    protocol = "" if tunnel.protocol == "Auto" else tunnel.protocol
+    return f"{name} ({tunnel.host}:{tunnel.port} {protocol})".replace(" )", ")")
 
 
 def interface_bus_access(name: str, host: str, port: int) -> str:
     """The ``Parameter`` of the ``<BusAccess>`` of a KNXnet/IP interface tunnelled to over UDP."""
-    where = host if port == 3671 else f"{host};Port={port}"
-    return f'Type=IpTunneling;HostAddress={where};ProtocolType=Udp;Name="{name}"'
+    from editor_gui.plugins.connection.configured import ConfiguredConnection
+
+    return ConfiguredConnection(name, host, port, "Udp").to_parameter()
 
 
 def line_display_name(area_number: int, line: "_Line") -> str:
@@ -1151,6 +1163,31 @@ class _Line:
     main_segment_id: int | None = None
 
 
+class RouteCoupler(NamedTuple):
+    """A coupler of the project on the routes to devices (see
+    :meth:`ProjectService.route_couplers`): its individual address, the medium of its primary
+    and of its secondary side (``MT-…``), whether a download makes it block point-to-point and
+    broadcast messages; whether it routes system broadcasts onto IP (a KNXnet/IP router whose
+    application supports it), passes secured system broadcasts (its application is secure
+    enabled), and speaks KNX RF Multi (a TP1/RF Media Coupler)."""
+
+    address: str
+    primary: str
+    secondary: str
+    blocking: bool
+    ip_system_broadcast: bool = False
+    secure_system_broadcast: bool = False
+    rf_multi: bool = False
+
+
+def _program_options(device: Device | None) -> Any:
+    """The ``Static/Options`` of the device's application program, or ``None``."""
+    if device is None or device.app is None:
+        return None
+    static = getattr(device.app.program, "static", None)
+    return getattr(static, "options", None)
+
+
 @dataclass
 class GroupAddressInfo:
     id: int
@@ -1166,6 +1203,25 @@ class GroupAddressInfo:
     security_mode: str | None = None
     forced_by: "ForcedSecurity | None" = None
     central: bool = False
+
+
+@dataclass(frozen=True)
+class FilterTableEntry:
+    """One routed group address of a coupler's filter table."""
+
+    raw: int  # raw 16-bit group-address value
+    address: str  # the style-formatted address ("1/2/3")
+    name: str
+    datapoint_type: str | None
+
+
+@dataclass(frozen=True)
+class CouplerFilterTable:
+    """A coupler's computed group-address filter table: the addresses it routes."""
+
+    device_address: str
+    device_name: str
+    entries: list[FilterTableEntry]  # sorted by raw value
 
 
 @dataclass
@@ -1262,12 +1318,13 @@ def _security_role_masks(device: Device) -> dict[str, int]:
 @dataclass(frozen=True)
 class IpSecureInterface:
     """A bus interface of a KNX IP Secure device as the settings show it: its ``@RefId``, kind
-    (``"Tunneling"``/``"Routing"``), user id, tunnelling address (``None`` for routing) and
+    (``"Tunneling"``/``"Routing"``), user id (``None`` for routing and for a tunnel without a
+    user, see :func:`tunnelling_users`), tunnelling address (``None`` for routing) and
     password."""
 
     ref_id: str
     access: str
-    user_id: int
+    user_id: int | None
     address: str | None
     password: str
 
@@ -1283,28 +1340,64 @@ class IpSecureSettings:
     interfaces: list[IpSecureInterface]
 
 
+def tunnelling_users(
+    management_password: str,
+    passwords: Mapping[str, str | None],
+    tunnelling_interfaces: Mapping[str, int],
+    addresses: Sequence[int | None],
+) -> tuple[list[str], dict[str, int], list[tuple[int, int]]]:
+    """The users of a KNX IP Secure device's tunnels: ``(the password of each user from user 1
+    on, user id by tunnelling bus interface @RefId, tunnelling users as (user id, AddressIndex))``.
+
+    User 1 is the management user (``management_password``). The tunnelling bus interfaces
+    (``tunnelling_interfaces``: ``@RefId`` -> ``@AddressIndex``, their ``passwords`` by @RefId)
+    follow in the order of their AddressIndex, the device's additional address entry of that
+    number (``addresses``: the last octet of each entry, ``None`` without an address). Each
+    password is the user it first appears as, so tunnels with the same password share one user.
+    A tunnel whose entry has no address takes the user of the first tunnel with one; a tunnel
+    without a password has no user. Routing bus interfaces have no user."""
+    users = [management_password]
+    by_index = {index: ref for ref, index in tunnelling_interfaces.items()}
+
+    def has_address(index: int) -> bool:
+        return 0 < index <= len(addresses) and addresses[index - 1] is not None
+
+    first = next((i for i in sorted(by_index) if has_address(i)), None)
+    by_ref: dict[str, int] = {}
+    tunnelling: list[tuple[int, int]] = []
+    for index in sorted(i for i in by_index if i > 0):
+        source = index if has_address(index) else first
+        if source is None:
+            continue
+        password = passwords.get(by_index[source])
+        if not password:
+            continue
+        if password not in users:
+            users.append(password)
+        user_id = users.index(password) + 1
+        if source == index:
+            by_ref[by_index[index]] = user_id
+        tunnelling.append((user_id, index))
+    return users, by_ref, tunnelling
+
+
 def ip_secure_users(
     project: "IpSecrets",
     keyring: "KeyringIpSecrets | None",
     tunnelling_interfaces: dict[str, int],
-    tunnelling_octets: list[int],
+    addresses: Sequence[int | None],
 ) -> tuple[str | None, dict[int, str], list[tuple[int, int]]]:
     """``(device authentication code, password by user id, tunnelling users)`` of an IP device,
     from the project's passwords, else the keyring's.
 
-    The project's bus interfaces are users 2, 3, … in the device's order (user 1 is the
-    management user), the order exported projects number them in: a routing bus interface with a
-    password takes a user id as well, so the tunnels then start at user 3. A tunnelling one
-    (``tunnelling_interfaces``: ``@RefId`` -> ``@AddressIndex``) is that user's tunnelling
-    address ``AddressIndex`` (the device's additional address of that number). A keyring tunnel
-    names its user and its address, found among the device's tunnelling addresses
-    (``tunnelling_octets``, the last octet of each, in order). Without a management password no
-    password is returned: the hashes are written as one table, which would lock the management
-    access out."""
+    The project's tunnels are numbered by :func:`tunnelling_users` (``tunnelling_interfaces``:
+    ``@RefId`` -> ``@AddressIndex``; ``addresses``: the last octet of each additional address
+    entry, ``None`` without an address). A keyring tunnel names its user and its address, the
+    entry with that address; it fills in a user and an entry the project leaves free. Without a
+    management password no password is returned: the hashes are written as one table, which
+    would lock the management access out."""
     from xknx.exceptions import CouldNotParseAddress
     from xknx.telegram import IndividualAddress
-
-    from xknxeditor.download.ip_secure import MANAGEMENT_USER_ID
 
     authentication = project.device_authentication_code or (
         keyring.device_authentication_code if keyring else None
@@ -1312,29 +1405,27 @@ def ip_secure_users(
     management = project.management_password or (
         keyring.management_password if keyring else None
     )
-    passwords: dict[int, str] = {}
-    tunnelling: list[tuple[int, int]] = []
     if not management:
-        return authentication, passwords, tunnelling
-    passwords[MANAGEMENT_USER_ID] = management
-    for position, bus_interface in enumerate(project.bus_interfaces, start=1):
-        user_id = MANAGEMENT_USER_ID + position
-        if not bus_interface.password:
-            continue
-        passwords[user_id] = bus_interface.password
-        index = tunnelling_interfaces.get(bus_interface.ref_id)
-        if index is not None:
-            tunnelling.append((user_id, index))
+        return authentication, {}, []
+    users, _by_ref, tunnelling = tunnelling_users(
+        management,
+        {b.ref_id: b.password for b in project.bus_interfaces},
+        tunnelling_interfaces,
+        addresses,
+    )
+    passwords = dict(enumerate(users, start=1))
     for user_id, address, password in keyring.tunnels if keyring else []:
-        if user_id in passwords:
-            continue
         try:
             octet = IndividualAddress(address).raw & 0xFF
         except CouldNotParseAddress:
             continue
-        if octet in tunnelling_octets:
-            passwords[user_id] = password
-            tunnelling.append((user_id, tunnelling_octets.index(octet) + 1))
+        if user_id in passwords or octet not in addresses:
+            continue
+        index = addresses.index(octet) + 1
+        if any(entry == index for _user, entry in tunnelling):
+            continue
+        passwords[user_id] = password
+        tunnelling.append((user_id, index))
     return authentication, passwords, tunnelling
 
 
@@ -1396,7 +1487,8 @@ def _tunnelling_interfaces(device: Device) -> dict[str, int]:
 
 class _ProductSecurity(SecurityContext):
     """What the catalog and the application programs tell the project's security domains: which
-    devices are couplers used as Security Proxy, and on which address a bus interface is."""
+    devices are couplers used as Security Proxy, on which address a bus interface is, and whether
+    an internal bus interface is secured."""
 
     def __init__(self, service: "ProjectService") -> None:
         self._service = service
@@ -1423,6 +1515,24 @@ class _ProductSecurity(SecurityContext):
             ),
             0,
         )
+
+    def interface_secure(self, device: "DeviceRow", ref_id: str, stored: bool) -> bool:
+        app = self._service._resolve_app(  # pyright: ignore[reportPrivateUsage]
+            device.hardware2program_ref_id, device.application_program_ref_id
+        )
+        if app is None:
+            return stored
+        access = next(
+            (
+                access
+                for ref, access, _index in _app_bus_interfaces(app)
+                if ref == ref_id
+            ),
+            None,
+        )
+        if access != "Internal":
+            return stored
+        return bool(app.facts.is_secure_enabled)
 
 
 def _int_or(value: str | None, default: int) -> int:
@@ -1452,6 +1562,9 @@ class ProjectService:
         # Bumped on every new/open/close so a long-running bus operation can tell its originating
         # project from whatever is open when its deferred writes finally run (see persist_script_changes).
         self._generation = 0
+        self._dali_reports: dict[
+            tuple[int, int], tuple[str, str, DiagnosticReport]
+        ] = {}
         self._mdt_firmware_reads: dict[
             int, tuple[FirmwareReadTarget, FirmwareInfo, str]
         ] = {}
@@ -1480,6 +1593,8 @@ class ProjectService:
         # Hears an open's import of the project's product data into the catalog: the application
         # programs parsed, out of how many (it can take minutes for a large project, once).
         self.product_import_progress: Callable[[int, int], None] | None = None
+        # Hears the share (0 to 1) of their XML parsed, while it is parsed.
+        self.product_import_share: Callable[[float], None] | None = None
         # Optional check between devices while (re)building them: ``True`` stops the build with
         # BuildCancelled (see refresh_catalog_resolution).
         self.build_cancelled: Callable[[], bool] | None = None
@@ -1577,6 +1692,10 @@ class ProjectService:
         # between a few devices is instant instead of re-parsing each time. Older ones are released.
         self._dynui_lru: list[int] = []
         self._dynui_keep = 3
+        # Devices whose evaluated parameters were used since the last frame ended, and those
+        # outside the selection that were used in the frame before (see release_unused_dynamic_ui).
+        self._dynui_used: dict[int, Device] = {}
+        self._dynui_idle: dict[int, Device] = {}
         # Cross-panel "please select this group address" request (consumed by the GA panel).
         self._requested_ga_id: int | None = None
         # Cross-panel "please bring the editor tab to front" request (consumed by the editor panel).
@@ -1847,12 +1966,15 @@ class ProjectService:
                     working=str(working),
                     error=f"{type(e).__name__}: {e}",
                 )
+        self._dali_reports.clear()
         self._pid = None
         self._path = None
         self._working_path = None
         self._generation += 1
         self._mdt_firmware_reads.clear()
         self._reset()
+        # The project's devices are no longer used: a cycle among them is collected again.
+        release_long_lived()
 
     @staticmethod
     def _remove_project_file(path: Path) -> None:
@@ -2066,6 +2188,9 @@ class ProjectService:
                 # dest). On a wrong password this raises before writing, so the currently-open
                 # project is left untouched.
                 check_cancelled(cancel)
+                # Imported here: the importer pulls in xknxproject, which start-up does not need.
+                from xknxeditor.proj import import_knxproj as _import_knxproj
+
                 _import_knxproj(
                     source,
                     tmp,
@@ -2279,6 +2404,8 @@ class ProjectService:
         self._status_cache.clear()
         self._selected_node_ids = set()
         self._dynui_lru.clear()
+        self._dynui_used = {}
+        self._dynui_idle = {}
         self._app_cache.clear()
         self._missing_refs = None
         self._snapshots = None
@@ -2391,6 +2518,7 @@ class ProjectService:
         with self._calculated_lock:
             device.calculate_anew = device.node_id not in self._calculated_anew
         device.calculated_anew = calculated
+        device.dynamic_ui_used = self._note_dynamic_ui_use
 
     def _calculate_anew(self, node_ids: Collection[int], *, now: bool = False) -> None:
         """Calculate the devices ``node_ids`` anew, as after an undo or redo of their
@@ -2434,7 +2562,7 @@ class ProjectService:
             row = rows.get(node_id)
             if not values or device.app is None or row is None:
                 continue
-            app_id = device.app.program.id
+            app_id = device.app.id
             current = {_qualified_com_object_ref(co, app_id) for co in row.com_objects}
             new_instances, ended_instances = _module_instance_changes(
                 device, app_id, [mi.instance_id for mi in row.module_instances]
@@ -2588,9 +2716,11 @@ class ProjectService:
         catalog = self._catalog
         return lambda: catalog.second_application(program_ref)
 
-    def _plugin_baggage_source(
+    def plugin_baggage_source(
         self, program_ref: str | None
     ) -> Callable[[str], bytes | None] | None:
+        """Reads a baggage of the product ``program_ref`` by its id (the archive is opened
+        when one is first read); None for a product not in the catalog."""
         from xknxeditor.prod.baggage import Baggages
 
         source = self._catalog.get_program_source(program_ref) if program_ref else None
@@ -2733,7 +2863,7 @@ class ProjectService:
                 binary_data=list(getattr(row, "binary_data", []) or []),
                 visible=snapshot.visible,
                 second_application=self._second_application_source(program_ref),
-                plugin_baggage=self._plugin_baggage_source(program_ref),
+                plugin_baggage=self.plugin_baggage_source(program_ref),
                 order_number=getattr(row, "order_number", "") or "",
             )
         except (IndexError, ValueError) as e:
@@ -2775,10 +2905,19 @@ class ProjectService:
     def _recheck_devices(self, generation: int) -> None:
         """Evaluate the queued devices of project ``generation`` one after the other, the selected
         device first; the main thread takes the results over (see take_rechecked_devices). Each
-        device waits until the user pauses: the devices are shown from their snapshots meanwhile."""
+        device waits until the user pauses: the devices are shown from their snapshots meanwhile.
+        After each device it rests as long as the device took (see _RECHECK_REST)."""
+        rest_until = 0.0
         while True:
-            while self.ui_busy() and generation == self._load_generation:
-                time.sleep(_RECHECK_IDLE_POLL)
+            while generation == self._load_generation:
+                wait = (
+                    _RECHECK_IDLE_POLL
+                    if self.ui_busy()
+                    else min(_RECHECK_IDLE_POLL, rest_until - time.monotonic())
+                )
+                if wait <= 0:
+                    break
+                time.sleep(wait)
             with self._recheck_lock:
                 if generation != self._load_generation or not self._recheck_queue:
                     if self._recheck_generation == generation:
@@ -2792,9 +2931,10 @@ class ProjectService:
             app = job.device.app
             assert app is not None
             device: Device | None
+            started = time.monotonic()
             try:
                 # As the device build: the collector would rescan the many new objects over and over.
-                with gc_paused():
+                with gc_paused(long_lived=True):
                     device = _compute_device(job.inputs, app)
             except Exception as e:
                 # Kept as opened from its snapshot; the next open tries again.
@@ -2805,6 +2945,8 @@ class ProjectService:
                     error=f"{type(e).__name__}: {e}",
                 )
                 device = None
+            finished = time.monotonic()
+            rest_until = finished + (finished - started) * _RECHECK_REST
             with self._recheck_lock:
                 if generation == self._load_generation and device is not None:
                     self._rechecked.append((job, device))
@@ -2893,7 +3035,7 @@ class ProjectService:
                     device_id=row.id,
                     app=app.id,
                 )
-            device = _compute_device(self._device_inputs(row, app.program.id), app)
+            device = _compute_device(self._device_inputs(row, app.id), app)
             self._build_keys[row.id] = _device_source_key(row)
             return device
         except Exception as e:
@@ -2939,7 +3081,7 @@ class ProjectService:
             else self._second_application_source(program_ref),
             plugin_baggage=None
             if compared
-            else self._plugin_baggage_source(program_ref),
+            else self.plugin_baggage_source(program_ref),
             order_number=getattr(row, "order_number", "") or "",
             project_code_page=None if compared else self.project_code_page,
             configuration_app=None
@@ -3031,7 +3173,7 @@ class ProjectService:
                 self._log.debug("building devices", total=total)
                 # Building creates millions of long-lived objects; the cyclic garbage collector would
                 # rescan all of them over and over, which dominates the load time.
-                with gc_paused():
+                with gc_paused(long_lived=True):
                     for i, row in enumerate(rows, start=1):
                         if cancelled is not None and cancelled():
                             self._log.info("device build cancelled", built=i - 1)
@@ -3147,6 +3289,18 @@ class ProjectService:
     def find_device_by_node_id(self, node_id: int) -> Device | None:
         return next((d for d in self.devices if d.node_id == node_id), None)
 
+    def device_app_version(self, node_id: int) -> str:
+        """The device's application program version as ``major.minor``, empty when unknown."""
+        device = self.find_device_by_node_id(node_id)
+        return device_app_version_text(device) if device is not None else ""
+
+    def device_product(self, node_id: int) -> tuple[str, str, str]:
+        """``(manufacturer, product, hardware)`` of a device, empty strings when unknown."""
+        device = self.get_device_info(node_id)
+        if device is None:
+            return ("", "", "")
+        return (device.manufacturer_name, device.product_name, device.hardware_name)
+
     def find_device_by_address(self, address: str) -> Device | None:
         return next((d for d in self.devices if d.individual_address == address), None)
 
@@ -3180,6 +3334,38 @@ class ProjectService:
                         dev.release_dynamic_ui()
                 del self._dynui_lru[self._dynui_keep :]
             self._emit("device_selected", device)
+
+    def set_resident_devices(self, count: int) -> None:
+        """Keep the evaluated parameters of the ``count`` devices viewed last (at least one);
+        those of the others beyond it are dropped now (see Device.release_dynamic_ui)."""
+        self._dynui_keep = max(1, count)
+        for evicted in self._dynui_lru[self._dynui_keep :]:
+            device = self.find_device_by_node_id(evicted)
+            if device is not None:
+                device.release_dynamic_ui()
+        del self._dynui_lru[self._dynui_keep :]
+
+    def _note_dynamic_ui_use(self, device: Device) -> None:
+        self._dynui_used[device.node_id] = device
+
+    def release_unused_dynamic_ui(self) -> None:
+        """Release the evaluated parameters of the devices outside the selection and its last
+        viewed devices that nothing used in a whole frame (call once per frame, on the UI thread).
+        Whatever reads a device's parameters outside the selection (MCP, a check, another panel)
+        keeps them as long as it uses them every frame, like a panel showing the device; after
+        that the next use evaluates them again (see Device.release_dynamic_ui)."""
+        used, self._dynui_used = self._dynui_used, {}
+        # A background job (a download evaluating a device) may still note a use in the dict
+        # just taken: work on a copy, so it never changes size while it is iterated.
+        used_items = list(used.items())
+        used_ids = {node_id for node_id, _device in used_items}
+        keep = {*self._dynui_lru, *self._selected_node_ids}
+        for node_id, device in self._dynui_idle.items():
+            if node_id not in used_ids and node_id not in keep:
+                device.release_dynamic_ui()
+        self._dynui_idle = {
+            node_id: device for node_id, device in used_items if node_id not in keep
+        }
 
     @property
     def selected_node_ids(self) -> set[int]:
@@ -3507,7 +3693,10 @@ class ProjectService:
         download flow and the embedded MCP server so both program identical address/association data.
         """
         from xknxeditor.download import GroupCommunication
-        from xknxeditor.download.project_data import GroupObjectLink
+        from xknxeditor.download.project_data import (
+            GroupObjectLink,
+            with_sending_links,
+        )
 
         device_address = _parse_individual_address(device.individual_address)
         if device_address is None:
@@ -3552,7 +3741,8 @@ class ProjectService:
                 )
         return GroupCommunication(
             device_address=device_address,
-            links=links,
+            # A linked group object always sends on one of its group addresses.
+            links=with_sending_links(links),
             filter_table=self._filter_table_for(device, device_address),
             security=self._group_security(device),
             domain_address=domain_address,
@@ -3569,34 +3759,104 @@ class ProjectService:
         and the rest. The project's pass-through addresses are included, or the table blocks
         addresses it was configured to always route: group addresses (or whole ranges) flagged
         Unfiltered, and the AdditionalGroupAddresses of the segment the coupler feeds."""
-        from xknxeditor.download.filter_table import (
-            build_filter_table,
-            routed_group_addresses,
-        )
+        from xknxeditor.download.filter_table import build_filter_table
 
-        sides = self._coupler_sides(device, device_address)
+        routed = self._routed_group_addresses_for(device, device_address)
+        if routed is None:
+            return None
+        return build_filter_table(routed)
+
+    def _routed_group_addresses_for(
+        self,
+        device: Device,
+        device_address: int,
+        links: dict[int, set[int]] | None = None,
+    ) -> list[int] | None:
+        """The raw group-address values a coupler routes (see :meth:`_filter_table_for`); None
+        for a device that is no coupler. ``links`` reuses a prebuilt device→group-address map."""
+        from xknxeditor.download.filter_table import routed_group_addresses
+
+        sides = self._coupler_sides(device, device_address, links)
         if sides is None:
             return None
         inside, outside, segment_id = sides
         unfiltered, additional = self._coupler_pass_through(device_address, segment_id)
-        return build_filter_table(
-            routed_group_addresses(
-                inside, outside, unfiltered=unfiltered, additional=additional
-            )
+        return routed_group_addresses(
+            inside, outside, unfiltered=unfiltered, additional=additional
         )
 
+    @revision_cached
+    def _coupler_node_ids(self) -> frozenset[int]:
+        """Node ids of the devices that route group addresses through a filter table: segment
+        couplers, and line/area/backbone couplers (address x.y.0) whose application is a coupler;
+        a device without a settled address is excluded (its table cannot be computed). Cached per
+        revision because the device context menu asks per frame while it is open."""
+        from xknxeditor.download.filter_table import is_coupler_address
+
+        if self._pid is None:
+            return frozenset()
+        programs = self._svc.device_programs(self._pid)
+        ids: set[int] = set()
+        for device in self.devices:
+            address = _parse_individual_address(device.individual_address)
+            if address is None:
+                continue
+            if self._coupled_segment(device) is not None or (
+                is_coupler_address(address)
+                and self._coupler_device(programs.get(device.node_id)) is not None
+            ):
+                ids.add(device.node_id)
+        return frozenset(ids)
+
+    def is_coupler(self, node_id: int) -> bool:
+        """Whether the device routes group addresses through a filter table (a coupler with a
+        settled address); see :meth:`_coupler_node_ids`."""
+        return node_id in self._coupler_node_ids()
+
+    def coupler_filter_table(self, node_id: int) -> CouplerFilterTable | None:
+        """The coupler's computed filter table as the group addresses it routes, in address
+        order, each with its name and data type; None for a device that is no coupler (see
+        :meth:`is_coupler`). The same set the download writes into the coupler."""
+        device = self.find_device_by_node_id(node_id)
+        if device is None or not self.is_coupler(node_id):
+            return None
+        address = _parse_individual_address(device.individual_address)
+        if address is None:
+            return None
+        routed = self._routed_group_addresses_for(device, address)
+        if routed is None:
+            return None
+        by_raw = {g.raw: g for g in self.group_addresses}
+        entries: list[FilterTableEntry] = []
+        for raw in routed:
+            info = by_raw.get(raw)
+            if info is not None:
+                entries.append(
+                    FilterTableEntry(raw, info.address, info.name, info.datapoint_type)
+                )
+            else:
+                entries.append(
+                    FilterTableEntry(raw, _three_level_address(raw), "", None)
+                )
+        return CouplerFilterTable(device.individual_address, device.name, entries)
+
     def _coupler_sides(
-        self, device: Device, device_address: int
+        self,
+        device: Device,
+        device_address: int,
+        links: dict[int, set[int]] | None = None,
     ) -> tuple[set[int], set[int], int | None] | None:
         """The group addresses linked behind a coupler and in front of it, and the segment it
         feeds for a segment coupler; None for a device that is no coupler (see
-        :meth:`_filter_table_for`)."""
+        :meth:`_filter_table_for`). ``links`` reuses a prebuilt device→group-address map (see
+        :meth:`couplers_needing_download`) instead of reading it again."""
         from xknxeditor.download.filter_table import is_behind, is_coupler_address
 
         segment_id = self._coupled_segment(device)
         if segment_id is None and not is_coupler_address(device_address):
             return None
-        links = self._all_device_group_addresses()
+        if links is None:
+            links = self._all_device_group_addresses()
         segments = self.device_segments() if segment_id is not None else {}
         inside: set[int] = set()
         outside: set[int] = set()
@@ -3631,8 +3891,7 @@ class ProjectService:
         if (
             self._pid is None
             or device.app is None
-            or str(device.app.program.mask_version).upper().removeprefix("MV-")
-            != "17B0"
+            or str(device.app.facts.mask_version).upper().removeprefix("MV-") != "17B0"
         ):
             return None, False, set()
         rows = self._svc.devices(self._pid)
@@ -3704,7 +3963,7 @@ class ProjectService:
 
         if self._pid is None or device.app is None:
             return None
-        if not device.app.program.is_secure_enabled:
+        if not device.app.facts.is_secure_enabled:
             return None
         keys, senders = self._svc.group_security(
             self._pid,
@@ -3769,7 +4028,7 @@ class ProjectService:
             for co_id in [*links, com_object_id]
             if (d := owner.get(co_id)) is not None
             and d.app is not None
-            and d.app.program.is_secure_enabled
+            and d.app.facts.is_secure_enabled
             and self._svc.secure_commissioning(self._pid, d.node_id)
         }
         if not devices:
@@ -3878,7 +4137,7 @@ class ProjectService:
         activated, else ``None`` (a download in the clear, or with a keyring's key)."""
         if self._pid is None or device.app is None:
             return None
-        if not device.app.program.is_secure_enabled:
+        if not device.app.facts.is_secure_enabled:
             return None
         keys = self.device_keys(device)
         return keys.tool_key if keys is not None else None
@@ -3889,7 +4148,7 @@ class ProjectService:
         download, so it is reached with that key once more."""
         if self._pid is None or device.app is None:
             return False
-        if not device.app.program.is_secure_enabled:
+        if not device.app.facts.is_secure_enabled:
             return False
         keys = self.device_keys(device)
         return (
@@ -3903,7 +4162,7 @@ class ProjectService:
         support KNX Data Secure."""
         if self._pid is None or device.app is None:
             return None
-        if not device.app.program.is_secure_enabled:
+        if not device.app.facts.is_secure_enabled:
             return None
         return self._svc.secure_commissioning(self._pid, device.node_id)
 
@@ -3985,6 +4244,7 @@ class ProjectService:
             if interface.access == "Tunneling"
             and interface.address
             and interface.password
+            and interface.user_id is not None
         ]
 
     def secure_backbone(self) -> tuple[bytes, int] | None:
@@ -4007,28 +4267,87 @@ class ProjectService:
             return 0xFFFFFFFF
         return self._svc.bcu_key(self._pid)
 
-    def data_secure_tables(self) -> tuple[dict[int, bytes], dict[int, int]] | None:
-        """The project's Data Secure tables for a connection: the keys of the secured group
-        addresses and every device that can send on them with its last valid Sequence Number."""
+    def data_secure_tables(
+        self, local_address: int | None = None, rf_domain_address: int | None = None
+    ) -> tuple[dict[int, bytes], dict[int, int], set[int]] | None:
+        """The project's Data Secure tables for a connection whose individual address is
+        ``local_address`` (raw; None when unknown), through an RF interface with
+        ``rf_domain_address``: the key of every group address that has one,
+        every device that can send on a secured group address with its last valid Sequence
+        Number, and the group addresses the connection sends secured (see
+        ``ProjectService.connection_group_security`` of the core)."""
         from xknxeditor.proj import ProjectPasswordRequired
 
         if self._pid is None:
             return None
         with self._io_lock:
             try:
-                keys = self._svc.secured_group_keys(self._pid)
+                keys, secured = self._svc.connection_group_security(
+                    self._pid, local_address, rf_domain_address
+                )
             except ProjectPasswordRequired:
                 return None
             if not keys:
                 return None
-            return keys, self._svc.secure_senders(self._pid, self._com_object_can_send)
+            senders = self._svc.secure_senders(self._pid, self._com_object_can_send)
+            return keys, senders, secured
+
+    def secure_group_sender(self, group_address: int, *, write: bool) -> Device | None:
+        """The device that sends a write (``write``) or read on the group address (raw) for a
+        connection that sends it secured (see
+        ``xknxeditor.download.group_object_diagnostics``): of the group objects sending on it
+        in a security domain where it is secured, the one that suits best (see
+        :func:`_secure_sender_score`), the first of equals; None when none suits."""
+        if self._pid is None:
+            return None
+        with self._io_lock:
+            candidates = self._svc.secure_sender_candidates(self._pid, group_address)
+        flags = {
+            co.db_id: co.flags
+            for device in self.devices
+            for co in device.com_objects
+            if co.db_id is not None
+        }
+        best: tuple[int, int] | None = None
+        for candidate in candidates:
+            if not candidate.individual_address_loaded:
+                continue
+            if not candidate.application_program_loaded:
+                continue
+            co_flags = flags.get(candidate.com_object_id)
+            if co_flags is None:
+                continue
+            tx, rx = (
+                self._rf_capabilities(candidate.device_id)
+                if candidate.rf
+                else (None, None)
+            )
+            score = _secure_sender_score(
+                co_flags,
+                write=write,
+                transmit_only=candidate.rf and rx is None and tx is not None,
+                slow=candidate.rf and rx == "Slow",
+            )
+            if best is None or score > best[0]:
+                best = (score, candidate.device_id)
+        return None if best is None else self.find_device_by_node_id(best[1])
+
+    def group_address_security(self, ga_id: int) -> dict[str, Any]:
+        """Why a group address is secured or in the clear, per security domain (see
+        ``xknxeditor.proj.core.ga_security.group_address_security``). KeyError for an unknown
+        id."""
+        if self._pid is None:
+            raise KeyError("No project is open.")
+        with self._io_lock:
+            return self._svc.group_address_security(self._pid, ga_id)
 
     def export_keyring(self, path: Path, password: str) -> int:
         """Write the project's key material as a keyring (``.knxkeys``) to ``path``, encrypted and
         signed with ``password``: the backbone key, every device commissioned securely (with the
         Tool Key it holds, else the one it gets), the tunnels of the KNX IP Secure devices (with
-        the secured group addresses assigned to them and their senders) and the keys of the
-        secured group addresses. Returns how many devices it holds."""
+        the group addresses assigned to them that are secured where the device is, and their
+        senders there) and the key of every group address that has one. Returns how many
+        devices it holds."""
         from xknx.telegram import IndividualAddress
 
         from xknxeditor.datasecure import (
@@ -4042,7 +4361,8 @@ class ProjectService:
             raise ValueError("No project is open.")
         installation = self._svc.installation_attributes(self._pid)
         with self._io_lock:
-            group_keys = self._svc.secured_group_keys(self._pid)
+            group_keys = self._svc.group_keys(self._pid)
+        tunnel_senders = self._tunnel_senders()
         devices: list[KeyringDevice] = []
         tunnels: list[KeyringTunnel] = []
         for device in self.devices:
@@ -4075,8 +4395,18 @@ class ProjectService:
             for interface in settings.interfaces:
                 if interface.access != "Tunneling" or not interface.address:
                     continue
-                if not interface.password:
+                if not interface.password or interface.user_id is None:
                     continue
+                tunnel = IndividualAddress(interface.address)
+                with self._io_lock:
+                    secured = self._svc.tunnel_group_addresses(
+                        self._pid,
+                        device.node_id,
+                        tunnel.raw,
+                        assigned.get(interface.ref_id, []),
+                        self._com_object_can_send,
+                        tunnel_senders,
+                    )
                 tunnels.append(
                     KeyringTunnel(
                         host=address,
@@ -4085,13 +4415,8 @@ class ProjectService:
                         password=interface.password,
                         authentication=settings.authentication_code or None,
                         group_addresses={
-                            ga: [
-                                str(IndividualAddress(raw))
-                                for raw in self._svc.group_address_senders(
-                                    self._pid, ga, self._com_object_can_send
-                                )
-                            ]
-                            for ga in assigned.get(interface.ref_id, [])
+                            ga: [str(IndividualAddress(raw)) for raw in senders]
+                            for ga, senders in secured.items()
                             if ga in group_keys
                         },
                     )
@@ -4140,20 +4465,27 @@ class ProjectService:
         secrets = self._svc.ip_secrets(self._pid, device.node_id)
         kinds = {ref: (access, index) for ref, access, index in _bus_interfaces(device)}
         octets = self._svc.device_additional_addresses(self._pid, device.node_id)
+        _users, user_ids, _tunnelling = tunnelling_users(
+            secrets.management_password or "",
+            {b.ref_id: b.password for b in secrets.bus_interfaces},
+            _tunnelling_interfaces(device),
+            octets,
+        )
         prefix = device.individual_address.rsplit(".", 1)[0]
         interfaces: list[IpSecureInterface] = []
-        for position, bus_interface in enumerate(secrets.bus_interfaces, start=1):
+        for bus_interface in secrets.bus_interfaces:
             access, index = kinds.get(bus_interface.ref_id, ("", 0))
             if access not in PASSWORD_ACCESS_TYPES:
                 continue
             address = None
-            if access == "Tunneling" and 0 < index <= len(octets) and prefix:
-                address = f"{prefix}.{octets[index - 1]}"
+            octet = octets[index - 1] if 0 < index <= len(octets) else None
+            if access == "Tunneling" and octet is not None and prefix:
+                address = f"{prefix}.{octet}"
             interfaces.append(
                 IpSecureInterface(
                     ref_id=bus_interface.ref_id,
                     access=access,
-                    user_id=1 + position,
+                    user_id=user_ids.get(bus_interface.ref_id),
                     address=address,
                     password=bus_interface.password or "",
                 )
@@ -4197,7 +4529,7 @@ class ProjectService:
         # The hardware first: the catalog tells it without loading the application program.
         if not hardware_ref or not self._catalog.hardware_is_ip_enabled(hardware_ref):
             return False
-        return app.program.is_secure_enabled and any(
+        return app.facts.is_secure_enabled and any(
             access in PASSWORD_ACCESS_TYPES
             for _ref, access, _index in _app_bus_interfaces(app)
         )
@@ -4312,6 +4644,159 @@ class ProjectService:
         """
         self.persist_device_blob(device, name, data, label=label)
 
+    def edit_e64pro(
+        self, device: Device, expected: bytes, edit: "E64Edit | list[E64Edit]"
+    ) -> bytes:
+        """Store offline DCA edits as one undo step against the expected revision."""
+        from editor_gui.plugin_blob_readers.dali_backup import e64pro
+
+        with self._io_lock:
+            current = self.find_device_by_node_id(device.node_id)
+            entry = e64pro.backup(current) if current is not None else None
+            if current is None or entry is None or entry[1] != expected:
+                raise ValueError(S.E64_CONFIGURATION_CHANGED)
+            data = expected
+            operations = edit if isinstance(edit, list) else (edit,)
+            for operation in operations:
+                data = e64pro.apply(data, operation)
+            self._persist_e64pro(
+                current,
+                expected,
+                data,
+                S.E64_HISTORY_EDIT,
+                imported_templates=frozenset(
+                    op.slot
+                    for op in operations
+                    if op.action == "import" and op.section == "templates"
+                ),
+            )
+            return data
+
+    def import_e64pro(
+        self, device: Device, expected: bytes | None, data: bytes
+    ) -> bytes:
+        """Replace the offline DCA configuration in one undo step."""
+        from editor_gui.plugin_blob_readers.dali_backup import e64pro
+
+        with self._io_lock:
+            current = self.find_device_by_node_id(device.node_id)
+            if self._pid is None or current is None or not e64pro.supports(current):
+                raise ValueError(S.E64_INVALID_SELECTION)
+            entry = e64pro.backup(current)
+            if (entry[1] if entry else None) != expected:
+                raise ValueError(S.E64_CONFIGURATION_CHANGED)
+            data = e64pro.import_configuration(
+                data, current.individual_address or "", self._project_name_for_keyring()
+            )
+            self._persist_e64pro(
+                current, expected, data, S.E64_HISTORY_IMPORT, imported=True
+            )
+            return data
+
+    def apply_e64pro_readback(
+        self, device: Device, expected: bytes, data: bytes
+    ) -> None:
+        """Save verified gateway readback with parameter mirrors in one undo step."""
+        from editor_gui.plugin_blob_readers.dali_backup import e64pro
+
+        with self._io_lock:
+            current = self.find_device_by_node_id(device.node_id)
+            entry = e64pro.backup(current) if current is not None else None
+            if current is None or entry is None or entry[1] != expected:
+                raise ValueError(S.E64_CONFIGURATION_CHANGED)
+            e64pro.document(data)
+            self._persist_e64pro(current, expected, data, S.DALI_PERSIST_LABEL)
+
+    def _persist_e64pro(
+        self,
+        device: Device,
+        before: bytes | None,
+        data: bytes,
+        label: str,
+        *,
+        imported: bool = False,
+        imported_templates: frozenset[str] = frozenset(),
+    ) -> None:
+        from editor_gui.plugin_blob_readers.dali_backup import e64pro
+
+        edits = e64pro.description_parameters(
+            device, None if imported else before, data
+        )
+        mode_edits = e64pro.template_mode_parameters(
+            device,
+            None if imported else before,
+            data,
+            imported_slots=imported_templates,
+        )
+        if not edits and not mode_edits:
+            self.persist_device_blob(device, e64pro.BACKUP_NAME, data, label=label)
+            return
+        old_active = self.parameter_driven_com_objects(device)
+        try:
+            changes = device.change_param_values(edits, validate=True) if edits else {}
+            changes.update(
+                {ref: (device.get_param_value(ref), value) for ref, value in mode_edits}
+            )
+            device.apply_param_values(dict(mode_edits))
+            for ref, change in device.recalculate_params(
+                ref for ref, _ in mode_edits
+            ).items():
+                changes[ref] = (changes.get(ref, change)[0], change[1])
+            self._persist_param_changes(
+                device,
+                changes,
+                old_active,
+                label=label,
+                binary_data={e64pro.BACKUP_NAME: data},
+            )
+        except Exception:
+            self._refresh_device(device.node_id)
+            raise
+
+    def export_e64pro(self, device: Device) -> bytes:
+        """Export the current offline DCA configuration as standalone device XML."""
+        from editor_gui.plugin_blob_readers.dali_backup import e64pro
+
+        with self._io_lock:
+            current = self.find_device_by_node_id(device.node_id)
+            entry = e64pro.backup(current) if current is not None else None
+            if entry is None:
+                raise ValueError(S.E64_INVALID_CONFIGURATION)
+            return e64pro.export_configuration(entry[1])
+
+    def store_dali_report(
+        self, device: Device, channel: int, generation: int, report: "DiagnosticReport"
+    ) -> None:
+        with self._io_lock:
+            current = self.find_device_by_node_id(device.node_id)
+            if (
+                generation != self.generation
+                or current is None
+                or current.individual_address != device.individual_address
+                or current.app is None
+                or device.app is None
+                or current.app.id != device.app.id
+            ):
+                raise ValueError(S.E64_CONFIGURATION_CHANGED)
+            self._dali_reports[device.node_id, channel] = (
+                current.individual_address or "",
+                current.app.id,
+                report,
+            )
+
+    def dali_report(
+        self, device: Device, channel: int = 0
+    ) -> "DiagnosticReport | None":
+        with self._io_lock:
+            cached = self._dali_reports.get((device.node_id, channel))
+            if (
+                cached is None
+                or device.app is None
+                or cached[:2] != (device.individual_address or "", device.app.id)
+            ):
+                return None
+            return cached[2]
+
     def persist_device_blob(
         self,
         device: Device,
@@ -4331,8 +4816,17 @@ class ProjectService:
             current = self.find_device_by_node_id(device.node_id) or device
             if self.device_binary_data(current, name) == data:
                 return
+            previous = next(
+                (entry for entry in current.binary_data if entry.name == name), None
+            )
             self._svc.upsert_device_binary_data(
-                self._pid, device.node_id, name, data, label=label
+                self._pid,
+                device.node_id,
+                name,
+                data,
+                label=label,
+                ref_id=previous.ref_id if previous else "",
+                do_not_copy=previous.do_not_copy if previous else False,
             )
         self._refresh_device(device.node_id)
         self._bump(structural=False)
@@ -5256,6 +5750,58 @@ class ProjectService:
             )
             return self._configure_plugin(current, provider, config, label=label)
 
+    def export_insta_dgwd(self, device: Device) -> bytes:
+        """Export the current typed DALI parameters without changing the project."""
+        from editor_gui import insta_dgwd
+
+        with self._io_lock:
+            current = self.find_device_by_node_id(device.node_id)
+            if (
+                current is None
+                or current.app is None
+                or device.app is None
+                or current.app.id != device.app.id
+            ):
+                raise ValueError(S.E64_CONFIGURATION_CHANGED)
+            return insta_dgwd.export_configuration(current)
+
+    def import_insta_dgwd(self, device: Device, revision: str, data: bytes) -> str:
+        """Validate all DALI exchange values before persisting them as one undo step."""
+        from editor_gui import insta_dgwd
+
+        with self._io_lock:
+            current = self.find_device_by_node_id(device.node_id)
+            if (
+                current is None
+                or current.app is None
+                or device.app is None
+                or current.app.id != device.app.id
+                or insta_dgwd.revision(current) != revision
+            ):
+                raise ValueError(S.E64_CONFIGURATION_CHANGED)
+            edits = insta_dgwd.import_configuration(current, data)
+            if edits:
+                old_active = self.parameter_driven_com_objects(current)
+                changes: ChangeSet = {
+                    ref: (current.get_param_value(ref), value) for ref, value in edits
+                }
+                try:
+                    current.apply_param_values(
+                        {ref: value for ref, value in edits if "_MI-" not in ref}
+                    )
+                    current.get_module_instances()
+                    current.apply_param_values(dict(edits))
+                    self.commit_param_changes(
+                        current, changes, old_active, label=S.E64_IMPORT_XML
+                    )
+                except Exception:
+                    self._refresh_device(current.node_id)
+                    raise
+            current = self.find_device_by_node_id(device.node_id)
+            if current is None:
+                raise ValueError(S.E64_CONFIGURATION_CHANGED)
+            return insta_dgwd.revision(current)
+
     def import_plugin_config(self, device: Device, data: bytes) -> list[dict[str, Any]]:
         """Validate and persist a provider's configuration in one undo step."""
         from editor_gui.plugin_providers import require_provider
@@ -5833,6 +6379,20 @@ class ProjectService:
         return self._svc.model_source(self._pid)
 
     @io_guarded(lambda: None)
+    def model_source_as_exported(
+        self,
+    ) -> "tuple[ModelSource, dict[int, str], dict[int, dict[str, list[tuple[str, str]]]]] | None":
+        """The rows of the whole project (:meth:`model_source`) with what the ``.knxproj``
+        export takes from the evaluated devices: the group object trees of
+        :meth:`group_object_trees` and the module arguments of :meth:`module_arguments`, all
+        read in one hold of the project, so a background import cannot come in between. None
+        like :meth:`model_source` (never waits for the import)."""
+        source = self.model_source()
+        if source is None:
+            return None
+        return source, self.group_object_trees(), self.module_arguments()
+
+    @io_guarded(lambda: None)
     @revision_cached
     def get_project_metadata(self) -> ProjectInfo | None:
         """Project-level metadata (name, author, tool/schema version, …) from the imported project."""
@@ -5949,7 +6509,7 @@ class ProjectService:
             device = _compute_device(
                 self._device_inputs(
                     row,
-                    app.program.id,
+                    app.id,
                     individual_address=svc.individual_address(pid, row.id) or "",
                 ),
                 app,
@@ -6170,7 +6730,7 @@ class ProjectService:
             coupler = (
                 device is not None
                 and device.app is not None
-                and device.app.program.mask_version == "MV-091A"
+                and device.app.facts.mask_version == "MV-091A"
             )
             if coupler or (medium is not None and medium[0] == MEDIUM_IP):
                 multicast = (
@@ -6263,9 +6823,7 @@ class ProjectService:
             ip_address=ip.get("IPAddress"),
             subnet_mask=ip.get("SubnetMask"),
             default_gateway=ip.get("DefaultGateway"),
-            additional_addresses=tuple(
-                a.address for a in row.additional_addresses if a.address is not None
-            ),
+            additional_addresses=tuple(a.address for a in row.additional_addresses),
         )
 
     @io_guarded(dict)
@@ -6294,8 +6852,50 @@ class ProjectService:
         return pending
 
     def pending_download_text(self, node_id: int) -> str:
-        """The pending parts of a device as shown in the trees, in the current language."""
-        return pending_download_text(self.pending_downloads().get(node_id, ()))
+        """The pending parts of a device as shown in the trees, in the current language; for a
+        coupler whose filter table is out of date (a device it routes has unsynced group
+        communication) the filter-table hint, when the coupler itself has nothing else pending."""
+        text = pending_download_text(self.pending_downloads().get(node_id, ()))
+        if text:
+            return text
+        if node_id in self.couplers_needing_download():
+            return S.FILTER_TABLE_PENDING
+        return ""
+
+    @revision_cached
+    def couplers_needing_download(self) -> frozenset[int]:
+        """Couplers whose filter table may be out of date: a device whose links cross the coupler
+        has group communication that is not loaded yet, so the routed set differs from what the
+        coupler holds. A display hint only (it clears once that device is programmed, even if the
+        coupler itself has not been re-programmed); the table is recomputed fresh at the next
+        coupler download regardless."""
+        coupler_ids = self._coupler_node_ids()
+        if not coupler_ids:
+            return frozenset()
+        pending = self.pending_downloads()
+        ia_by_node: dict[int, int] = {}
+        for device in self.devices:
+            ia = _parse_individual_address(device.individual_address)
+            if ia is not None:
+                ia_by_node[device.node_id] = ia
+        pending_comm = {
+            ia_by_node[node_id]
+            for node_id, parts in pending.items()
+            if "group_communication" in parts and node_id in ia_by_node
+        }
+        if not pending_comm:
+            return frozenset()
+        links = self._all_device_group_addresses()
+        result: set[int] = set()
+        for node_id in coupler_ids:
+            device = self.find_device_by_node_id(node_id)
+            address = ia_by_node.get(node_id)
+            if device is None or address is None:
+                continue
+            routed = set(self._routed_group_addresses_for(device, address, links) or ())
+            if routed and any(links.get(ia, set()) & routed for ia in pending_comm):
+                result.add(node_id)
+        return frozenset(result)
 
     def download_parts(self, node_id: int, scope: "DownloadScope") -> "PartialDownload":
         """What a download of ``scope`` loads into the device: a partial one
@@ -6350,7 +6950,7 @@ class ProjectService:
         if (
             self._pid is None
             or device.app is None
-            or not device.app.program.is_secure_enabled
+            or not device.app.facts.is_secure_enabled
         ):
             return None
         row = next(
@@ -6383,7 +6983,7 @@ class ProjectService:
             project,
             ring,
             _tunnelling_interfaces(device),
-            [a.address for a in row.additional_addresses if a.address is not None],
+            [a.address for a in row.additional_addresses],
         )
         if backbone is None and authentication is None and not passwords:
             return None
@@ -6442,16 +7042,22 @@ class ProjectService:
         flags, the serial number and MAC address read and, except for an unload, the time. An
         unload clears the image of the last download, an unload of everything also the serial
         number, MAC and IP address. ``medium_config``: a partial download loaded the medium
-        configuration too."""
+        configuration too. A serial number that cannot tell the device apart is not
+        recorded."""
+        from xknxeditor.download.serial_numbers import suspicious_serial_number
+
         flags = _COMMISSIONING_BY_SCOPE.get(scope_value)
         if flags is None:
             return
         if medium_config:
             flags = {**flags, "medium_config_loaded": True}
         unload = scope_value in ("unload", "unload_all")
+        recorded = serial is not None and not suspicious_serial_number(serial)
         self.set_device_commissioning(
             node_id,
-            serial_number=serial_to_project(serial) if serial and not unload else None,
+            serial_number=serial_to_project(serial)
+            if serial and recorded and not unload
+            else None,
             last_download=None if unload else project_timestamp(),
             mac_address=":".join(f"{b:02X}" for b in mac_address)
             if mac_address and not unload
@@ -6597,11 +7203,24 @@ class ProjectService:
             if not com_objects or tree_covers(stored, com_objects):
                 continue
             device = self.find_device_by_node_id(device_id)
-            ui = device.dynamic_ui if device is not None and device.app else None
-            if ui is not None:
-                result[device_id] = group_object_tree_xml(
-                    ui.group_object_tree(), stored
-                )
+            if device is None or device.app is None:
+                continue
+            resident = device.evaluated
+            try:
+                ui = device.dynamic_ui
+                if ui is not None:
+                    result[device_id] = group_object_tree_xml(
+                        ui.group_object_tree(), stored
+                    )
+            finally:
+                if (
+                    not resident
+                    and device_id not in self._selected_node_ids
+                    and device_id not in self._dynui_lru
+                ):
+                    device.release_dynamic_ui()
+                # Avoid keeping this evaluator alive while loading the next one.
+                ui = None
         return result
 
     @io_guarded(list)
@@ -6777,7 +7396,7 @@ class ProjectService:
                 product
                 for archive in archives
                 for product in self._catalog.import_project_archive(
-                    archive, progress=report
+                    archive, progress=report, parsed_share=self.product_import_share
                 )
             ]
             self._log.info(
@@ -7158,7 +7777,7 @@ class ProjectService:
             module_instances=instances or None,
             parameters=values,
             com_object_data=objects.data,
-            additional_addresses=new_app.program.additional_addresses_count or 0,
+            additional_addresses=new_app.facts.additional_addresses_count or 0,
         )
         self._app_cache[target.id] = new_app
         self._bump()
@@ -7205,7 +7824,7 @@ class ProjectService:
             new_app_id=new_app.id,
             com_objects=[(co.id, None) for co in com_objects],
             module_instances=module_instances or None,
-            additional_addresses=new_app.program.additional_addresses_count or 0,
+            additional_addresses=new_app.facts.additional_addresses_count or 0,
         )
         self._app_cache[program.id] = new_app
         self._bump()
@@ -7390,7 +8009,7 @@ class ProjectService:
         power supply): the device has its name and address only."""
         if self._pid is None:
             return None
-        if app is None or not app.program.is_secure_enabled:
+        if app is None or not app.facts.is_secure_enabled:
             secure_commissioning = False
         elif secure_commissioning is None:
             secure_commissioning = self.project_password is not None
@@ -7448,7 +8067,7 @@ class ProjectService:
             )
 
         additional = (
-            app.program.additional_addresses_count or 0
+            app.facts.additional_addresses_count or 0
             if app is not None and with_additional_addresses and address is not None
             else 0
         )
@@ -7534,7 +8153,11 @@ class ProjectService:
             changes = device.change_param_values(
                 edits, validate=mode == "edit", skip_invalid=skip_invalid
             )
-        self._persist_param_changes(device, changes, old_active, label=label)
+        try:
+            self._persist_param_changes(device, changes, old_active, label=label)
+        except Exception:
+            self._refresh_device(device.node_id)
+            raise
         return changes
 
     def recalculate_params(
@@ -7582,7 +8205,17 @@ class ProjectService:
         values = [(ref, new) for ref, (_, new) in changes.items() if new is not None]
         if self._pid is None or not values:
             return
-        self._svc.set_parameters(self._pid, node_id, values, label=label)
+        from editor_gui.plugin_blob_readers.dali_backup import e64pro
+
+        device = self.find_device_by_node_id(node_id)
+        synced = e64pro.sync_parameters(device, dict(values)) if device else None
+        self._svc.set_parameters(
+            self._pid,
+            node_id,
+            values,
+            label=label,
+            binary_data={e64pro.BACKUP_NAME: synced} if synced is not None else None,
+        )
         self._bump(structural=False)
 
     def finish_script_changes(
@@ -7594,14 +8227,12 @@ class ProjectService:
         device = self.find_device_by_node_id(node_id)
         if self._pid is None or device is None or device.app is None:
             return
-        new_instances, ended_instances = _module_instance_changes(
-            device, device.app.program.id
-        )
+        new_instances, ended_instances = _module_instance_changes(device, device.app.id)
         target = _without_objects_of(
             device,
             self._com_object_target(device, old_active),
             ended_instances,
-            device.app.program.id,
+            device.app.id,
         )
         if target is not None or new_instances or ended_instances:
             self._svc.set_parameters(
@@ -7611,7 +8242,7 @@ class ProjectService:
                 com_object_target=None
                 if target is None
                 else [(r, None) for r in sorted(target)],
-                app_program_id=device.app.program.id,
+                app_program_id=device.app.id,
                 module_instances=new_instances,
                 removed_module_instances=ended_instances,
             )
@@ -7636,19 +8267,24 @@ class ProjectService:
         old_active: set[str],
         *,
         label: str | None = None,
+        binary_data: dict[str, bytes] | None = None,
     ) -> None:
         device.last_lost_links = []
         values = [(ref, new) for ref, (_, new) in changes.items() if new is not None]
-        if self._pid is None or not values or device.app is None:
+        if self._pid is None or (not values and not binary_data) or device.app is None:
             return
-        new_instances, ended_instances = _module_instance_changes(
-            device, device.app.program.id
-        )
+        from editor_gui.plugin_blob_readers.dali_backup import e64pro
+
+        if not binary_data or e64pro.BACKUP_NAME not in binary_data:
+            synced = e64pro.sync_parameters(device, dict(values))
+            if synced is not None:
+                binary_data = {**(binary_data or {}), e64pro.BACKUP_NAME: synced}
+        new_instances, ended_instances = _module_instance_changes(device, device.app.id)
         target = _without_objects_of(
             device,
             self._com_object_target(device, old_active),
             ended_instances,
-            device.app.program.id,
+            device.app.id,
         )
         if target is not None:
             device.last_lost_links = self._removed_links(device, target)
@@ -7659,16 +8295,23 @@ class ProjectService:
             com_object_target=None
             if target is None
             else [(r, None) for r in sorted(target)],
-            app_program_id=device.app.program.id,
+            app_program_id=device.app.id,
             label=label,
             module_instances=new_instances,
             removed_module_instances=ended_instances,
+            binary_data=binary_data,
         )
         # Rebuild the device so that subsequent reads of ``parameter_instance_refs`` and
         # ``module_instances`` reflect the just-committed state. Without this, panels that
         # drop their caches but re-read the Device's ORM collections (e.g. the Plugin
         # Config view) would see stale values until the next structural change.
-        if values or target is not None or new_instances or ended_instances:
+        if (
+            values
+            or target is not None
+            or new_instances
+            or ended_instances
+            or binary_data
+        ):
             self._refresh_device(device.node_id)
         self._bump(structural=False)
 
@@ -8093,10 +8736,10 @@ class ProjectService:
 
     def additional_address_count(self, device: Device) -> int:
         """How many additional individual addresses the device's application has (its tunnelling
-        addresses); 0 while its application is not loaded."""
+        addresses), or 0 for a device without an application."""
         if device.app is None:
             return 0
-        return device.app.program.additional_addresses_count or 0
+        return device.app.facts.additional_addresses_count or 0
 
     def additional_addresses(self, node_id: int) -> "list[AdditionalAddressInfo]":
         """The device's additional individual addresses, every entry in order."""
@@ -8439,6 +9082,197 @@ class ProjectService:
         if self._pid is None:
             return {}
         return self._svc.device_segments(self._pid)
+
+    def device_rf_domain_address(self, device: Device) -> bytes | None:
+        """The domain address of the KNX RF line or segment ``device`` is on, as its 6 octets;
+        ``None`` on any other medium or without a domain address. A sub-segment without one of its
+        own has its RF line's."""
+        segment_id = self.device_segments().get(device.node_id)
+        if segment_id is None:
+            return None
+        self._ensure_topology_cache()
+        for lines in (self._lines_cache or {}).values():
+            for line in lines:
+                if line.main_segment_id == segment_id:
+                    medium, domain = line.medium_type, line.domain_address
+                else:
+                    segment = next(
+                        (s for s in line.segments if s.id == segment_id), None
+                    )
+                    if segment is None:
+                        continue
+                    medium, domain = segment.medium_type, segment.domain_address
+                    if domain is None and line.medium_type == MEDIUM_RF:
+                        domain = line.domain_address
+                if medium != MEDIUM_RF or domain is None:
+                    return None
+                return domain.to_bytes(6, "big")
+        return None
+
+    def route_couplers(self) -> list[RouteCoupler]:
+        """The couplers frames to a device can pass, as the project has them: every device at
+        a line's coupler address ``a.l.0`` (between the area's main line and the line) and at
+        an area's ``a.0.0`` (between the backbone and the main line), with the medium of its
+        primary side, of its secondary side, whether a download makes it block point-to-point
+        and broadcast messages (see :meth:`download_routing_blocking`), and what its product
+        supports (see :class:`RouteCoupler`)."""
+        if self._pid is None:
+            return []
+        self._ensure_topology_cache()
+        areas = {area.id: area.area_number for area in self._areas_cache or []}
+        media: dict[tuple[int, int], str] = {}
+        for area_id, lines in (self._lines_cache or {}).items():
+            for line in lines:
+                media[(areas.get(area_id, 0), line.line_number)] = line.medium_type
+        nodes: dict[str, int] = {}
+        for node_id, segment_id in self.device_segments().items():
+            address = self._device_address(node_id, segment_id)
+            if address is not None:
+                nodes.setdefault(address, node_id)
+        couplers: list[RouteCoupler] = []
+        for (area, line), medium in sorted(media.items()):
+            if line:
+                address = f"{area}.{line}.0"
+                primary = media.get((area, 0), MEDIUM_TP)
+            elif area:
+                address = f"{area}.0.0"
+                primary = media.get((0, 0), MEDIUM_TP)
+            else:
+                continue
+            node_id = nodes.get(address)
+            if node_id is None:
+                continue
+            device = self.find_device_by_node_id(node_id)
+            blocking = device is not None and bool(
+                self.download_routing_blocking(device)
+            )
+            options = _program_options(device)
+            tx, _rx = self._rf_capabilities(node_id)
+            couplers.append(
+                RouteCoupler(
+                    address,
+                    primary,
+                    medium,
+                    blocking,
+                    ip_system_broadcast=bool(
+                        options is not None and options.supports_ip_system_broadcast
+                    ),
+                    secure_system_broadcast=bool(
+                        device is not None
+                        and device.app is not None
+                        and device.app.facts.is_secure_enabled
+                    ),
+                    rf_multi=tx not in (None, "Ready"),
+                )
+            )
+        return couplers
+
+    def _rf_capabilities(self, node_id: int) -> tuple[str | None, str | None]:
+        """The RFTxCapabilities and RFRxCapabilities of the device's hardware program."""
+        assert self._pid is not None
+        try:
+            ref = self._svc.device(self._pid, node_id).hardware2program_ref_id
+        except KeyError:
+            return None, None
+        if not ref:
+            return None, None
+        return self._catalog.rf_capabilities(ref)
+
+    def rf_device_modes(self) -> dict[str, str]:
+        """The project's KNX RF Multi devices (whose hardware program's RF capabilities are
+        not Ready), by individual address, with the RF mode a media coupler uses towards them:
+        ``MultiFast`` for one that receives fast or slow, else ``Ready``."""
+        if self._pid is None:
+            return {}
+        modes: dict[str, str] = {}
+        for node_id, segment_id in self.device_segments().items():
+            tx, rx = self._rf_capabilities(node_id)
+            if tx in (None, "Ready") and rx in (None, "Ready"):
+                continue
+            address = self._device_address(node_id, segment_id)
+            if address is None:
+                continue
+            modes[address] = "MultiFast" if rx in ("ReadyFast", "Slow") else "Ready"
+        return modes
+
+    def device_ip_domain_address(self, device: Device) -> tuple[bytes | None, bool]:
+        """The domain address a KNX IP device gets by serial number with its individual
+        address, and whether it takes the commissioning as system broadcasts. The domain
+        address is the installation's routing multicast address, with the backbone key when
+        the device supports KNX IP Secure and the installation routes secured; ``None`` for a
+        device that is no IP device or whose IP configuration is not set by the tool."""
+        import ipaddress
+
+        from xknxeditor.download.ip_config import DEFAULT_ROUTING_MULTICAST_ADDRESS
+        from xknxeditor.download.rf_commissioning import ip_domain_address
+
+        if self._pid is None or device.app is None:
+            return None, False
+        try:
+            ref = self._svc.device(self._pid, device.node_id).hardware2program_ref_id
+        except KeyError:
+            return None, False
+        facts = device.app.facts
+        mask = str(facts.mask_version or "")
+        if not ref or not (
+            self._catalog.hardware_is_ip_enabled(ref)
+            or mask.startswith("MV-5")
+            or mask == "MV-091A"
+        ):
+            return None, False
+        if self._catalog.ip_config(ref) == "Custom":
+            return None, False
+        options = _program_options(device)
+        secure = facts.is_secure_enabled
+        system_broadcast = secure or bool(
+            options is not None and options.supports_ip_system_broadcast
+        )
+        installation = self._svc.installation_attributes(self._pid)
+        text = installation.get("IPRoutingMulticastAddress") or (
+            DEFAULT_ROUTING_MULTICAST_ADDRESS
+        )
+        try:
+            multicast = ipaddress.IPv4Address(text).packed
+        except ValueError:
+            return None, False
+        backbone = self.secure_backbone() if secure else None
+        key = backbone[0] if backbone is not None else None
+        return ip_domain_address(multicast, key), system_broadcast
+
+    def serial_number_known(self, device: Device) -> bool:
+        """Whether the serial number stored for ``device`` is known to be its own: a KNX IP
+        device with KNX IP Secure that was downloaded securely (it uses its Tool Key). Its address
+        then goes to it by serial number without looking for a device in programming mode first."""
+        if device.app is None or not device.app.facts.is_secure_enabled:
+            return False
+        if self.device_ip_domain_address(device)[0] is None:
+            return False
+        keys = self.device_keys(device)
+        return keys is not None and keys.loaded_tool_key is not None
+
+    def _line_of_segment(self, segment_id: int | None) -> tuple[int, _Line] | None:
+        """The area number and the line of the segment ``segment_id``."""
+        if segment_id is None:
+            return None
+        self._ensure_topology_cache()
+        areas = {area.id: area.area_number for area in self._areas_cache or []}
+        for area_id, lines in (self._lines_cache or {}).items():
+            for line in lines:
+                if segment_id == line.main_segment_id or any(
+                    s.id == segment_id for s in line.segments
+                ):
+                    return areas.get(area_id, 0), line
+        return None
+
+    def _device_address(self, node_id: int, segment_id: int | None) -> str | None:
+        """The individual address of the device ``node_id`` on ``segment_id``."""
+        found = self._line_of_segment(segment_id)
+        if found is None or self._pid is None:
+            return None
+        number = self._svc.device_placement(self._pid, node_id).address
+        if number is None:
+            return None
+        return f"{found[0]}.{found[1].line_number}.{number}"
 
     def find_line(self, line_id: int) -> _Line | None:
         """The line ``line_id`` with its medium and its sub-segments."""
@@ -10390,3 +11224,24 @@ class ProjectService:
         Opening a previously-edited project is not "modified"; only edits (or undo/redo) made in
         this session since the open count. Used to gate the read-only pre-flight self-test."""
         return self._history_key() != self._history_baseline
+
+
+def _secure_sender_score(
+    flags: ComObjectFlags, *, write: bool, transmit_only: bool, slow: bool
+) -> int:
+    """How well a group object of a device suits for sending a secured group telegram for a
+    connection (the higher the better): a write best from one that communicates and transmits,
+    a read best from one that communicates and reads on init, then from one that communicates
+    and transmits; on RF, a device that only transmits, then one that receives slowly, comes
+    after the others."""
+    if write:
+        scores = (10, 5, 4) if flags.communication and flags.transmit else (3, 2, 1)
+    elif flags.communication and flags.read_on_init:
+        scores = (10, 6, 4)
+    elif flags.communication and flags.transmit:
+        scores = (6, 5, 4)
+    else:
+        scores = (3, 2, 1)
+    if transmit_only:
+        return scores[2]
+    return scores[1] if slow else scores[0]

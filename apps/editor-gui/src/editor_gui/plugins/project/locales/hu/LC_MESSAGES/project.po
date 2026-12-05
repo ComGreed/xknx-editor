@@ -1033,6 +1033,15 @@ msgstr "Várakozás nyugtázásra"
 msgid "The application program currently loaded in the device is different from the projected application program"
 msgstr "A készülékbe jelenleg betöltött alkalmazási program eltér a projektben tervezett alkalmazási programtól"
 
+msgid "The device in programming mode has the serial number {found}, the project has {stored} for this device."
+msgstr "A programozási módban lévő eszköz sorozatszáma {found}, a projektben ehhez az eszközhöz {stored} szerepel."
+
+msgid "Do you want to take over its serial number? The download then starts again with it and asks for its device certificate if the project does not have it."
+msgstr "Átveszi a sorozatszámát? A programozás ekkor újraindul vele, és bekéri az eszköztanúsítványát, ha a projektben nincs meg."
+
+msgid "Serial number {serial} taken over: the download starts again with it."
+msgstr "A(z) {serial} sorozatszám átvéve: a programozás újraindul vele."
+
 msgid "Do you want to overwrite the application program (this may take several minutes)?"
 msgstr "Felülírja az alkalmazási programot (ez több percig is tarthat)?"
 
@@ -1567,7 +1576,6 @@ msgstr "Kommunikációs objektumok"
 msgid "No differences"
 msgstr "Nincs eltérés"
 
-
 msgid "Open a project with at least two devices to compare."
 msgstr "Az összehasonlításhoz nyisson meg egy legalább két készüléket tartalmazó projektet."
 
@@ -1588,9 +1596,6 @@ msgstr "A készülékadatok egy része nem érhető el."
 
 msgid "Connect to a KNX interface to commission the DALI bus."
 msgstr "A DALI-busz üzembe helyezéséhez csatlakozzon egy KNX-interfészhez."
-
-msgid "This gateway's commissioning protocol has not been verified against a capture; writes may misbehave. Proceed with care."
-msgstr "Az átjáró üzembe helyezési protokollja nincs felvétellel ellenőrizve; az írási műveletek hibásan működhetnek. Óvatosan folytassa."
 
 msgid "DALI commissioning writes the gateway on the bus but does not update the project parameters; re-export the .knxproj after a DCA-side edit."
 msgstr "A DALI üzembe helyezése a buszon lévő átjárót írja, de a projekt paramétereit nem frissíti; DCA-oldali módosítás után exportálja újra a .knxproj fájlt."
@@ -2099,8 +2104,8 @@ msgstr "A DALI-busz olvasása ebből az objektumból: {object_index}…"
 msgid "Press 'Read DALI Bus' to list the ECGs on the gateway."
 msgstr "Az átjáró előtéteinek listázásához nyomja meg a „DALI-busz olvasása” gombot."
 
-msgid "Read-only snapshot. Writing group assignments, scenes or firmware is not available yet and remains in the manufacturer's plugin."
-msgstr "Csak olvasható pillanatkép. A csoport-hozzárendelések, jelenetek vagy firmware írása még nem érhető el, ez továbbra is a gyártó beépülő moduljában történik."
+msgid "Press 'Read from Device' or 'Scan Bus' to list the DALI devices."
+msgstr "A DALI-eszközök listázásához nyomja meg a „Kiolvasás a készülékből” vagy a „Busz átvizsgálása” gombot."
 
 msgid "Short Address"
 msgstr "Rövid cím"
@@ -3206,6 +3211,7 @@ msgstr "Válasszon egy másik lépést a listában, hogy a projektet visszaáll�
 
 msgid "Current state of the project"
 msgstr "A projekt jelenlegi állapota"
+
 msgid "Configuration Comparison"
 msgstr "Konfiguráció összehasonlítása"
 
@@ -3299,7 +3305,6 @@ msgstr "Eszközmemória megjelenítése"
 msgid "Read this segment from the device and compare it with the image. Writes nothing."
 msgstr "Kiolvassa ezt a szegmenst az eszközből, és összehasonlítja a képpel. Nem ír semmit."
 
-
 msgid "Compare device memory without changing the saved configuration."
 msgstr "Az eszköz memóriájának összehasonlítása a mentett konfiguráció módosítása nélkül."
 
@@ -3317,6 +3322,7 @@ msgstr "Válassza ki a két összehasonlítandó eszközt."
 
 msgid "Loading application programs… {done}/{total}"
 msgstr "Alkalmazási programok betöltése… {done}/{total}"
+
 msgid "Symbol"
 msgstr "Szimbólum"
 
@@ -3521,12 +3527,12 @@ msgstr "Olvasás ideje"
 msgid "Catalog: {source} (latest entry: {date})."
 msgstr "Katalógus: {source} (legújabb bejegyzés: {date})."
 
-
 msgid "Latest Compatible Version"
 msgstr "Legújabb kompatibilis verzió"
 
 msgid "Not determined"
 msgstr "Nincs meghatározva"
+
 msgid "Compares the device's hardware/software identity with this catalog. Does not install firmware. Catalog import: MDT Firmware Update .etsapp or Firmware.zip."
 msgstr "Összehasonlítja az eszköz hardver-/szoftverazonosítóját ezzel a katalógussal. Nem telepít firmware-t. Katalógusimport: MDT Firmware Update .etsapp vagy Firmware.zip."
 
@@ -3679,3 +3685,801 @@ msgstr "Az interfész nem erősítette meg időben a küldést ({detail})."
 
 msgid "A slow connection, such as a remote tunnel or a VPN, needs longer waits: raise the Confirmation Timeout in Settings > Connection."
 msgstr "Egy lassú kapcsolatnak, például egy távoli alagútnak vagy VPN-nek hosszabb várakozás kell: növelje a Megerősítés időkorlátját a Beállítások > Kapcsolat alatt."
+
+msgid "The communication path through the coupler {coupler} could not be opened ({detail}). Check the coupler and its security settings."
+msgstr "A(z) {coupler} csatolón keresztüli kommunikációs útvonalat nem sikerült megnyitni ({detail}). Ellenőrizze a csatolót és annak biztonsági beállításait."
+
+msgid "The domain address of this secure device could not be loaded because the coupler {coupler} does not support security."
+msgstr "Ennek a biztonságos eszköznek a tartománycímét nem sikerült betölteni, mert a(z) {coupler} csatoló nem támogatja a biztonságot."
+
+msgid "Actions"
+msgstr "Műveletek"
+
+msgid "Add Command"
+msgstr "Parancs hozzáadása"
+
+msgid "Assigned Groups and ECGs"
+msgstr "Hozzárendelt csoportok és előtétek"
+
+msgid "Colour"
+msgstr "Szín"
+
+msgid "Control Gear and Groups"
+msgstr "Előtétek és csoportok"
+
+msgid "Delay"
+msgstr "Késleltetés"
+
+msgid "ECG"
+msgstr "Előtét"
+
+msgid "Effects"
+msgstr "Effektusok"
+
+msgid "Fade Time"
+msgstr "Áttűnési idő"
+
+msgid "Flag"
+msgstr "Jelző"
+
+msgid "General Inputs"
+msgstr "Általános bemenetek"
+
+msgid "Input Devices"
+msgstr "Bemeneti eszközök"
+
+msgid "Instance"
+msgstr "Példány"
+
+msgid "KNX Scene"
+msgstr "KNX-jelenet"
+
+msgid "Keep Colour"
+msgstr "Szín megtartása"
+
+msgid "Keep Value"
+msgstr "Érték megtartása"
+
+msgid "Loop"
+msgstr "Ismétlés"
+
+msgid "Manual Override"
+msgstr "Kézi felülbírálás"
+
+msgid "Midnight Reset"
+msgstr "Éjféli alaphelyzetbe állítás"
+
+msgid "Mo Tu We Th Fr Sa Su"
+msgstr "H K Sze Cs P Szo V"
+
+msgid "Mode"
+msgstr "Mód"
+
+msgid "Motion / Brightness"
+msgstr "Mozgás / fényerő"
+
+msgid "No Entries"
+msgstr "Nincs bejegyzés"
+
+msgid "Origin"
+msgstr "Eredet"
+
+msgid "Physical Devices Without a Unique Assignment"
+msgstr "Egyértelmű hozzárendelés nélküli fizikai eszközök"
+
+msgid "Physical Inputs"
+msgstr "Fizikai bemenetek"
+
+msgid "Push-Buttons"
+msgstr "Nyomógombok"
+
+msgid "Reference"
+msgstr "Hivatkozás"
+
+msgid "Single ECG"
+msgstr "Egyedi előtét"
+
+msgid "Target"
+msgstr "Cél"
+
+msgid "Time"
+msgstr "Idő"
+
+msgid "Time Control"
+msgstr "Idővezérlés"
+
+msgid "View"
+msgstr "Nézet"
+
+msgid "Weekdays"
+msgstr "A hét napjai"
+
+msgid "Add Target"
+msgstr "Cél hozzáadása"
+
+msgid "Apply"
+msgstr "Alkalmaz"
+
+msgid "Approximate Preview"
+msgstr "Tájékoztató előnézet"
+
+msgid "Colour Temperature"
+msgstr "Színhőmérséklet"
+
+msgid "Groups"
+msgstr "Csoportok"
+
+msgid "Search"
+msgstr "Keresés"
+
+msgid "White"
+msgstr "Fehér"
+
+msgid "Brightness"
+msgstr "Fényerő"
+
+msgid "Min. Brightness"
+msgstr "Min. fényerő"
+
+msgid "Max. Brightness"
+msgstr "Max. fényerő"
+
+msgid "Switch-on Limit"
+msgstr "Bekapcsolási korlát"
+
+msgid "DCA Details"
+msgstr "DCA-részletek"
+
+msgid "Import DCA XML…"
+msgstr "DCA XML importálása…"
+
+msgid "Export DCA XML…"
+msgstr "DCA XML exportálása…"
+
+msgid "Replace the DCA configuration of {device} with the selected XML file?"
+msgstr "Lecseréli a(z) {device} DCA-konfigurációját a kiválasztott XML-fájlra?"
+
+msgid "DCA configuration imported."
+msgstr "A DCA-konfiguráció importálva."
+
+msgid "DCA configuration exported."
+msgstr "A DCA-konfiguráció exportálva."
+
+msgid "Color Temperature"
+msgstr "Színhőmérséklet"
+
+msgid "Keep Color"
+msgstr "Szín megtartása"
+
+msgid "No entries"
+msgstr "Nincs bejegyzés"
+
+msgid "Assigned Groups and ECGs…"
+msgstr "Hozzárendelt csoportok és előtétek…"
+
+msgid "Add Target…"
+msgstr "Cél hozzáadása…"
+
+msgid "Approximate preview"
+msgstr "Tájékoztató előnézet"
+
+msgid "Manual override"
+msgstr "Kézi felülbírálás"
+
+msgid "Midnight reset"
+msgstr "Éjféli alaphelyzetbe állítás"
+
+msgid "Import DCA Configuration"
+msgstr "DCA-konfiguráció importálása"
+
+msgid "Edit DCA configuration"
+msgstr "DCA-konfiguráció szerkesztése"
+
+msgid "Import DCA configuration"
+msgstr "DCA-konfiguráció importálása"
+
+msgid "Invalid DCA configuration."
+msgstr "Érvénytelen DCA-konfiguráció."
+
+msgid "Expected a complete DCA device configuration."
+msgstr "Teljes DCA-eszközkonfiguráció szükséges."
+
+msgid "DALI project data changed. Reopen the selection and try again."
+msgstr "A DALI-projekt adatai megváltoztak. Nyissa meg újra a kiválasztást, és próbálja újra."
+
+msgid "The selected DCA item is unavailable. Reopen the selection."
+msgstr "A kiválasztott DCA-elem nem érhető el. Nyissa meg újra a kiválasztást."
+
+msgid "Invalid value."
+msgstr "Érvénytelen érték."
+
+msgid "Invalid or unsupported color value."
+msgstr "Érvénytelen vagy nem támogatott színérték."
+
+msgid "This DCA operation is not supported."
+msgstr "Ez a DCA-művelet nem támogatott."
+
+msgid "Expected {minimum}-{maximum}."
+msgstr "Elvárt: {minimum}-{maximum}."
+
+msgid "Expected HH:MM."
+msgstr "Elvárt: HH:MM."
+
+msgid "Select seven weekdays."
+msgstr "Válassza ki a hét napját."
+
+msgid "The target already belongs to the scene."
+msgstr "A cél már a jelenethez tartozik."
+
+msgid "At most 300 time control commands are supported."
+msgstr "Legfeljebb 300 idővezérlési parancs támogatott."
+
+msgid "At most 500 effect steps are supported."
+msgstr "Legfeljebb 500 effektlépés támogatott."
+
+msgid "Descriptions can contain at most {maximum} characters."
+msgstr "A leírások legfeljebb {maximum} karaktert tartalmazhatnak."
+
+msgid "Mo"
+msgstr "H"
+
+msgid "Tu"
+msgstr "K"
+
+msgid "We"
+msgstr "Sze"
+
+msgid "Th"
+msgstr "Cs"
+
+msgid "Fr"
+msgstr "P"
+
+msgid "Sa"
+msgstr "Szo"
+
+msgid "Su"
+msgstr "V"
+
+msgid "A test is pending."
+msgstr "Egy teszt várakozik."
+
+msgid "Battery"
+msgstr "Akkumulátor"
+
+msgid "Brightness sensor"
+msgstr "Fényerőérzékelő"
+
+msgid "Converters"
+msgstr "Átalakítók"
+
+msgid "Descriptions"
+msgstr "Leírások"
+
+msgid "Diagnostic Report"
+msgstr "Diagnosztikai jelentés"
+
+msgid "Duration"
+msgstr "Időtartam"
+
+msgid "Duration test running"
+msgstr "Időtartamteszt folyamatban"
+
+msgid "Edit several descriptions and apply them together in one undo step."
+msgstr "Szerkesszen több leírást, majd alkalmazza őket egyetlen visszavonható lépésben."
+
+msgid "Emergency"
+msgstr "Vészüzem"
+
+msgid "Emergency Failure"
+msgstr "Vészvilágítási hiba"
+
+msgid "Emergency Mode"
+msgstr "Vészvilágítási mód"
+
+msgid "Emergency Status"
+msgstr "Vészvilágítás állapota"
+
+msgid "Errors"
+msgstr "Hibák"
+
+msgid "Event sensor"
+msgstr "Eseményérzékelő"
+
+msgid "Extended emergency"
+msgstr "Meghosszabbított vészüzem"
+
+msgid "Failure Rate"
+msgstr "Hibaarány"
+
+msgid "Fixed inhibit"
+msgstr "Rögzített tiltás"
+
+msgid "Function test running"
+msgstr "Funkcióteszt folyamatban"
+
+msgid "Generic sensor"
+msgstr "Általános érzékelő"
+
+msgid "Inhibit"
+msgstr "Tiltás"
+
+msgid "Lamps"
+msgstr "Lámpák"
+
+msgid "Motion sensor"
+msgstr "Mozgásérzékelő"
+
+msgid "Normal"
+msgstr "Normál"
+
+msgid "Push button"
+msgstr "Nyomógomb"
+
+msgid "Read Report"
+msgstr "Jelentés olvasása"
+
+msgid "Read the diagnostic report from the gateway to display its current counters and saved test results."
+msgstr "Olvassa ki az átjáró diagnosztikai jelentését az aktuális számlálók és a mentett teszteredmények megjelenítéséhez."
+
+msgid "Replace the selected slot with the XML configuration? Other slots remain unchanged."
+msgstr "Lecseréli a kiválasztott helyet az XML-konfigurációra? A többi hely változatlan marad."
+
+msgid "Rest"
+msgstr "Nyugalom"
+
+msgid "Result"
+msgstr "Eredmény"
+
+msgid "Test"
+msgstr "Teszt"
+
+msgid "The input types are not compatible."
+msgstr "A bemenettípusok nem kompatibilisek."
+
+msgid "This physical input is already assigned."
+msgstr "Ez a fizikai bemenet már hozzá van rendelve."
+
+msgid "Total Failure Rate"
+msgstr "Összesített hibaarány"
+
+msgid "Value input"
+msgstr "Értékbemenet"
+
+msgid "Call scene"
+msgstr "Jelenet meghívása"
+
+msgid "Call effect"
+msgstr "Effekt meghívása"
+
+msgid "Start"
+msgstr "Indítás"
+
+msgid "Controlled by effect object"
+msgstr "Effektobjektum által vezérelve"
+
+msgid "Import Descriptions…"
+msgstr "Leírások importálása…"
+
+msgid "Export Descriptions…"
+msgstr "Leírások exportálása…"
+
+msgid "Replace the descriptions included in the file? You can undo this change."
+msgstr "Lecseréli a fájlban szereplő leírásokat? Ez a módosítás visszavonható."
+
+msgid "Clear Descriptions"
+msgstr "Leírások törlése"
+
+msgid "These descriptions cannot be preserved as TXT. Choose XML."
+msgstr "Ezek a leírások nem őrizhetők meg TXT formátumban. Válassza az XML-t."
+
+msgid "Insert Before"
+msgstr "Beszúrás elé"
+
+msgid "Sort by Time"
+msgstr "Rendezés idő szerint"
+
+msgid "Sort by Function"
+msgstr "Rendezés funkció szerint"
+
+msgid "Clear Actions"
+msgstr "Műveletek törlése"
+
+msgid "Discover Inputs"
+msgstr "Bemenetek keresése"
+
+msgid "Stop Blinking"
+msgstr "Villogás leállítása"
+
+msgid "Function Test"
+msgstr "Működési teszt"
+
+msgid "Duration Test"
+msgstr "Időtartamteszt"
+
+msgid "Battery Test"
+msgstr "Akkumulátorteszt"
+
+msgid "Read Calibration"
+msgstr "Kalibrálás olvasása"
+
+msgid "Set Calibration Level"
+msgstr "Kalibrálási szint beállítása"
+
+msgid "Save Calibration"
+msgstr "Kalibrálás mentése"
+
+msgid "Read Memory Byte"
+msgstr "Memóriabájt olvasása"
+
+msgid "Write Memory Byte"
+msgstr "Memóriabájt írása"
+
+msgid "Read Names"
+msgstr "Nevek olvasása"
+
+msgid "Write Names"
+msgstr "Nevek írása"
+
+msgid "Read Motion Diagnostics"
+msgstr "Mozgásdiagnosztika olvasása"
+
+msgid "Inhibit Converters"
+msgstr "Átalakítók tiltása"
+
+msgid "Replace ECGs…"
+msgstr "Előtétek cseréje…"
+
+msgid "Service"
+msgstr "Szerviz"
+
+msgid "Calibration"
+msgstr "Kalibrálás"
+
+msgid "Memory Bank"
+msgstr "Memóriabank"
+
+msgid "Measured Illuminance (lx)"
+msgstr "Mért megvilágítás (lx)"
+
+msgid "Enable memory write lock"
+msgstr "Memóriaírás zárolásának engedélyezése"
+
+msgid "Start automatic ECG replacement on this gateway? This changes the DALI assignments and cannot be undone in the project."
+msgstr "Elindítja az előtétek automatikus cseréjét ezen az átjárón? Ez módosítja a DALI-hozzárendeléseket, és a projektben nem vonható vissza."
+
+msgid "Restore Gateway…"
+msgstr "Átjáró visszaállítása…"
+
+msgid "Restore the saved physical inventory and configuration to this gateway and restart it? This overwrites its DALI state and cannot be undone in the project."
+msgstr "Visszaállítja a mentett fizikai eszközöket és konfigurációt ezen az átjárón, majd újraindítja? Ez felülírja a DALI-állapotot, és a projektben nem vonható vissza."
+
+msgid "Template members"
+msgstr "Sablon tagjai"
+
+msgid "Read Values"
+msgstr "Értékek olvasása"
+
+msgid "Copy Name"
+msgstr "Név másolása"
+
+msgid "Copy Path"
+msgstr "Útvonal másolása"
+
+msgid "Show Filter Table…"
+msgstr "Szűrőtábla megjelenítése…"
+
+msgid "Filter Table"
+msgstr "Szűrőtábla"
+
+msgid "This coupler routes no group addresses."
+msgstr "Ez a csatoló nem továbbít csoportcímeket."
+
+msgid "The filter table needs downloading."
+msgstr "A szűrőtáblát le kell tölteni."
+
+msgid "DALI (Gira)"
+msgstr "DALI (Gira)"
+
+msgid "Sync to Project"
+msgstr "Szinkronizálás a projektbe"
+
+msgid "Sync Gira DALI configuration to project"
+msgstr "Gira DALI konfiguráció szinkronizálása a projektbe"
+
+msgid "Read Live State"
+msgstr "Élő állapot olvasása"
+
+msgid "Bus and project are in sync."
+msgstr "A busz és a projekt szinkronban van."
+
+msgid "Bus differs from project."
+msgstr "A busz eltér a projekttől."
+
+msgid "Press 'Read DALI Bus' to compare against the saved project."
+msgstr "Nyomja meg a 'DALI-busz olvasása' gombot a mentett projekttel való összehasonlításhoz."
+
+msgid "Bus Project ID"
+msgstr "Busz projektazonosító"
+
+msgid "Saved Project ID"
+msgstr "Mentett projektazonosító"
+
+msgid "Control Devices"
+msgstr "Vezérlőeszközök"
+
+msgid "Synced"
+msgstr "Szinkronizált"
+
+msgid "Only on bus"
+msgstr "Csak a buszon"
+
+msgid "Only in project"
+msgstr "Csak a projektben"
+
+msgid "Gear fault"
+msgstr "Előtét hiba"
+
+msgid "Lamp fault"
+msgstr "Lámpa hiba"
+
+msgid "Missing"
+msgstr "Hiányzik"
+
+msgid "Identify"
+msgstr "Azonosítás"
+
+msgid "Learn Scene"
+msgstr "Jelenet betanítása"
+
+msgid "Edit Project Configuration"
+msgstr "Projektkonfiguráció szerkesztése"
+
+msgid "Edit Gira DALI configuration"
+msgstr "Gira DALI konfiguráció szerkesztése"
+
+msgid "Move or Swap Short Address"
+msgstr "Rövid cím áthelyezése vagy cseréje"
+
+msgid "Target Short Address"
+msgstr "Cél rövid cím"
+
+msgid "Commissioning"
+msgstr "Üzembe helyezés"
+
+msgid "Search New ECGs"
+msgstr "Új előtétek keresése"
+
+msgid "Full Search ECGs…"
+msgstr "Előtétek teljes keresése…"
+
+msgid "Program Short Addresses…"
+msgstr "Rövid címek programozása…"
+
+msgid "Delete Group Assignments…"
+msgstr "Csoport-hozzárendelések törlése…"
+
+msgid "Reset ECGs…"
+msgstr "Előtétek visszaállítása…"
+
+msgid "Search New Control Devices"
+msgstr "Új vezérlőeszközök keresése"
+
+msgid "Full Search Control Devices…"
+msgstr "Vezérlőeszközök teljes keresése…"
+
+msgid "Reset Control Devices…"
+msgstr "Vezérlőeszközök visszaállítása…"
+
+msgid "Re-discover all ECGs on this DALI line? Existing unreferenced addresses may be reassigned."
+msgstr "Újra felderíti az összes előtétet ezen a DALI-vonalon? A meglévő, nem hivatkozott címek újra kiosztásra kerülhetnek."
+
+msgid "Write the project group assignments to the DALI gateway?"
+msgstr "Kiírja a projekt csoport-hozzárendeléseit a DALI-átjáróba?"
+
+msgid "Write the project short addresses and group assignments to the DALI gateway?"
+msgstr "Kiírja a projekt rövid címeit és csoport-hozzárendeléseit a DALI-átjáróba?"
+
+msgid "Delete all group assignments on this DALI line?"
+msgstr "Törli az összes csoport-hozzárendelést ezen a DALI-vonalon?"
+
+msgid "Factory reset all ECGs on this DALI line? All short addresses and group assignments will be lost."
+msgstr "Visszaállítja a gyári beállításokra az összes előtétet ezen a DALI-vonalon? Minden rövid cím és csoport-hozzárendelés elvész."
+
+msgid "Re-discover all DALI-2 control devices on this line?"
+msgstr "Újra felderíti az összes DALI-2 vezérlőeszközt ezen a vonalon?"
+
+msgid "Factory reset all DALI-2 control devices on this line?"
+msgstr "Visszaállítja a gyári beállításokra az összes DALI-2 vezérlőeszközt ezen a vonalon?"
+
+msgid "Connect to a KNX interface to communicate with the DALI gateway."
+msgstr "A DALI-átjáróval való kommunikációhoz csatlakozzon egy KNX-interfészhez."
+
+msgid "The gateway's Project ID differs from the saved project. Search for new ECGs anyway?"
+msgstr "Az átjáró projektazonosítója eltér a mentett projekttől. Mégis keres új előtéteket?"
+
+msgid "Central addressing mode is active. Group and single-device assignments are locked."
+msgstr "A központi címzési mód aktív. A csoport- és egyedi eszköz-hozzárendelések zárolva vannak."
+
+msgid "Gateway commissioning is currently busy."
+msgstr "Az átjáró üzembe helyezése jelenleg foglalt."
+
+msgid "Bus Project ID differs from the saved project. Confirm before overwriting."
+msgstr "A busz projektazonosítója eltér a mentett projekttől. Felülírás előtt erősítse meg."
+
+msgid "Project parameters changed. Download the application to apply changes to the gateway."
+msgstr "A projektparaméterek megváltoztak. Töltse le az alkalmazást a módosítások átjáróra való alkalmazásához."
+
+msgid "Allow multiple group assignments"
+msgstr "Több csoport-hozzárendelés engedélyezése"
+
+msgid "Assign"
+msgstr "Hozzárendelés"
+
+msgid "Unassign"
+msgstr "Hozzárendelés törlése"
+
+msgid "Auto-blink selected ECG"
+msgstr "Kijelölt előtét automatikus villogtatása"
+
+msgid "Auto-identify selected control device"
+msgstr "Kijelölt vezérlőeszköz automatikus azonosítása"
+
+msgid "Emergency Ident"
+msgstr "Vészvilágítás azonosítás"
+
+msgid "Dim Up"
+msgstr "Fényerő növelése"
+
+msgid "Dim Down"
+msgstr "Fényerő csökkentése"
+
+msgid "Compatibility mode"
+msgstr "Kompatibilitási mód"
+
+msgid "Adapt brightness"
+msgstr "Fényerő igazítása"
+
+msgid "Limit error"
+msgstr "Határérték-hiba"
+
+msgid "Fading"
+msgstr "Átmenet folyamatban"
+
+msgid "Reset state"
+msgstr "Alaphelyzet"
+
+msgid "Power cycle"
+msgstr "Tápellátás megszakadt"
+
+msgid "SA {sa}"
+msgstr "RC {sa}"
+
+msgid "Type {code}"
+msgstr "Típus {code}"
+
+msgid "Fluorescent"
+msgstr "Fénycső"
+
+msgid "Discharge"
+msgstr "Kisülőlámpa"
+
+msgid "Halogen"
+msgstr "Halogén"
+
+msgid "Dimmer"
+msgstr "Fényerőszabályzó"
+
+msgid "0-10V"
+msgstr "0–10 V"
+
+msgid "Switch"
+msgstr "Kapcsoló"
+
+msgid "Sequencer"
+msgstr "Szekvenszer"
+
+msgid "DT0 Fluorescent"
+msgstr "DT0 Fénycső"
+
+msgid "DT2 Discharge"
+msgstr "DT2 Kisülőlámpa"
+
+msgid "DT3 Halogen"
+msgstr "DT3 Halogén"
+
+msgid "DT4 Incandescent"
+msgstr "DT4 Izzólámpa"
+
+msgid "DT6 LED"
+msgstr "DT6 LED"
+
+msgid "DT7 Switch"
+msgstr "DT7 Kapcsoló"
+
+msgid "DT8 Tc"
+msgstr "DT8 Tc"
+
+msgid "DT8 RGB"
+msgstr "DT8 RGB"
+
+msgid "DT8 RGBW"
+msgstr "DT8 RGBW"
+
+msgid "Universal"
+msgstr "Univerzális"
+
+msgid "Push-button"
+msgstr "Nyomógomb"
+
+msgid "Absolute input"
+msgstr "Abszolút bemenet"
+
+msgid "Presence"
+msgstr "Jelenlétérzékelő"
+
+msgid "Light sensor"
+msgstr "Fényérzékelő"
+
+msgid "Group must be in 1..{max_group}."
+msgstr "A csoportnak 1 és {max_group} között kell lennie."
+
+msgid "ECG {sa} is already assigned to a single-device channel."
+msgstr "A(z) {sa} előtét már hozzá van rendelve egy egyedi eszköz csatornához."
+
+msgid "ECG {sa} is already in group {groups}. Enable multiple group assignments to add it to another group."
+msgstr "A(z) {sa} előtét már a(z) {groups} csoportban van. Engedélyezze a többszörös csoporthozzárendelést másik csoporthoz való hozzáadáshoz."
+
+msgid "Group {group} supports at most {max_ecgs} ECGs."
+msgstr "A(z) {group} csoport legfeljebb {max_ecgs} előtétet támogat."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (TW)."
+msgstr "A(z) {sa} ({device_type}) előtét nem támogatja a DT8 színhőmérsékletet (TW)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (Tc)."
+msgstr "A(z) {sa} ({device_type}) előtét nem támogatja a DT8 színhőmérsékletet (Tc)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGB colour."
+msgstr "A(z) {sa} ({device_type}) előtét nem támogatja a DT8 RGB színt."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGBW colour."
+msgstr "A(z) {sa} ({device_type}) előtét nem támogatja a DT8 RGBW színt."
+
+msgid "ECG {sa} is assigned to group {groups}; unassign it from groups before assigning as a single device."
+msgstr "A(z) {sa} előtét a(z) {groups} csoporthoz van rendelve; egyedi eszközként való hozzárendelés előtt távolítsa el a csoportokból."
+
+msgid "ECG {sa} ({device_type}) does not match configured type {expected_type}."
+msgstr "A(z) {sa} ({device_type}) előtét nem felel meg a beállított {expected_type} típusnak."
+
+msgid "Single device {device_no} is not configured on line {line}."
+msgstr "A(z) {device_no} egyedi eszköz nincs konfigurálva a(z) {line}. vonalon."
+
+msgid "ECG {sa} is already assigned to single device {device_no}."
+msgstr "A(z) {sa} előtét már hozzá van rendelve a(z) {device_no} egyedi eszközhöz."
+
+msgid "ECG name exceeds maximum length of {max_bytes} bytes."
+msgstr "Az előtét neve meghaladja a(z) {max_bytes} bájtos maximális hosszt."
+
+msgid "Sensor name exceeds maximum length of {max_bytes} bytes."
+msgstr "Az érzékelő neve meghaladja a(z) {max_bytes} bájtos maximális hosszt."
+
+msgid "Invalid DALI group number: {token}."
+msgstr "Érvénytelen DALI csoportszám: {token}."
+
+msgid "DALI group number must be in 1..{max_group}, got {group}."
+msgstr "A DALI csoportszámnak 1..{max_group} között kell lennie, kapott érték: {group}."
+
+msgid "Device application has no ECG name parameter for line {line} short address {sa}."
+msgstr "Az eszközalkalmazásnak nincs előtét-név paramétere a(z) {line}. vonal {sa} rövid címéhez."
+
+msgid "Device application has no sensor name parameter for line {line} short address {sa}."
+msgstr "Az eszközalkalmazásnak nincs érzékelő-név paramétere a(z) {line}. vonal {sa} rövid címéhez."
+
+msgid "Device application has no readable Gira IBN parameters."
+msgstr "Az eszközalkalmazás nem tartalmaz olvasható Gira IBN paramétereket."
+
+msgid "Short address must be in 0..{max_sa}, got {sa}."
+msgstr "A rövid címnek 0..{max_sa} között kell lennie, kapott érték: {sa}."
+
+msgid "Single device number must be in 1..{max_device}, got {device_no}."
+msgstr "Az egyedi eszköz számának 1..{max_device} között kell lennie, kapott érték: {device_no}."

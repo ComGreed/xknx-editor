@@ -1321,6 +1321,12 @@ msgstr "Brskalniški vmesnik ({url})"
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, pisanje na vodilo blokirano"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Če ga zaženete zdaj, ta urejevalnik piše na vodilo, za razliko od urejevalnika zgoraj, ki blokira pisanje na vodilo. Če ga želite blokirati tudi v tem, ga zaženite z --no-bus-writes ali vklopite »Blokiraj pisanje na vodilo« v Nastavitve > Povezava."
+
 msgid "Switch to It"
 msgstr "Preklopi nanj"
 
@@ -1646,7 +1652,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Samodejno"
 
 msgid "Importing the project's product data…"
 msgstr "Uvažanje podatkov o izdelkih projekta…"
@@ -1807,6 +1813,7 @@ msgstr "Iskanje"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "Vsa orodja orodju UI pokaže vsako orodje. Iskanje pokaže le iskanje orodij in orodje, ki jih kliče, za modele UI, katerih kontekst je za celoten seznam premajhen. Katalog orodij doda strnjen pregled vseh orodij. Orodje UI vidi spremembo, ko se znova poveže."
+
 msgid "Delete"
 msgstr "Izbriši"
 
@@ -1843,6 +1850,17 @@ msgstr "Če ob zagonu ni podan noben projekt, odpre nazadnje odprti projekt. Za�
 msgid "Tool catalog"
 msgstr "Katalog orodij"
 
+msgid "Memory Use"
+msgstr "Poraba pomnilnika"
+
+msgid "Low"
+msgstr "Nizka"
+
+msgid "High"
+msgstr "Visoka"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Koliko ostane naloženega za hitro preklapljanje med napravami. Samodejno to določi glede na prosti pomnilnik ob zagonu; Nizka je primerna za majhen računalnik, kot je Raspberry Pi, Visoka za računalnik z obilo pomnilnika."
+
 msgid "Without Password"
 msgstr "Brez gesla"
-

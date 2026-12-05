@@ -1249,6 +1249,12 @@ msgstr "ブラウザーUI（{url}）"
 msgid "{kind}: {project}"
 msgstr "{kind}：{project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}：{project}、バスへの書き込みはブロック中"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "今起動すると、このエディターはバスに書き込みます。上のエディターのようにバスへの書き込みをブロックしません。このエディターでもブロックするには、--no-bus-writes を付けて起動するか、設定 > 接続 で「バスへの書き込みをブロック」をオンにしてください。"
+
 msgid "Switch to It"
 msgstr "切り替える"
 
@@ -1574,7 +1580,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "自動"
 
 msgid "Importing the project's product data…"
 msgstr "プロジェクトの製品データをインポートしています…"
@@ -1687,6 +1693,7 @@ msgstr "検索"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "「すべてのツール」はすべてのツールを AI ツールに一覧表示します。「検索」はツールの検索とそれを呼び出すツールだけを表示します。一覧全体には文脈が小さすぎる AI モデル向けです。「ツールカタログ」はすべてのツールの簡潔な一覧を追加します。AI ツールは再接続すると変更を認識します。"
+
 msgid "Delete"
 msgstr "削除"
 
@@ -1723,6 +1730,17 @@ msgstr "起動時にプロジェクトが指定されていない場合、最後
 msgid "Tool catalog"
 msgstr "ツールカタログ"
 
+msgid "Memory Use"
+msgstr "メモリ使用量"
+
+msgid "Low"
+msgstr "少"
+
+msgid "High"
+msgstr "多"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "デバイスを素早く切り替えるために読み込んだままにしておく量です。自動は起動時の空きメモリに合わせて決めます。少は Raspberry Pi のような小型のコンピューターに、多はメモリの多いコンピューターに適しています。"
+
 msgid "Without Password"
 msgstr "パスワードなし"
-

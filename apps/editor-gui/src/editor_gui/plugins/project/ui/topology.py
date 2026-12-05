@@ -1,10 +1,11 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from imgui_bundle import imgui
 
 from editor_gui.device import Device, UnloadedDevice, address_order, device_label
+from editor_gui.device_info import device_app_version_text
 from editor_gui.plugins.project.medium_text import (
     medium_error_text,
     segment_display_name,
@@ -24,6 +25,7 @@ from editor_gui.plugins.project.ui.add_dialog import (
     start_add,
 )
 from editor_gui.plugins.project.ui.config_dialog import DeviceConfigDialog
+from editor_gui.plugins.project.ui.filter_table import FilterTableDialog
 from editor_gui.plugins.project.ui.move_menu import render_move_menu
 from editor_gui.plugins.project.ui.paste_special import (
     MenuGroups,
@@ -32,6 +34,7 @@ from editor_gui.plugins.project.ui.paste_special import (
     handle_row_keys,
     render_copy_device_address_item,
     render_copy_item,
+    render_copy_name_path_items,
     render_delete_item,
 )
 from editor_gui.plugins.project.ui.tree_drag import Dragged, drag_source, drop_target
@@ -59,6 +62,9 @@ from xknxeditor.proj.core.medium import (
     sub_segment_media,
 )
 from xknxeditor.proj.core.paste import AddressPool
+
+if TYPE_CHECKING:
+    from editor_gui.plugins.project.service import CouplerFilterTable
 
 TreeDevice = Device | UnloadedDevice
 
@@ -173,6 +179,11 @@ class TopologyPanel:
         on_select_element: Callable[[str, int], None] = lambda _k, _i: None,
         get_selected_topology: Callable[[], tuple[str, int] | None] = lambda: None,
         get_device_segments: Callable[[], dict[int, int]] = dict,
+        get_device_product: Callable[[int], tuple[str, str, str]] = lambda _n: (
+            "",
+            "",
+            "",
+        ),
         on_add_segment: Callable[[Line, str, str], str | None] = (
             lambda _l, _n, _m: None
         ),
@@ -191,6 +202,8 @@ class TopologyPanel:
         notify: Callable[[str], None] = lambda _t: None,
         on_park_device: Callable[[int], None] | None = None,
         on_add_devices: Callable[[int | None], None] | None = None,
+        is_coupler: Callable[[int], bool] = lambda _n: False,
+        get_filter_table: "Callable[[int], CouplerFilterTable | None] | None" = None,
     ) -> None:
         """``on_park_device`` clears a device's (by id) device number, keeping it on its line
         ("Park"). ``on_add_devices`` opens the catalog to add devices to a segment (by id; None:
@@ -213,11 +226,18 @@ class TopologyPanel:
         self._on_unlink_device = on_unlink_device
         self._on_park_device = on_park_device
         self._on_add_devices = on_add_devices
+        self._is_coupler = is_coupler
+        self._filter_table_dialog = (
+            FilterTableDialog(get_filter_table)
+            if get_filter_table is not None
+            else None
+        )
         self._on_move_line = on_move_line
         self._on_move_segment = on_move_segment
         # A line's sub-segments show as nodes before its main segment's devices, each with its
         # own devices (``get_device_segments``: node id -> segment id).
         self._get_device_segments = get_device_segments
+        self._get_device_product = get_device_product
         self._on_add_segment = on_add_segment
         self._on_remove_segment = on_remove_segment
         self._on_move_device_to_segment = on_move_device_to_segment
@@ -317,6 +337,8 @@ class TopologyPanel:
         self._config_dialog.render()
         if self._paste_dialog is not None:
             self._paste_dialog.render()
+        if self._filter_table_dialog is not None:
+            self._filter_table_dialog.render()
 
         leaf_flags = (
             imgui.TreeNodeFlags_.leaf
@@ -407,14 +429,15 @@ class TopologyPanel:
                 self._render_line_drop_target(area, main, area_node=True)
             render_description(area.description)
             if area_open:
+                area_name = self._area_plain_name(area, main)
                 for line, found in lines:
                     if line.number == 0:
                         self._render_line_content(
-                            area, line, found, segment_of, _leaf, ordered_ids
+                            area, line, found, segment_of, _leaf, ordered_ids, area_name
                         )
                     elif found or not flt:
                         self._render_line(
-                            area, line, found, segment_of, _leaf, ordered_ids
+                            area, line, found, segment_of, _leaf, ordered_ids, area_name
                         )
                 imgui.tree_pop()
 
@@ -433,7 +456,7 @@ class TopologyPanel:
             ):
                 with leaf_rows(nodes=True):
                     for device in unassigned:
-                        self._render_device_node(device, _leaf, ordered_ids)
+                        self._render_device_node(device, _leaf, ordered_ids, "")
                 imgui.tree_pop()
 
     def _render_line(
@@ -444,8 +467,10 @@ class TopologyPanel:
         segment_of: dict[int, int],
         leaf: Callable[[TreeDevice], int],
         ordered_ids: list[int],
+        area_name: str,
     ) -> None:
         """A sub-line's node with its sub-segments and devices below it."""
+        path = self._join_path(area_name, self._line_plain_name(line))
         flags = (
             imgui.TreeNodeFlags_.default_open
             | imgui.TreeNodeFlags_.span_avail_width
@@ -467,13 +492,13 @@ class TopologyPanel:
         opened = tree_node(f"{label}##line_{line.id}", flags)
         if row_chosen():
             self._select_element("line", line.id)
-        self._render_line_context_menu(area, line)
+        self._render_line_context_menu(area, line, path)
         drag_source(Dragged("line", (line.id,)), label)
         self._render_line_drop_target(area, line)
         render_description(line.description)
         if opened:
             self._render_line_content(
-                area, line, devices, segment_of, leaf, ordered_ids
+                area, line, devices, segment_of, leaf, ordered_ids, path
             )
             imgui.tree_pop()
 
@@ -485,6 +510,7 @@ class TopologyPanel:
         segment_of: dict[int, int],
         leaf: Callable[[TreeDevice], int],
         ordered_ids: list[int],
+        path: str,
     ) -> None:
         """A line's sub-segments, then the devices of its main segment."""
         segments, main_devices = _split_line(line, devices, segment_of)
@@ -492,11 +518,11 @@ class TopologyPanel:
             if self._filter_text.strip() and not segment_devices:
                 continue  # hide segments with no match while filtering
             self._render_segment(
-                area, line, segment, segment_devices, leaf, ordered_ids
+                area, line, segment, segment_devices, leaf, ordered_ids, path
             )
         with leaf_rows(nodes=True):
             for device in main_devices:
-                self._render_device_node(device, leaf, ordered_ids)
+                self._render_device_node(device, leaf, ordered_ids, path)
 
     def _render_segment(
         self,
@@ -506,9 +532,13 @@ class TopologyPanel:
         devices: list[TreeDevice],
         leaf: Callable[[TreeDevice], int],
         ordered_ids: list[int],
+        path: str,
     ) -> None:
         """A sub-segment's node, its devices below it; a click selects it, a device dropped on
         it moves there."""
+        segment_path = self._join_path(
+            path, segment_display_name(segment.name, segment.medium_type)
+        )
         flags = (
             imgui.TreeNodeFlags_.default_open
             | imgui.TreeNodeFlags_.span_avail_width
@@ -533,6 +563,9 @@ class TopologyPanel:
         if row_chosen():
             self._select_element("segment", segment.id)
         if context_menu(f"##segment_ctx_{segment.id}"):
+            name = segment_display_name(segment.name, segment.medium_type)
+            if render_copy_name_path_items(name, segment_path):
+                imgui.separator()
             if self._on_add_devices is not None and imgui.begin_menu(S.SPACES_ADD_MENU):
                 self._render_add_devices_item(segment.id)
                 imgui.end_menu()
@@ -555,7 +588,7 @@ class TopologyPanel:
         if opened:
             with leaf_rows(nodes=True):
                 for device in devices:
-                    self._render_device_node(device, leaf, ordered_ids)
+                    self._render_device_node(device, leaf, ordered_ids, segment_path)
             imgui.tree_pop()
 
     def _render_device_node(
@@ -563,19 +596,22 @@ class TopologyPanel:
         device: TreeDevice,
         leaf: Callable[[TreeDevice], int],
         ordered_ids: list[int],
+        path: str,
     ) -> None:
+        device_path = self._join_path(path, device.name or self._device_label(device))
         if isinstance(device, UnloadedDevice):
             # Shown like any device, but without an application there is nothing to configure.
             imgui.push_style_color(imgui.Col_.text, status_color("warning"))
             tree_node(self._device_label(device), leaf(device))
             imgui.pop_style_color()
             hovered = imgui.is_item_hovered()
-            self._render_unloaded_device_context_menu(device)
+            self._render_unloaded_device_context_menu(device, device_path)
             if self._render_description(device) or not hovered:
                 return
             imgui.set_tooltip(S.DEVICE_PRODUCT_DATA_MISSING)
             return
         tree_node(self._device_label(device), leaf(device))
+        hovered = imgui.is_item_hovered()  # capture before the context menu below
         if device.node_id in self._selected_devices and self._shortcut_row is None:
             segment = self._get_device_segments().get(device.node_id)
             dragged = self._dragged_devices(device)
@@ -591,9 +627,28 @@ class TopologyPanel:
             )
         if imgui.is_item_clicked() or keyboard_moved_here():
             self._handle_device_click(device, ordered_ids)
-        self._render_device_context_menu(device)
+        self._render_device_context_menu(device, device_path)
         self._render_device_drag_source(device)
-        self._render_description(device)
+        # A note/security/pending marker takes the hover (it has its own tooltip).
+        if self._render_description(device):
+            hovered = False
+        if hovered:
+            self._device_tooltip(device)
+
+    def _device_tooltip(self, device: Device) -> None:
+        """Show the product data, application version and order number."""
+        manufacturer, product, hardware = self._get_device_product(device.node_id)
+        lines = [
+            p for p in (manufacturer, product or device.product_name, hardware) if p
+        ]
+        if device.app is not None:
+            version = device_app_version_text(device)
+            name = device.app.name
+            lines.append(name if version in name else f"{name} V{version}".strip())
+        if device.order_number:
+            lines.append(device.order_number)
+        if lines:
+            imgui.set_tooltip("\n".join(lines))
 
     @staticmethod
     def _render_description(device: TreeDevice) -> bool:
@@ -602,8 +657,12 @@ class TopologyPanel:
             device.node_id, device.description, show_pending=True
         )
 
-    def _render_unloaded_device_context_menu(self, device: UnloadedDevice) -> None:
+    def _render_unloaded_device_context_menu(
+        self, device: UnloadedDevice, path: str
+    ) -> None:
         if context_menu(f"##dev_ctx_{device.node_id}"):
+            if render_copy_name_path_items(device.name or "", path):
+                imgui.separator()
             groups = MenuGroups()
             self._render_move_device_menu(device, groups.show)
             render_copy_device_address_item(device.individual_address, groups.show)
@@ -706,7 +765,7 @@ class TopologyPanel:
             if self._on_select_devices is not None:
                 self._on_select_devices(device, [device.node_id])
 
-    def _render_device_context_menu(self, device: Device) -> None:
+    def _render_device_context_menu(self, device: Device, path: str) -> None:
         if context_menu(f"##dev_ctx_{device.node_id}"):
             # Its configuration; where it is and its address; reading, comparing and
             # unlinking; then Copy / Cut / Paste and "Delete". On one of several selected
@@ -714,6 +773,8 @@ class TopologyPanel:
             # parking and unlinking them, Copy / Cut / Paste and deleting them.
             dragged = self._dragged_devices(device)
             several = len(dragged.ids) > 1
+            if not several and render_copy_name_path_items(device.name or "", path):
+                imgui.separator()
             groups = MenuGroups()
             label = self._device_display_name(device)
             groups.show()
@@ -753,6 +814,14 @@ class TopologyPanel:
                 and imgui.menu_item(S.CONTEXT_SHOW_IN_BUS_DIAGRAM, "", False)[0]
             ):
                 self._on_show_links(device.node_id)
+            if (
+                not several
+                and self._filter_table_dialog is not None
+                and self._is_coupler(device.node_id)
+                and groups.show()
+                and imgui.menu_item(S.FILTER_TABLE_MENU, "", False)[0]
+            ):
+                self._filter_table_dialog.open(device.node_id)
             self._render_unlink_item(dragged.ids, groups.show)
             # Devices pasted on a device go to its segment.
             segment = self._get_device_segments().get(device.node_id)
@@ -902,10 +971,32 @@ class TopologyPanel:
         name = segment_display_name(segment.name, segment.medium_type)
         return f"{area.number}.{line.number} {name}"
 
+    @staticmethod
+    def _area_plain_name(area: Area, main: Line | None) -> str:
+        """An area's name without the "1.0" prefix (its medium-based default when unnamed)."""
+        name = area.name
+        if not name:
+            medium = medium_name(main.medium_type) if main is not None else ""
+            text = S.BACKBONE_LINE_NAME if area.number == 0 else S.MAIN_LINE_NAME
+            name = text.format(medium=medium).strip()
+        return name
+
+    @staticmethod
+    def _line_plain_name(line: Line) -> str:
+        return line.name or S.LINE_NAME.format(medium=medium_name(line.medium_type))
+
+    @staticmethod
+    def _join_path(*parts: str) -> str:
+        """The non-empty ``parts`` joined with "/" (a tree path)."""
+        return "/".join(part for part in parts if part)
+
     def _render_area_context_menu(
         self, area: Area, lines: list[Line], main: Line | None
     ) -> None:
         if context_menu(f"##area_ctx_{area.id}"):
+            name = self._area_plain_name(area, main)
+            if render_copy_name_path_items(name, name):
+                imgui.separator()
             if imgui.begin_menu(S.SPACES_ADD_MENU):
                 self._render_add_items(area, lines, main)
                 if main is not None:
@@ -921,8 +1012,10 @@ class TopologyPanel:
                 self._on_remove_area(area)
             imgui.end_popup()
 
-    def _render_line_context_menu(self, area: Area, line: Line) -> None:
+    def _render_line_context_menu(self, area: Area, line: Line, path: str) -> None:
         if context_menu(f"##line_ctx_{line.id}"):
+            if render_copy_name_path_items(self._line_plain_name(line), path):
+                imgui.separator()
             if imgui.begin_menu(S.SPACES_ADD_MENU):
                 if add_menu_item(S.TOPOLOGY_ADD_SEGMENTS, _no_segment(line)):
                     self._start_add_segments(area, line)

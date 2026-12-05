@@ -1249,6 +1249,12 @@ msgstr "Selainkäyttöliittymä ({url})"
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, kirjoitukset väylälle estetty"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Nyt käynnistettynä tämä editori kirjoittaa väylälle, toisin kuin yllä oleva editori, joka estää kirjoitukset väylälle. Estääksesi ne myös tässä käynnistä se valitsimella --no-bus-writes tai ota käyttöön ”Estä kirjoitukset väylälle” kohdassa Asetukset > Yhteys."
+
 msgid "Switch to It"
 msgstr "Siirry siihen"
 
@@ -1574,7 +1580,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Automaattinen"
 
 msgid "Importing the project's product data…"
 msgstr "Projektin tuotetietoja tuodaan…"
@@ -1703,6 +1709,7 @@ msgstr "Haku"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "Kaikki työkalut näyttää tekoälytyökalulle jokaisen työkalun. Haku näyttää vain työkalujen haun ja työkalun, joka kutsuu niitä, tekoälymalleille, joiden konteksti on liian pieni koko luettelolle. Työkaluluettelo lisää tiiviin yleiskatsauksen kaikista työkaluista. Tekoälytyökalu näkee muutoksen, kun se yhdistää uudelleen."
+
 msgid "Delete"
 msgstr "Poista"
 
@@ -1739,6 +1746,17 @@ msgstr "Kun käynnistyksessä ei anneta projektia, avaa viimeksi avoinna olleen 
 msgid "Tool catalog"
 msgstr "Työkaluluettelo"
 
+msgid "Memory Use"
+msgstr "Muistin käyttö"
+
+msgid "Low"
+msgstr "Vähäinen"
+
+msgid "High"
+msgstr "Suuri"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Kuinka paljon pysyy ladattuna laitteiden välillä nopeasti vaihtamista varten. Automaattinen mitoittaa sen käynnistyksen hetken vapaan muistin mukaan; Vähäinen sopii pienelle tietokoneelle kuten Raspberry Pille, Suuri tietokoneelle, jossa on runsaasti muistia."
+
 msgid "Without Password"
 msgstr "Ilman salasanaa"
-

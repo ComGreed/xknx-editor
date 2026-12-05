@@ -89,6 +89,7 @@ from xknxeditor.proj.core.manufacturer_xml import (
     DeviceProduct,
     combine_product_members,
     merge_members,
+    missing_product_devices,
 )
 from xknxeditor.proj.core.product_data import stored_members
 from xknxeditor.proj.core.product_prune import (
@@ -128,6 +129,10 @@ logger = logging.getLogger(__name__)
 # The concrete MyKnx implementation lives in :mod:`myknx_cert` (kept out of this module so the
 # export itself performs no network I/O unless a signer is passed in).
 CertificateSigner = Callable[[str, bytes, str], bytes | None]
+CatalogExportSources = Callable[
+    [list[DeviceProduct], list[DeviceProduct] | None],
+    tuple[Mapping[str, bytes], bytes | None, bool],
+]
 
 
 def _project_info(
@@ -304,17 +309,55 @@ def _ns_for(schema: str) -> str:
     return f"http://knx.org/xml/project/{schema}"
 
 
+# The bytes the schema detection feeds the parser at a time until the root element is read.
+_HEAD_CHUNK = 64 * 1024
+
+
+def _schema_of_tag(tag: str) -> str | None:
+    """The ``project/<NN>`` schema number of a root ``{namespace}KNX`` tag, or ``None``."""
+    if not tag.startswith("{"):
+        return None
+    uri = tag[1:].split("}", 1)[0]
+    match = re.fullmatch(r"http://knx\.org/xml/project/(\d+)", uri)
+    return match.group(1) if match else None
+
+
 def _schema_from_knx_xml(xml_bytes: bytes) -> str | None:
-    """Return the ``project/<NN>`` schema number from a KNX XML root namespace, or ``None``."""
+    """Return the ``project/<NN>`` schema number from a KNX XML root namespace, or ``None``.
+
+    Only the head of the document is parsed, up to the root element: manufacturer members are
+    product XMLs of up to tens of MB and their schema is all the export needs here. Whether the
+    rest is well-formed is not checked (see :func:`_schema_from_whole_xml`)."""
+    parser: ET.XMLPullParser[ET.Element] = ET.XMLPullParser(events=("start",))
+    for offset in range(0, len(xml_bytes), _HEAD_CHUNK):
+        broken = False
+        try:
+            parser.feed(xml_bytes[offset : offset + _HEAD_CHUNK])
+            parser.flush()
+        except ET.ParseError:
+            # The error may lie after the root in this chunk: its start event is still queued.
+            broken = True
+        try:
+            for event in parser.read_events():
+                element = event[-1]
+                if isinstance(element, ET.Element):
+                    return _schema_of_tag(element.tag)
+        except ET.ParseError:
+            # read_events re-raises a parse error queued before any root.
+            return None
+        if broken:
+            return None
+    return None
+
+
+def _schema_from_whole_xml(xml_bytes: bytes) -> str | None:
+    """:func:`_schema_from_knx_xml` of a document that must be well-formed as a whole, else
+    ``None``."""
     try:
         root = ET.fromstring(xml_bytes)
     except ET.ParseError:
         return None
-    if not root.tag.startswith("{"):
-        return None
-    uri = root.tag[1:].split("}", 1)[0]
-    match = re.fullmatch(r"http://knx\.org/xml/project/(\d+)", uri)
-    return match.group(1) if match else None
+    return _schema_of_tag(root.tag)
 
 
 def _master_url(schema: str) -> str:
@@ -357,7 +400,8 @@ def _provenance_schema(
 ) -> str | None:
     """The ``project/<NN>`` schema of stored provenance, from its master or a Hardware.xml."""
     if master is not None:
-        detected = _schema_from_knx_xml(master)
+        # A master that is not well-formed is replaced on export: its schema does not count.
+        detected = _schema_from_whole_xml(master)
         if detected is not None:
             return detected
     for name, data in members.items():
@@ -400,7 +444,8 @@ def _restamp_tool_identity(data: bytes, schema: str) -> bytes:
         new_tag = new_tag.replace(
             version.group(0), b'ToolVersion="' + tool_version.encode() + b'"'
         )
-    return data[: match.start()] + new_tag + data[match.end() :]
+    view = memoryview(data)
+    return b"".join((view[: match.start()], new_tag, view[match.end() :]))
 
 
 def _fill_empty_parameter_types(data: bytes) -> bytes:
@@ -475,19 +520,13 @@ def _schema_incompatible_folders(
     return sorted(bad)
 
 
-def _heal_extra_files(
-    extra_files: Mapping[str, bytes], schema: str
-) -> dict[str, bytes]:
-    """Return the bundled members with every ``M-XXXX/*.xml`` healed for the target schema. Other
-    members (e.g. ``M-XXXX.signature``) pass through verbatim; stale ones are recomputed by the
-    signature audit after assembly."""
-    healed: dict[str, bytes] = {}
+def _heal_extra_files(extra_files: dict[str, bytes], schema: str) -> None:
+    """Heal every ``M-XXXX/*.xml`` in the export-owned map in place, releasing each replaced
+    payload. Other members (e.g. ``M-XXXX.signature``) pass through unchanged; stale ones are
+    recomputed by the signature audit after assembly."""
     for name, data in extra_files.items():
         if name.endswith(".xml") and name.split("/", 1)[0].startswith("M-"):
-            healed[name] = _heal_manufacturer_member(data, schema)
-        else:
-            healed[name] = data
-    return healed
+            extra_files[name] = _heal_manufacturer_member(data, schema)
 
 
 def _device_products(project: Project) -> list[DeviceProduct]:
@@ -587,7 +626,10 @@ def _newest_master(
 
 
 def _stored_provenance_sources(
-    project: Project, schema: str, master_xml: bytes | None
+    project: Project,
+    schema: str,
+    master_xml: bytes | None,
+    stored_members: dict[str, bytes],
 ) -> tuple[dict[str, bytes], bytes | None, str]:
     """Decide whether to re-emit the project's stored import provenance, and at which schema.
 
@@ -597,7 +639,6 @@ def _stored_provenance_sources(
     then realigns up to it. Otherwise the provenance is dropped and only the supplied master is used.
     The realignment is up-only: an explicit higher request is honoured and lower provenance dropped
     rather than silently downgrading the export's schema."""
-    stored_members = _unzip_members(project.imported_product_members)
     stored_master = project.knx_master_xml
     if not stored_members and stored_master is None:
         return {}, master_xml, schema
@@ -624,6 +665,7 @@ def _resolve_export_sources(
     master_source: Path | str | None,
     fetch_master: bool,
     master_cache_dir: Path | str | None = None,
+    catalog_sources: CatalogExportSources | None = None,
 ) -> tuple[str, str, dict[str, bytes], bytes | None]:
     """Resolve the schema, namespace, manufacturer members and master XML the archive is built from.
 
@@ -640,19 +682,39 @@ def _resolve_export_sources(
     # The product data the project stores for devices added in the editor comes first, the
     # supplied files add what it lacks (e.g. a device whose product it could not store).
     session = object_session(project)
-    stored = stored_members(session) if session is not None else {}
-    sources = merge_members(stored, extra_files or {})
-    if sources:
-        effective_extra = combine_product_members(
-            _unzip_members(project.imported_product_members),
-            sources,
-            _device_products(project),
+    sources = stored_members(session) if session is not None else {}
+    if extra_files:
+        sources = merge_members(sources, extra_files)
+    own = _unzip_members(project.imported_product_members)
+    devices = (
+        _device_products(project) if sources or catalog_sources is not None else []
+    )
+    catalog_has_products = False
+    if catalog_sources is not None:
+        # An unidentified device used to keep the whole catalog bundle when there
+        # was no imported provenance. A missing list of None preserves that case.
+        missing = (
+            missing_product_devices(devices, own, sources)
+            if own or all(d.hardware2program or d.product for d in devices)
+            else None
         )
+        catalog_files, catalog_master, catalog_has_products = catalog_sources(
+            devices, missing
+        )
+        if catalog_files:
+            sources = merge_members(sources, catalog_files)
+        master_xml = master_xml or catalog_master
+        # The healed product data may replace these bytes, so only retain the
+        # input maps until source selection and merging are complete.
+        del catalog_files
+    if sources or catalog_has_products:
+        effective_extra = combine_product_members(own, sources, devices)
         effective_master = _usable_master(project.knx_master_xml, schema) or master_xml
     else:
         effective_extra, effective_master, schema = _stored_provenance_sources(
-            project, schema, master_xml
+            project, schema, master_xml, own
         )
+    del own, sources
 
     # The project files (project.xml / 0.xml) and knx_master.xml use ONE schema (``schema``), but the
     # manufacturer data under each ``M-xxxx/`` keeps its OWN original schema — exactly what ETS writes
@@ -685,7 +747,7 @@ def _resolve_export_sources(
     if effective_master is None:
         logger.info("no signed master data available; using generated unsigned master")
 
-    effective_extra = _heal_extra_files(effective_extra, schema)
+    _heal_extra_files(effective_extra, schema)
     return schema, _ns_for(schema), effective_extra, effective_master
 
 
@@ -737,6 +799,7 @@ def export_knxproj(
     *,
     schema: str = DEFAULT_SCHEMA,
     extra_files: Mapping[str, bytes] | None = None,
+    catalog_sources: CatalogExportSources | None = None,
     master_xml: bytes | None = None,
     master_source: Path | str | None = None,
     fetch_master: bool = False,
@@ -768,6 +831,11 @@ def export_knxproj(
       extra_files: Optional raw archive members to add verbatim (e.g. manufacturer ``M-XXXX/``
         trees and their ``M-XXXX.signature`` files, supplied by a caller that has the catalog).
         Keys colliding with the export's own paths are ignored.
+      catalog_sources: Optional callback receiving all device product refs and the refs whose
+        members the project and ``extra_files`` lack (None to request the full sources).
+        Returns the missing archive members, the master XML chosen across all devices' sources,
+        and whether those sources contain any manufacturer members. The latter preserves schema
+        selection when the project already supplies all the product data.
       master_xml: Optional ``knx_master.xml`` bytes to write instead of the generated one. A stored
         master of the project that fits the schema takes precedence.
       master_source: Optional signed ``.knxproj`` whose (signed) master data is reused when no
@@ -880,9 +948,8 @@ def export_knxproj(
             installation = (
                 session.query(Installation).order_by(Installation.index).first()
             )
-            # Resolve the schema, manufacturer members and master actually written: caller-supplied
-            # extra_files win, else the project's captured import provenance is re-emitted (and the
-            # schema realigned to it). Done inside the session so stored provenance can be read.
+            # Resolve product data from the project being exported. The caller
+            # supplies the catalog members its stored product data lacks.
             schema, ns, effective_extra, master_xml = _resolve_export_sources(
                 project,
                 schema,
@@ -891,6 +958,7 @@ def export_knxproj(
                 master_source,
                 fetch_master,
                 master_cache_dir,
+                catalog_sources,
             )
             if remove_unused_products and effective_extra:
                 used = used_product_ids(session)
@@ -1110,6 +1178,50 @@ def _module_instance_of(ref: str) -> str | None:
 _MAX_REPEAT_COUNT = 1024
 
 
+def _repeat_index_program(app_xml: bytes) -> ET.Element | None:
+    """Keep the first program's relevant Dynamic trees and repeat metadata."""
+    program: ET.Element | None = None
+    program_depth = dynamic_depth = 0
+    dynamic_parents: set[ET.Element] = set()
+    stack: list[tuple[ET.Element, str]] = []
+    # Read to EOF even after the first program so trailing XML errors still propagate.
+    for event, element in ET.iterparse(io.BytesIO(app_xml), events=("start", "end")):
+        if event == "start":
+            tag = _tag(element)
+            depth = len(stack) + 1
+            if program is None and tag == "ApplicationProgram":
+                program = element
+                program_depth = depth
+            elif program_depth and not dynamic_depth and tag == "Dynamic":
+                parent, parent_tag = stack[-1]
+                if (
+                    parent is program or parent_tag == "ModuleDef"
+                ) and parent not in dynamic_parents:
+                    dynamic_depth = depth
+                    dynamic_parents.add(parent)
+            stack.append((element, tag))
+            continue
+
+        depth = len(stack)
+        _, tag = stack.pop()
+        if dynamic_depth:
+            # Every element inside a selected Dynamic contributes to place numbering.
+            if depth == dynamic_depth:
+                dynamic_depth = 0
+            continue
+        if depth == program_depth:
+            program_depth = 0
+        if stack:
+            parent, parent_tag = stack[-1]
+            if not program_depth or not (
+                len(element)
+                or tag in {"ModuleDef", "Parameter", "ParameterRef", "ParameterType"}
+                or parent_tag == "ParameterType"
+            ):
+                parent.remove(element)
+    return program
+
+
 def module_repeat_indexes(app_xml: bytes) -> dict[str, str]:
     """The ``RepeatIndex`` of every module instance of an application program, by its relative
     id (``MD-1_M-2_MI-1``), as genuine exports write it and the importer requires it (without
@@ -1127,11 +1239,7 @@ def module_repeat_indexes(app_xml: bytes) -> dict[str, str]:
     ``<Dynamic>``, counted the same way; its id has the counters of the instance it is in, of
     that instance's Module and of each repeat it is in (``MI-3-1-1-2`` in two nested
     repeats)."""
-    root = ET.fromstring(app_xml)
-    program = next(
-        (el for el in root.iter() if _tag(el) == "ApplicationProgram"),
-        None,
-    )
+    program = _repeat_index_program(app_xml)
     dynamic = (
         next((el for el in program if _tag(el) == "Dynamic"), None)
         if program is not None
@@ -1431,7 +1539,7 @@ def _reserve_source_identities(ids: _ExportIds, installation: Installation) -> N
             for ref in function.group_addresses:
                 ids.reserve("GF", ref, ref.source_id, ref.puid)
     for trade in installation.trades:
-        ids.reserve_puid(trade, trade.puid)
+        ids.reserve("T", trade, trade.source_id, trade.puid)
 
 
 def _assign_ids(
@@ -2116,6 +2224,7 @@ class _Writer:
         trade_el = self._el(
             parent,
             "Trade",
+            Id=f"{self._pid}-0_{self._ids.id('T', trade, trade.source_id)}",
             Name=trade.name,
             Number=trade.number or None,
             Comment=trade.comment or None,
@@ -2383,7 +2492,7 @@ class _Writer:
         self._build_module_instances(di, device, instances)
         # <GroupObjectTree> (schema order: after ModuleInstances, before BinaryData). The channel/
         # folder grouping of the device's group objects, captured verbatim on import and re-emitted
-        # here so it round-trips (issue #14); xknxproject flattens it to channel ids and loses it.
+        # here so it round-trips (issue #14); xknxproject gives only a part of it.
         self._build_group_object_tree(di, device)
         # <AdditionalAddresses> (schema order: after GroupObjectTree, before BinaryData). Extra
         # individual addresses a coupler/interface reserves, captured on import and re-emitted here.

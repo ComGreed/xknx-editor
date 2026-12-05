@@ -6,6 +6,7 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -15,6 +16,15 @@ from editor_gui.plugins.home_assistant.service import (
     DEBOUNCE_SECONDS,
     HomeAssistantService,
     LinkState,
+)
+from editor_gui.plugins.home_assistant.xknxproject_formats import (
+    INSTALLED_VERSION,
+    SUPPORTED_VERSIONS,
+)
+from xknxeditor.proj.core.service import (
+    FunctionGroupAddressInfo,
+    FunctionInfo,
+    SpaceInfo,
 )
 
 
@@ -336,6 +346,122 @@ def test_each_sent_project_has_its_time(env: _Env) -> None:
     assert info["last_modified"].endswith("+00:00")
 
 
+def _hello(env: _Env, **fields: Any) -> None:
+    assert env.link is not None
+    env.link.inbox.append(
+        {"type": "hello", "protocol": 1, "home_assistant": "2026.11.3", **fields}
+    )
+
+
+def _model(_project: object) -> dict[str, Any]:
+    """A model in the editor's format, with what the formats differ in."""
+    return {
+        "info": {"guid": "guid-1", "xknxproject_version": INSTALLED_VERSION},
+        "communication_objects": {
+            "1.1.1/O-1": {"module_def": None, "text_parameter": None}
+        },
+        "devices": {"1.1.1": {"name": "Actuator", "serial_number": "00FA"}},
+        "trades": [],
+    }
+
+
+@pytest.mark.parametrize(
+    ("version", "objects", "trades"),
+    [
+        ("3.9.1", {"1.1.1/O-1": {"module": None}}, False),
+        ("3.10.0", {"1.1.1/O-1": {"module": None}}, False),
+        ("3.11.1", {"1.1.1/O-1": {"module_def": None, "text_parameter": None}}, True),
+        ("3.12.4", {"1.1.1/O-1": {"module_def": None, "text_parameter": None}}, True),
+    ],
+)
+def test_the_project_is_sent_in_the_format_of_home_assistants_xknxproject(
+    env: _Env, version: str, objects: dict[str, Any], trades: bool
+) -> None:
+    env.service = HomeAssistantService(
+        cast("Any", env.project),
+        lambda: cast("Any", env.link),
+        build=_model,
+        prepare=None,
+        clock=env.clock,
+        persist=False,
+    )
+    _hello(env, xknxproject=version)
+    env.report(None)
+    assert env.service.xknxproject_version == version
+    assert env.service.xknxproject_supported
+    assert env.service.xknxproject_format == version.rsplit(".", 1)[0]
+    assert env.service.unsupported_text() is None
+    assert env.service.send_now()
+    assert env.link is not None
+    project = env.link.sent[-1]["project"]
+    # Stamped with Home Assistant's exact version, which its KNX integration checks.
+    assert project["info"]["xknxproject_version"] == version
+    assert project["communication_objects"] == objects
+    assert ("trades" in project) is trades
+    assert ("serial_number" in project["devices"]["1.1.1"]) is trades
+
+
+@pytest.mark.parametrize("fields", [{}, {"xknxproject": None}])
+def test_an_older_integration_gets_the_editors_own_format(
+    env: _Env, fields: dict[str, Any]
+) -> None:
+    """An integration that does not report Home Assistant's xknxproject (or Home Assistant
+    cannot tell): the editor's own version, as before."""
+    _hello(env, **fields)
+    env.report(None)
+    assert env.service.xknxproject_version is None
+    assert env.service.xknxproject_format == SUPPORTED_VERSIONS[-1]
+    assert env.service.send_now()
+    assert env.link is not None
+    info = env.link.sent[-1]["project"]["info"]
+    assert info["xknxproject_version"] == INSTALLED_VERSION
+
+
+def test_nothing_is_sent_for_an_xknxproject_the_editor_cannot_write(
+    env: _Env,
+) -> None:
+    logged: list[tuple[str, dict[str, Any]]] = []
+    env.service.set_logger(
+        cast(
+            "Any",
+            SimpleNamespace(
+                warning=lambda text, **kw: logged.append((text, kw)),
+                info=lambda *_a, **_k: None,
+                error=lambda *_a, **_k: None,
+            ),
+        )
+    )
+    _hello(env, xknxproject="3.13.0")
+    env.report(_ours())
+    assert env.service.state is LinkState.UNSUPPORTED
+    assert not env.service.xknxproject_supported
+    assert env.service.xknxproject_format is None
+    assert env.service.adapted(_model(None)) is None
+    text = env.service.unsupported_text()
+    assert text is not None and "3.13.0" in text
+    assert logged == [
+        (
+            "Home Assistant's xknxproject not supported",
+            {"version": "3.13.0", "supported": "3.9, 3.10, 3.11, 3.12"},
+        )
+    ]
+    # Neither when asked nor automatically, for a linked project.
+    assert not env.service.send_now()
+    env.clock.now += 60
+    env.service.poll()
+    assert env.link is not None and env.link.sent == []
+    assert not env.service.wants_question()
+
+    # A new connection, after the integration (and with it the editor) was updated.
+    env.link.generation += 1
+    env.service.poll()
+    assert env.service.xknxproject_version is None
+    _hello(env, xknxproject="3.12.0")
+    env.report(_ours())
+    assert env.service.state is LinkState.SENDING
+    assert env.link.sent[-1]["project"]["info"]["xknxproject_version"] == "3.12.0"
+
+
 def test_what_home_assistant_does_with_the_group_addresses(env: _Env) -> None:
     assert env.link is not None
     env.report(None)
@@ -501,3 +627,131 @@ def test_connecting_like_home_assistant(
     )
     env.service.poll()
     assert env.service.connection_target() == target
+
+
+def _with_a_function(env: _Env) -> None:
+    """The open project with a switchable light in the kitchen (imported as F-12)."""
+    function = FunctionInfo(
+        id=3,
+        name="Ceiling",
+        function_type="FT-1",
+        usage_text="",
+        group_addresses=[
+            FunctionGroupAddressInfo(
+                id=1, group_address_id=1, text="1/1/1", role="SwitchOnOff"
+            )
+        ],
+        source_id="P-0001-0_F-12",
+    )
+    room = SpaceInfo(
+        id=7,
+        name="Kitchen",
+        space_type="Room",
+        number="",
+        usage_text="",
+        description="",
+        children=[],
+        devices=[],
+        functions=[function],
+    )
+    address = SimpleNamespace(id=1, address="1/1/1", raw=0x0901, datapoint_type=None)
+    project = cast("Any", env.project)
+    project.get_space_tree = lambda: [room]
+    project.group_addresses = [address]
+    project.get_group_address = lambda ga_id: address if ga_id == 1 else None
+
+
+def _report_with_suggestions(env: _Env, project: dict[str, Any] | None) -> None:
+    assert env.link is not None
+    env.link.inbox.append(
+        {
+            "type": "knx",
+            "loaded": True,
+            "project": project,
+            "function_suggestions": True,
+        }
+    )
+    env.service.poll()
+
+
+_SUGGESTION = {
+    "id": "fn_F-12",
+    "source": "fn",
+    "suggested_name": "Kitchen Ceiling",
+    "platform_options": ["light"],
+    "suggestions": {
+        "light": {
+            "knx": {"ga_switch": {"write": "1/1/1", "state": None, "passive": []}},
+            "matched_group_addresses": [{"address": "1/1/1", "name": "Ceiling"}],
+            "unmatched": [],
+        }
+    },
+}
+
+
+def test_the_knx_integrations_function_suggestions_are_the_candidates(
+    env: _Env,
+) -> None:
+    _with_a_function(env)
+    assert env.link is not None
+    _report_with_suggestions(env, _ours())
+    (request,) = [m for m in env.link.sent if m["type"] == "function_suggestions"]
+    # The editor's own until they are there.
+    assert not env.service.uses_function_suggestions
+    assert env.service.entity_rows()[0].candidate.source == "editor"
+    env.link.inbox.append(
+        {
+            "type": "result",
+            "id": request["id"],
+            "error": None,
+            "suggestions": [_SUGGESTION, "not one"],
+            "hints": {"state": "ok"},
+        }
+    )
+    env.service.poll()
+
+    assert env.service.uses_function_suggestions
+    assert env.service.function_suggestion_hints == {"state": "ok"}
+    (row,) = env.service.entity_rows()
+    assert (row.candidate.name, row.candidate.source) == (
+        "Kitchen Ceiling",
+        "home_assistant",
+    )
+    assert row.candidate.knx == _SUGGESTION["suggestions"]["light"]["knx"]
+    # Asked once for each state of the project Home Assistant holds.
+    env.service.poll()
+    asked = [m for m in env.link.sent if m["type"] == "function_suggestions"]
+    assert len(asked) == 1
+    _report_with_suggestions(env, {**_ours(), "last_modified": "2026-11-06T11:00:00"})
+    asked = [m for m in env.link.sent if m["type"] == "function_suggestions"]
+    assert len(asked) == 2
+    # Not those of the project it held before.
+    assert not env.service.uses_function_suggestions
+    # Another project in Home Assistant: the editor's own.
+    _report_with_suggestions(env, _FOREIGN)
+    assert not env.service.uses_function_suggestions
+    assert env.service.entity_rows()[0].candidate.source == "editor"
+
+
+def test_without_function_suggestions_the_editors_own_candidates(env: _Env) -> None:
+    _with_a_function(env)
+    assert env.link is not None
+    # An older integration or KNX integration.
+    env.report(_ours())
+    assert not [m for m in env.link.sent if m["type"] == "function_suggestions"]
+    assert env.service.entity_rows()[0].candidate.source == "editor"
+    # Suggestions that cannot be read: the editor's own, not asked again for that project.
+    _report_with_suggestions(env, _ours())
+    request = env.link.sent[-1]
+    env.link.inbox.append(
+        {"type": "result", "id": request["id"], "error": "not supported"}
+    )
+    env.service.poll()
+    assert env.service.suggestions_error == "not supported"
+    assert not env.service.uses_function_suggestions
+    env.service.poll()
+    assert [m["type"] for m in env.link.sent].count("function_suggestions") == 1
+    # A new connection forgets them.
+    env.link.generation += 1
+    env.service.poll()
+    assert not env.service.function_suggestions_supported

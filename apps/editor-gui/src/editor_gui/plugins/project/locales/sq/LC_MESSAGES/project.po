@@ -968,7 +968,7 @@ msgid "Hardware"
 msgstr "Hardueri"
 
 msgid "Firmware"
-msgstr "Firmware"
+msgstr "Firmueri"
 
 msgid "Com Flags ({count})"
 msgstr "Flamujt e komunikimit ({count})"
@@ -1019,13 +1019,13 @@ msgid "Read-only test: compares what a download would write with what is on the 
 msgstr "Test vetëm për lexim: krahason të dhënat që do të shkruheshin në pajisje gjatë programimit me të dhënat që ndodhen aktualisht në të. Asgjë nuk shkruhet në pajisje."
 
 msgid "Cannot run: the project was changed since it was opened and may no longer match the device. Undo the changes of this session, or reopen the project."
-msgstr "Nuk mund të ekzekutohet: projekti është ndryshuar që kur u hap dhe mund të mos përputhet më me pajisjen. Zhbëni ndryshimet e këtij sesioni ose rihapni projektin."
+msgstr "Nuk mund të ekzekutohet: projekti është ndryshuar që kur u hap dhe mund të mos përputhet më me pajisjen. Zhbëni ndryshimet e kësaj seance ose rihapeni projektin."
 
 msgid "Cannot run: no KNX connection. Connect to a gateway ({menu} menu) and make sure the device is reachable at its individual address."
 msgstr "Nuk mund të ekzekutohet: pa lidhje KNX. Lidhuni me një gateway (menyja {menu}) dhe sigurohuni që pajisja arrihet në adresën e saj individuale."
 
 msgid "Match: all compared memory bytes and properties match the device."
-msgstr "Përputhje: të gjithë bajtet e kujtesës dhe vetitë e krahasuara përputhen me pajisjen."
+msgstr "Përputhje: të gjithë bajtet e memories dhe vetitë e krahasuara përputhen me pajisjen."
 
 msgid "{matched} matched, {changed} would change"
 msgstr "{matched} përputhen, {changed} do të ndryshonin"
@@ -1116,7 +1116,6 @@ msgstr "Krahaso pajisjet"
 
 msgid "Open a project with at least two devices to compare."
 msgstr "Hapni një projekt me të paktën dy pajisje për të krahasuar."
-
 
 msgid "Filter devices by address, name or description…"
 msgstr "Filtro pajisjet sipas adresës, emrit ose përshkrimit…"
@@ -1335,7 +1334,7 @@ msgid "Device Manufacturer"
 msgstr "Prodhuesi i pajisjes"
 
 msgid "Firmware Version"
-msgstr "Versioni i firmware-it"
+msgstr "Versioni i firmuerit"
 
 msgid "Programming Mode"
 msgstr "Modaliteti i programimit"
@@ -1453,6 +1452,15 @@ msgstr "Në pritje të konfirmimit"
 
 msgid "The application program currently loaded in the device is different from the projected application program"
 msgstr "Programi aplikativ i ngarkuar aktualisht në pajisje ndryshon nga programi aplikativ i projektuar"
+
+msgid "The device in programming mode has the serial number {found}, the project has {stored} for this device."
+msgstr "Pajisja në modalitetin e programimit ka numrin serial {found}, projekti ka {stored} për këtë pajisje."
+
+msgid "Do you want to take over its serial number? The download then starts again with it and asks for its device certificate if the project does not have it."
+msgstr "Doni që projekti të përdorë numrin serial të pajisjes? Programimi rifillon duke përdorur këtë numër dhe kërkon certifikatën e pajisjes nëse projekti nuk e ka."
+
+msgid "Serial number {serial} taken over: the download starts again with it."
+msgstr "Numri serial {serial} u vendos në projekt; programimi rifillon duke përdorur këtë numër."
 
 msgid "Do you want to overwrite the application program (this may take several minutes)?"
 msgstr "Të mbishkruhet programi aplikativ (kjo mund të zgjasë disa minuta)?"
@@ -1695,10 +1703,10 @@ msgid "{count} found"
 msgstr "{count} të gjetura"
 
 msgid "Use 'Scan Bus' to read the DALI bus."
-msgstr "Përdorni 'Skano busin' për të lexuar busin DALI."
+msgstr "Përdorni “Skano busin” për të lexuar busin DALI."
 
 msgid "Firmware {version}"
-msgstr "Firmware {version}"
+msgstr "Firmueri {version}"
 
 msgid "Confirm DALI Programming"
 msgstr "Konfirmo programimin DALI"
@@ -2097,16 +2105,16 @@ msgid "Plugin Config"
 msgstr "Konfigurimi i plugin-it"
 
 msgid "Press 'Read DALI Bus' to list the ECGs on the gateway."
-msgstr "Shtypni 'Lexo busin DALI' për të listuar ECG-të në gateway."
+msgstr "Shtypni “Lexo busin DALI” për të listuar ECG-të në gateway."
+
+msgid "Press 'Read from Device' or 'Scan Bus' to list the DALI devices."
+msgstr "Shtypni “Lexo nga pajisja” ose “Skano busin” për të listuar pajisjet DALI."
 
 msgid "Random Address"
 msgstr "Adresa e rastësishme"
 
 msgid "Read DALI Bus"
 msgstr "Lexo busin DALI"
-
-msgid "Read-only snapshot. Writing group assignments, scenes or firmware is not available yet and remains in the manufacturer's plugin."
-msgstr "Pamje e çastit vetëm për lexim. Shkrimi i caktimeve të grupeve, skenave ose firmware-it nuk është ende i disponueshëm dhe mbetet në plugin-in e prodhuesit."
 
 msgid "Read-only view. The hierarchy is a best-effort reconstruction from parameter name prefixes; names and groupings may be rough. Writing values is not available yet."
 msgstr "Pamje vetëm për lexim. Hierarkia është një rindërtim sa më i mirë i mundshëm nga parashtesat e emrave të parametrave; emrat dhe grupimet mund të jenë të përafërta. Shkrimi i vlerave nuk është ende i disponueshëm."
@@ -2122,9 +2130,6 @@ msgstr "Slot"
 
 msgid "The application has no static parameters."
 msgstr "Programi aplikativ nuk ka parametra statikë."
-
-msgid "This gateway's commissioning protocol has not been verified against a capture; writes may misbehave. Proceed with care."
-msgstr "Protokolli i vënies në punë i këtij gateway-i nuk është verifikuar me një regjistrim; shkrimet mund të sillen gabim. Vazhdoni me kujdes."
 
 msgid "Program DCA State"
 msgstr "Programo gjendjen DCA"
@@ -3227,10 +3232,11 @@ msgid "Acknowledge Group Address"
 msgstr "Konfirmo adresën e grupit"
 
 msgid "Select another step in the list to bring the project back to it"
-msgstr "Zgjidhni një hap tjetër në listë për ta kthyer projektin në të"
+msgstr "Zgjidhni një hap tjetër në listë për ta kthyer projektin në atë hap"
 
 msgid "Current state of the project"
 msgstr "Gjendja aktuale e projektit"
+
 msgid "Configuration Comparison"
 msgstr "Krahasimi i konfigurimit"
 
@@ -3246,23 +3252,23 @@ msgstr "Përputhen: {match} · Nuk përputhen: {mismatch} · Të pakontrolluara:
 
 #, python-brace-format
 msgid "Last download: {date}"
-msgstr "Shkarkimi i fundit: {date}"
+msgstr "Programimi i fundit: {date}"
 
 msgid "No memory image is stored, so the values are not checked."
-msgstr "Nuk është ruajtur asnjë imazh i kujtesës, prandaj vlerat nuk kontrollohen."
+msgstr "Nuk është ruajtur asnjë imazh i memories, prandaj vlerat nuk kontrollohen."
 
 msgid "The memory image does not fit the layout of the description, so the values are not checked."
-msgstr "Imazhi i kujtesës nuk përshtatet me strukturën e përshkrimit, prandaj vlerat nuk kontrollohen."
+msgstr "Imazhi i memories nuk përshtatet me strukturën e përshkrimit, prandaj vlerat nuk kontrollohen."
 
 #, python-brace-format
 msgid "The stored settings name another application ({stored})."
-msgstr "Cilësimet e ruajtura tregojnë një aplikacion tjetër ({stored})."
+msgstr "Cilësimet e ruajtura tregojnë një program aplikativ tjetër ({stored})."
 
 msgid "Only values that differ from the memory image"
-msgstr "Vetëm vlerat që ndryshojnë nga imazhi i kujtesës"
+msgstr "Vetëm vlerat që ndryshojnë nga imazhi i memories"
 
 msgid "Memory Image"
-msgstr "Imazhi i Kujtesës"
+msgstr "Imazhi i memories"
 
 msgid "Matches"
 msgstr "Përputhet"
@@ -3272,7 +3278,7 @@ msgid "Image holds {value}"
 msgstr "Imazhi përmban {value}"
 
 msgid "Not in memory"
-msgstr "Jo në kujtesë"
+msgstr "Nuk është në memorie"
 
 msgid "Not checked"
 msgstr "E pakontrolluar"
@@ -3324,7 +3330,6 @@ msgstr "Shfaq memorien e pajisjes"
 msgid "Read this segment from the device and compare it with the image. Writes nothing."
 msgstr "Lexon këtë segment nga pajisja dhe e krahason me imazhin. Nuk shkruan asgjë."
 
-
 msgid "Compare device memory without changing the saved configuration."
 msgstr "Krahasoni memorien e pajisjes pa ndryshuar konfigurimin e ruajtur."
 
@@ -3332,7 +3337,7 @@ msgid "Memory layout changed during the read. Read again to compare."
 msgstr "Struktura e memories ndryshoi gjatë leximit. Lexoni përsëri për ta krahasuar."
 
 msgid "Compared with device memory read in this session."
-msgstr "Krahasuar me memorien e pajisjes të lexuar në këtë sesion."
+msgstr "Krahasuar me memorien e pajisjes, e lexuar gjatë kësaj seance."
 
 msgid "Select a device"
 msgstr "Zgjidhni një pajisje"
@@ -3342,6 +3347,7 @@ msgstr "Zgjidhni dy pajisjet për t'i krahasuar."
 
 msgid "Loading application programs… {done}/{total}"
 msgstr "Po ngarkohen programet aplikative… {done}/{total}"
+
 msgid "Symbol"
 msgstr "Simbol"
 
@@ -3358,7 +3364,7 @@ msgid "Draw pixels"
 msgstr "Vizato pikselë"
 
 msgid "No custom symbol is stored in this slot."
-msgstr "Në këtë vend nuk është ruajtur asnjë simbol i personalizuar."
+msgstr "Në këtë pozicion nuk është ruajtur asnjë simbol i personalizuar."
 
 msgid "Page"
 msgstr "Faqe"
@@ -3382,7 +3388,7 @@ msgid "Write the custom symbols to this device and restart it?"
 msgstr "Të shkruhen simbolet e personalizuara në këtë pajisje dhe të riniset ajo?"
 
 msgid "Select the device type and enable a page in Parameters to edit its layout."
-msgstr "Zgjidh llojin e pajisjes dhe aktivizo një faqe te Parametrat për të ndryshuar paraqitjen."
+msgstr "Zgjidhni llojin e pajisjes dhe aktivizoni një faqe te Parametrat për të ndryshuar paraqitjen e saj."
 
 msgid "Restore Default Symbol"
 msgstr "Rikthe simbolin e parazgjedhur"
@@ -3430,31 +3436,31 @@ msgid "Normal Symbols"
 msgstr "Simbole normale"
 
 msgid "This symbol is fixed and cannot be changed."
-msgstr "Ky simbol është i pandryshueshëm dhe nuk mund të ndryshohet."
+msgstr "Ky simbol është i pandryshueshëm."
 
 msgid "No symbol preview is available in this project."
 msgstr "Në këtë projekt nuk ka pamje paraprake të simbolit."
 
 msgid "Import: PNG/BMP, exactly 64 x 64 pixels, or MDT .data."
-msgstr "Import: PNG/BMP, saktësisht 64 x 64 pikselë, ose MDT .data."
+msgstr "Importi: PNG/BMP, saktësisht 64 x 64 pikselë, ose MDT .data."
 
 msgid "Format Details"
 msgstr "Hollësitë e formatit"
 
 msgid "Images are not resized. Use black and white with a solid white background. Transparency is ignored."
-msgstr "Madhësia e imazheve nuk ndryshohet. Përdor bardh e zi me sfond të bardhë të patejdukshëm. Tejdukshmëria shpërfillet."
+msgstr "Madhësia e imazheve nuk ndryshohet. Përdorni imazhe bardhezi me sfond të bardhë të patejdukshëm. Tejdukshmëria shpërfillet."
 
 msgid "Colors are converted to the average of red, green and blue. Values below 128 appear black on the device; 128 and above appear white."
-msgstr "Ngjyrat kthehen në mesataren e së kuqes, së gjelbrës dhe blusë. Vlerat nën 128 shfaqen të zeza në pajisje; nga 128 e lart të bardha."
+msgstr "Ngjyrat kthehen në mesataren e vlerave të kanaleve të kuqe, të gjelbra dhe blu. Vlerat nën 128 shfaqen të zeza në pajisje; vlerat 128 e lart shfaqen të bardha."
 
 msgid "MDT .data contains one symbol: 514 bytes including a valid checksum."
-msgstr "MDT .data përmban një simbol: 514 bajte me një shumë kontrolli të vlefshme."
+msgstr "MDT .data përmban një simbol: 514 bajte, përfshirë një shumë kontrolli të vlefshme."
 
 msgid "Export saves the selected symbol as a 64 x 64 PNG. Imported grayscale values are preserved."
 msgstr "Eksporti ruan simbolin e zgjedhur si PNG 64 x 64. Vlerat e importuara të grisë ruhen."
 
 msgid "Import replaces only the selected symbol in the project. To transfer it to the device, use {button}."
-msgstr "Importi zëvendëson vetëm simbolin e zgjedhur në projekt. Për ta transferuar në pajisje, përdor {button}."
+msgstr "Importi zëvendëson vetëm simbolin e zgjedhur në projekt. Për ta transferuar në pajisje, përdorni {button}."
 
 msgid "Load Default Symbols"
 msgstr "Ngarko simbolet e parazgjedhura"
@@ -3472,7 +3478,7 @@ msgid "Export Symbol Library…"
 msgstr "Eksporto bibliotekën e simboleve…"
 
 msgid "Invert imported library"
-msgstr "Përmbys bibliotekën e importuar"
+msgstr "Përmbys ngjyrat e bibliotekës së importuar"
 
 msgid "Include default symbols when programming"
 msgstr "Përfshi simbolet e parazgjedhura gjatë programimit"
@@ -3481,13 +3487,13 @@ msgid "Synchronize Symbols"
 msgstr "Sinkronizo simbolet"
 
 msgid "Loading defaults replaces all custom symbols in the project. Undo restores them. Program with defaults included to transfer the entire library."
-msgstr "Ngarkimi i simboleve të parazgjedhura zëvendëson të gjitha simbolet e personalizuara në projekt. Zhbërja i rikthen. Përfshi të parazgjedhurat gjatë programimit për të transferuar të gjithë bibliotekën."
+msgstr "Ngarkimi i simboleve të parazgjedhura zëvendëson të gjitha simbolet e personalizuara në projekt. Zhbërja i rikthen. Për ta transferuar të gjithë bibliotekën, programoni pajisjen duke përfshirë simbolet e parazgjedhura."
 
 msgid "ZIP: Symbol_{first}.bmp through Symbol_{last}.bmp at the archive root, each 64 x 64 pixels. Import replaces all editable symbols; export saves their black-and-white device pixels."
-msgstr "ZIP: Symbol_{first}.bmp deri te Symbol_{last}.bmp në rrënjën e arkivit, secili 64 x 64 pikselë. Importi zëvendëson të gjitha simbolet e redaktueshme; eksporti ruan pikselët bardhezi të pajisjes."
+msgstr "ZIP: Symbol_{first}.bmp deri te Symbol_{last}.bmp në rrënjën e arkivit, secili 64 x 64 pikselë. Importi zëvendëson të gjitha simbolet e ndryshueshme; eksporti ruan pikselët bardhezi të pajisjes."
 
 msgid "Compare only reads checksums. Synchronize also refreshes Smart device checksums, without changing pixels or the project."
-msgstr "Krahasimi vetëm lexon shumat e kontrollit. Sinkronizimi gjithashtu rifreskon shumat e pajisjes Smart, pa ndryshuar pikselët apo projektin."
+msgstr "Krahasimi vetëm lexon shumat e kontrollit. Sinkronizimi gjithashtu rifreskon shumat e kontrollit të pajisjes Smart, pa ndryshuar pikselët apo projektin."
 
 msgid "Write the entire symbol library, including defaults, to this device and restart it?"
 msgstr "Të shkruhet e gjithë biblioteka e simboleve, përfshirë të parazgjedhurat, në këtë pajisje dhe të riniset ajo?"
@@ -3496,7 +3502,7 @@ msgid "The complete default library is not attached to this project."
 msgstr "Biblioteka e plotë e parazgjedhur nuk është bashkëngjitur këtij projekti."
 
 msgid "The project changed while choosing the library. Please import it again."
-msgstr "Projekti ndryshoi gjatë zgjedhjes së bibliotekës. Importoje përsëri."
+msgstr "Projekti ndryshoi gjatë zgjedhjes së bibliotekës. Importojeni përsëri."
 
 msgid "Read Symbols from Device"
 msgstr "Lexo simbolet nga pajisja"
@@ -3511,7 +3517,7 @@ msgid "Reads the device's images into this project. Reading takes about 2:30 min
 msgstr "Lexon imazhet e pajisjes në këtë projekt. Leximi zgjat rreth 2 minuta e 30 sekonda. Zhbërja rikthen simbolet e mëparshme; pajisja mbetet e pandryshuar."
 
 msgid "Choose the MDT .etsapp file. Only symbol resources are added; custom symbols and library selections stay unchanged."
-msgstr "Zgjidh skedarin MDT .etsapp. Shtohen vetëm burimet e simboleve; simbolet e personalizuara dhe zgjedhjet e bibliotekës mbeten të pandryshuara."
+msgstr "Zgjidhni skedarin MDT .etsapp. Shtohen vetëm burimet e simboleve; simbolet e personalizuara dhe zgjedhjet e bibliotekës mbeten të pandryshuara."
 
 msgid "Read Symbols from Device…"
 msgstr "Lexo simbolet nga pajisja…"
@@ -3520,7 +3526,7 @@ msgid "Read all symbols from {address}? This takes about 2:30 minutes. The image
 msgstr "Të lexohen të gjitha simbolet nga {address}? Leximi zgjat rreth 2 minuta e 30 sekonda. Imazhet do të ruhen në këtë projekt; pajisja mbetet e pandryshuar."
 
 msgid "Unused reserved memory and PID 27 length/CRC are not compared."
-msgstr "Kujtesa e rezervuar e papërdorur dhe gjatësia/CRC e PID 27 nuk krahasohen."
+msgstr "Memoria e rezervuar e papërdorur dhe gjatësia/CRC e PID 27 nuk krahasohen."
 
 msgid "Upper / Rocker"
 msgstr "Sipër / Çelës lëkundës"
@@ -3546,14 +3552,14 @@ msgstr "Lexuar më"
 msgid "Catalog: {source} (latest entry: {date})."
 msgstr "Katalogu: {source} (hyrja më e re: {date})."
 
-
 msgid "Latest Compatible Version"
 msgstr "Versioni më i ri i përputhshëm"
 
 msgid "Not determined"
 msgstr "I papërcaktuar"
+
 msgid "Compares the device's hardware/software identity with this catalog. Does not install firmware. Catalog import: MDT Firmware Update .etsapp or Firmware.zip."
-msgstr "Krahason identitetin e harduerit/softuerit të pajisjes me këtë katalog. Nuk instalon firmuer. Import katalogu: MDT Firmware Update .etsapp ose Firmware.zip."
+msgstr "Krahason identitetin e harduerit/softuerit të pajisjes me këtë katalog. Nuk instalon firmuer. Importi i katalogut: MDT Firmware Update .etsapp ose Firmware.zip."
 
 msgid "Hardware/software identity could not be determined. Read the device to check compatibility."
 msgstr "Identiteti i harduerit/softuerit nuk mund të përcaktohej. Lexoni pajisjen për të kontrolluar përputhshmërinë."
@@ -3583,7 +3589,7 @@ msgid "Compatible Firmware File"
 msgstr "Skedar firmueri i përputhshëm"
 
 msgid "Catalog File Modified"
-msgstr "Skedari i katalogut i ndryshuar"
+msgstr "Data e ndryshimit të skedarit të katalogut"
 
 msgid "CRC Type Code"
 msgstr "Kodi i llojit CRC"
@@ -3601,7 +3607,7 @@ msgid "Bootloader version, CRC and encryption are reported as numeric codes. The
 msgstr "Versioni i ngarkuesit të nisjes, CRC dhe enkriptimi raportohen si kode numerike. Ato nuk përshkruajnë KNX Secure."
 
 msgid "Turn on flag {flag} of {target}"
-msgstr "Aktivo flamurin {flag}: {target}"
+msgstr "Aktivizo flamurin {flag}: {target}"
 
 msgid "Turn off flag {flag} of {target}"
 msgstr "Çaktivizo flamurin {flag}: {target}"
@@ -3704,3 +3710,803 @@ msgstr "Ndërfaqja nuk e konfirmoi dërgimin në kohë ({detail})."
 
 msgid "A slow connection, such as a remote tunnel or a VPN, needs longer waits: raise the Confirmation Timeout in Settings > Connection."
 msgstr "Një lidhje e ngadaltë, si një tunel në distancë ose një VPN, ka nevojë për pritje më të gjata: rrisni Afatin e konfirmimit te Cilësimet > Lidhja."
+
+msgid "The communication path through the coupler {coupler} could not be opened ({detail}). Check the coupler and its security settings."
+msgstr "Hapja e rrugës së komunikimit përmes bashkuesit {coupler} dështoi ({detail}). Kontrolloni bashkuesin dhe cilësimet e tij të sigurisë."
+
+msgid "The domain address of this secure device could not be loaded because the coupler {coupler} does not support security."
+msgstr "Ngarkimi i adresës së domenit të kësaj pajisjeje të sigurt dështoi, sepse bashkuesi {coupler} nuk mbështet sigurinë."
+
+msgid "Actions"
+msgstr "Veprime"
+
+msgid "Add Command"
+msgstr "Shto komandë"
+
+msgid "Assigned Groups and ECGs"
+msgstr "Grupet dhe balastet e caktuara"
+
+msgid "Colour"
+msgstr "Ngjyra"
+
+msgid "Control Gear and Groups"
+msgstr "ECG-të dhe grupet"
+
+msgid "Delay"
+msgstr "Vonesa"
+
+msgid "ECG"
+msgstr "ECG"
+
+msgid "Effects"
+msgstr "Efekte"
+
+msgid "Fade Time"
+msgstr "Koha e zbehjes"
+
+msgid "Flag"
+msgstr "Flamuri"
+
+msgid "General Inputs"
+msgstr "Hyrje të përgjithshme"
+
+msgid "Input Devices"
+msgstr "Pajisje hyrëse"
+
+msgid "Instance"
+msgstr "Instancë"
+
+msgid "KNX Scene"
+msgstr "Skenë KNX"
+
+msgid "Keep Colour"
+msgstr "Ruaj ngjyrën"
+
+msgid "Keep Value"
+msgstr "Ruaj vlerën"
+
+msgid "Loop"
+msgstr "Përsëritje"
+
+msgid "Manual Override"
+msgstr "Kontroll manual"
+
+msgid "Midnight Reset"
+msgstr "Rivendosje në mesnatë"
+
+msgid "Mo Tu We Th Fr Sa Su"
+msgstr "Hë Ma Më En Pr Sh Di"
+
+msgid "Mode"
+msgstr "Modaliteti"
+
+msgid "Motion / Brightness"
+msgstr "Lëvizja / ndriçimi"
+
+msgid "No Entries"
+msgstr "Asnjë hyrje"
+
+msgid "Origin"
+msgstr "Origjina"
+
+msgid "Physical Devices Without a Unique Assignment"
+msgstr "Pajisje fizike pa caktim unik"
+
+msgid "Physical Inputs"
+msgstr "Hyrje fizike"
+
+msgid "Push-Buttons"
+msgstr "Butona"
+
+msgid "Reference"
+msgstr "Referencë"
+
+msgid "Single ECG"
+msgstr "ECG individuale"
+
+msgid "Target"
+msgstr "Objektivi"
+
+msgid "Time"
+msgstr "Ora"
+
+msgid "Time Control"
+msgstr "Kontroll kohor"
+
+msgid "View"
+msgstr "Pamja"
+
+msgid "Weekdays"
+msgstr "Ditët e javës"
+
+msgid "Add Target"
+msgstr "Shto objektivin"
+
+msgid "Apply"
+msgstr "Zbato"
+
+msgid "Approximate Preview"
+msgstr "Parapamje e përafërt"
+
+msgid "Colour Temperature"
+msgstr "Temperatura e ngjyrës"
+
+msgid "Groups"
+msgstr "Grupet"
+
+msgid "Search"
+msgstr "Kërkim"
+
+msgid "White"
+msgstr "E bardhë"
+
+msgid "Brightness"
+msgstr "Ndriçimi"
+
+msgid "Min. Brightness"
+msgstr "Ndriçimi min."
+
+msgid "Max. Brightness"
+msgstr "Ndriçimi maks."
+
+msgid "Switch-on Limit"
+msgstr "Kufiri i ndriçimit gjatë ndezjes"
+
+msgid "DCA Details"
+msgstr "Detajet e DCA-së"
+
+msgid "Import DCA XML…"
+msgstr "Importo skedarin XML të DCA-së…"
+
+msgid "Export DCA XML…"
+msgstr "Eksporto skedarin XML të DCA-së…"
+
+msgid "Replace the DCA configuration of {device} with the selected XML file?"
+msgstr "Të zëvendësohet konfigurimi DCA i pajisjes {device} me skedarin XML të zgjedhur?"
+
+msgid "DCA configuration imported."
+msgstr "Konfigurimi DCA u importua."
+
+msgid "DCA configuration exported."
+msgstr "Konfigurimi DCA u eksportua."
+
+msgid "Color Temperature"
+msgstr "Temperatura e ngjyrës"
+
+msgid "Keep Color"
+msgstr "Ruaj ngjyrën"
+
+msgid "No entries"
+msgstr "Asnjë hyrje"
+
+msgid "Assigned Groups and ECGs…"
+msgstr "Grupet dhe ECG-të e caktuara…"
+
+msgid "Add Target…"
+msgstr "Shto objektiv…"
+
+msgid "Approximate preview"
+msgstr "Parapamje e përafërt"
+
+msgid "Manual override"
+msgstr "Kontroll manual"
+
+msgid "Midnight reset"
+msgstr "Rivendosje në mesnatë"
+
+msgid "Import DCA Configuration"
+msgstr "Importimi i konfigurimit DCA"
+
+msgid "Edit DCA configuration"
+msgstr "Ndrysho konfigurimin DCA"
+
+msgid "Import DCA configuration"
+msgstr "Importo konfigurimin DCA"
+
+msgid "Invalid DCA configuration."
+msgstr "Konfigurim DCA i pavlefshëm."
+
+msgid "Expected a complete DCA device configuration."
+msgstr "Kërkohet një konfigurim i plotë i pajisjes DCA."
+
+msgid "DALI project data changed. Reopen the selection and try again."
+msgstr "Të dhënat e projektit DALI kanë ndryshuar. Rihapni përzgjedhjen dhe provoni përsëri."
+
+msgid "The selected DCA item is unavailable. Reopen the selection."
+msgstr "Elementi DCA i zgjedhur nuk është i disponueshëm. Rihapni përzgjedhjen."
+
+msgid "Invalid value."
+msgstr "Vlerë e pavlefshme."
+
+msgid "Invalid or unsupported color value."
+msgstr "Vlerë ngjyre e pavlefshme ose e pambështetur."
+
+msgid "This DCA operation is not supported."
+msgstr "Ky veprim DCA nuk mbështetet."
+
+msgid "Expected {minimum}-{maximum}."
+msgstr "Vlera duhet të jetë nga {minimum} deri në {maximum}."
+
+msgid "Expected HH:MM."
+msgstr "Pritet formati HH:MM."
+
+msgid "Select seven weekdays."
+msgstr "Zgjidhni shtatë ditët e javës."
+
+msgid "The target already belongs to the scene."
+msgstr "Objektivi tashmë i përket skenës."
+
+msgid "At most 300 time control commands are supported."
+msgstr "Mbështeten deri në 300 komanda të kontrollit kohor."
+
+msgid "At most 500 effect steps are supported."
+msgstr "Mbështeten deri në 500 hapa efektesh."
+
+msgid "Descriptions can contain at most {maximum} characters."
+msgstr "Përshkrimet mund të përmbajnë deri në {maximum} karaktere."
+
+msgid "Mo"
+msgstr "Hë"
+
+msgid "Tu"
+msgstr "Ma"
+
+msgid "We"
+msgstr "Më"
+
+msgid "Th"
+msgstr "En"
+
+msgid "Fr"
+msgstr "Pr"
+
+msgid "Sa"
+msgstr "Sh"
+
+msgid "Su"
+msgstr "Di"
+
+msgid "A test is pending."
+msgstr "Një test është në pritje."
+
+msgid "Battery"
+msgstr "Bateria"
+
+msgid "Brightness sensor"
+msgstr "Sensori i ndriçimit"
+
+msgid "Converters"
+msgstr "Konvertuesit"
+
+msgid "Descriptions"
+msgstr "Përshkrimet"
+
+msgid "Diagnostic Report"
+msgstr "Raporti diagnostik"
+
+msgid "Duration"
+msgstr "Kohëzgjatja"
+
+msgid "Duration test running"
+msgstr "Testi i kohëzgjatjes po kryhet"
+
+msgid "Edit several descriptions and apply them together in one undo step."
+msgstr "Ndryshoni disa përshkrime dhe zbatojini së bashku në një hap të vetëm zhbërjeje."
+
+msgid "Emergency"
+msgstr "Emergjencë"
+
+msgid "Emergency Failure"
+msgstr "Defekt i ndriçimit të emergjencës"
+
+msgid "Emergency Mode"
+msgstr "Modaliteti i emergjencës"
+
+msgid "Emergency Status"
+msgstr "Gjendja e emergjencës"
+
+msgid "Errors"
+msgstr "Gabimet"
+
+msgid "Event sensor"
+msgstr "Sensori i ngjarjeve"
+
+msgid "Extended emergency"
+msgstr "Emergjencë e zgjatur"
+
+msgid "Failure Rate"
+msgstr "Përqindja e defekteve"
+
+msgid "Fixed inhibit"
+msgstr "Bllokim me lidhje fizike"
+
+msgid "Function test running"
+msgstr "Testi funksional po kryhet"
+
+msgid "Generic sensor"
+msgstr "Sensor i përgjithshëm"
+
+msgid "Inhibit"
+msgstr "Bllokim"
+
+msgid "Lamps"
+msgstr "Llambat"
+
+msgid "Motion sensor"
+msgstr "Sensori i lëvizjes"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Push button"
+msgstr "Buton shtypës"
+
+msgid "Read Report"
+msgstr "Lexo raportin"
+
+msgid "Read the diagnostic report from the gateway to display its current counters and saved test results."
+msgstr "Lexoni raportin diagnostik nga gateway-i për të shfaqur numëruesit aktualë dhe rezultatet e ruajtura të testeve."
+
+msgid "Replace the selected slot with the XML configuration? Other slots remain unchanged."
+msgstr "Të zëvendësohet pozicioni i zgjedhur me konfigurimin XML? Pozicionet e tjera mbeten të pandryshuara."
+
+msgid "Rest"
+msgstr "Pushim"
+
+msgid "Result"
+msgstr "Rezultati"
+
+msgid "Test"
+msgstr "Test"
+
+msgid "The input types are not compatible."
+msgstr "Llojet e hyrjeve nuk janë të përputhshme."
+
+msgid "This physical input is already assigned."
+msgstr "Kjo hyrje fizike është caktuar tashmë."
+
+msgid "Total Failure Rate"
+msgstr "Përqindja totale e defekteve"
+
+msgid "Value input"
+msgstr "Hyrje vlere"
+
+msgid "Call scene"
+msgstr "Thirr skenën"
+
+msgid "Call effect"
+msgstr "Thirr efektin"
+
+msgid "Start"
+msgstr "Nis"
+
+msgid "Controlled by effect object"
+msgstr "Kontrollohet nga objekti i efektit"
+
+msgid "Import Descriptions…"
+msgstr "Importo përshkrimet…"
+
+msgid "Export Descriptions…"
+msgstr "Eksporto përshkrimet…"
+
+msgid "Replace the descriptions included in the file? You can undo this change."
+msgstr ""
+"Të zëvendësohen përshkrimet e përfshira në skedar? Mund ta zhbëni këtë "
+"ndryshim."
+
+msgid "Clear Descriptions"
+msgstr "Pastro përshkrimet"
+
+msgid "These descriptions cannot be preserved as TXT. Choose XML."
+msgstr "Këto përshkrime nuk mund të ruhen si TXT. Zgjidhni XML."
+
+msgid "Insert Before"
+msgstr "Fut përpara"
+
+msgid "Sort by Time"
+msgstr "Rendit sipas kohës"
+
+msgid "Sort by Function"
+msgstr "Rendit sipas funksionit"
+
+msgid "Clear Actions"
+msgstr "Pastro veprimet"
+
+msgid "Discover Inputs"
+msgstr "Zbulo pajisjet hyrëse"
+
+msgid "Stop Blinking"
+msgstr "Ndalo pulsimin"
+
+msgid "Function Test"
+msgstr "Test funksional"
+
+msgid "Duration Test"
+msgstr "Test i kohëzgjatjes"
+
+msgid "Battery Test"
+msgstr "Test i baterisë"
+
+msgid "Read Calibration"
+msgstr "Lexo kalibrimin"
+
+msgid "Set Calibration Level"
+msgstr "Vendos nivelin e kalibrimit"
+
+msgid "Save Calibration"
+msgstr "Ruaj kalibrimin"
+
+msgid "Read Memory Byte"
+msgstr "Lexo bajtin e memories"
+
+msgid "Write Memory Byte"
+msgstr "Shkruaj bajtin e memories"
+
+msgid "Read Names"
+msgstr "Lexo emrat"
+
+msgid "Write Names"
+msgstr "Shkruaj emrat"
+
+msgid "Read Motion Diagnostics"
+msgstr "Lexo të dhënat diagnostike të lëvizjes"
+
+msgid "Inhibit Converters"
+msgstr "Blloko konvertuesit"
+
+msgid "Replace ECGs…"
+msgstr "Zëvendëso ECG-të…"
+
+msgid "Service"
+msgstr "Shërbimi"
+
+msgid "Calibration"
+msgstr "Kalibrimi"
+
+msgid "Memory Bank"
+msgstr "Banka e memories"
+
+msgid "Measured Illuminance (lx)"
+msgstr "Ndriçimi i matur (lx)"
+
+msgid "Enable memory write lock"
+msgstr "Aktivizo bllokimin e shkrimit në memorie"
+
+msgid "Start automatic ECG replacement on this gateway? This changes the DALI assignments and cannot be undone in the project."
+msgstr "Të fillojë zëvendësimi automatik i ECG-ve në këtë gateway? Kjo ndryshon caktimet DALI dhe nuk mund të zhbëhet në projekt."
+
+msgid "Restore Gateway…"
+msgstr "Rikthe gateway-in…"
+
+msgid "Restore the saved physical inventory and configuration to this gateway and restart it? This overwrites its DALI state and cannot be undone in the project."
+msgstr "Të rikthehen në këtë gateway inventari fizik dhe konfigurimi që janë ruajtur më parë, pastaj të riniset gateway-i? Ky veprim mbishkruan gjendjen DALI të gateway-it dhe nuk mund të zhbëhet në projekt."
+
+msgid "Template members"
+msgstr "Anëtarët e shabllonit"
+
+msgid "Read Values"
+msgstr "Lexo vlerat"
+
+msgid "Copy Name"
+msgstr "Kopjo emrin"
+
+msgid "Copy Path"
+msgstr "Kopjo shtegun"
+
+msgid "Show Filter Table…"
+msgstr "Shfaq tabelën e filtrit…"
+
+msgid "Filter Table"
+msgstr "Tabela e filtrit"
+
+msgid "This coupler routes no group addresses."
+msgstr "Ky bashkues nuk përcjell asnjë adresë grupi."
+
+msgid "The filter table needs downloading."
+msgstr "Tabela e filtrit duhet programuar."
+
+msgid "DALI (Gira)"
+msgstr "DALI (Gira)"
+
+msgid "Sync to Project"
+msgstr "Sinkronizo në projekt"
+
+msgid "Sync Gira DALI configuration to project"
+msgstr "Sinkronizo konfigurimin Gira DALI në projekt"
+
+msgid "Read Live State"
+msgstr "Lexo gjendjen aktuale"
+
+msgid "Bus and project are in sync."
+msgstr "Busi dhe projekti janë të sinkronizuar."
+
+msgid "Bus differs from project."
+msgstr "Busi ndryshon nga projekti."
+
+msgid "Press 'Read DALI Bus' to compare against the saved project."
+msgstr "Shtypni “Lexo busin DALI” për ta krahasuar me projektin e ruajtur."
+
+msgid "Bus Project ID"
+msgstr "ID-ja e projektit në bus"
+
+msgid "Saved Project ID"
+msgstr "ID-ja e projektit të ruajtur"
+
+msgid "Control Devices"
+msgstr "Pajisjet e kontrollit"
+
+msgid "Synced"
+msgstr "Sinkronizuar"
+
+msgid "Only on bus"
+msgstr "Vetëm në bus"
+
+msgid "Only in project"
+msgstr "Vetëm në projekt"
+
+msgid "Gear fault"
+msgstr "Defekt i ECG-së"
+
+msgid "Lamp fault"
+msgstr "Defekt i llambës"
+
+msgid "Missing"
+msgstr "Mungon"
+
+msgid "Identify"
+msgstr "Identifiko"
+
+msgid "Learn Scene"
+msgstr "Mëso skenën"
+
+msgid "Edit Project Configuration"
+msgstr "Ndrysho konfigurimin e projektit"
+
+msgid "Edit Gira DALI configuration"
+msgstr "Ndrysho konfigurimin Gira DALI"
+
+msgid "Move or Swap Short Address"
+msgstr "Zhvendos ose ndërro adresën e shkurtër"
+
+msgid "Target Short Address"
+msgstr "Adresa e shkurtër e synuar"
+
+msgid "Commissioning"
+msgstr "Vënia në punë"
+
+msgid "Search New ECGs"
+msgstr "Kërko ECG të reja"
+
+msgid "Full Search ECGs…"
+msgstr "Kërkim i plotë i ECG-ve…"
+
+msgid "Program Short Addresses…"
+msgstr "Programo adresat e shkurtra…"
+
+msgid "Delete Group Assignments…"
+msgstr "Fshi caktimet e grupeve…"
+
+msgid "Reset ECGs…"
+msgstr "Rivendos ECG-të…"
+
+msgid "Search New Control Devices"
+msgstr "Kërko pajisje të reja kontrolli"
+
+msgid "Full Search Control Devices…"
+msgstr "Kërkim i plotë i pajisjeve të kontrollit…"
+
+msgid "Reset Control Devices…"
+msgstr "Rivendos pajisjet e kontrollit…"
+
+msgid "Re-discover all ECGs on this DALI line? Existing unreferenced addresses may be reassigned."
+msgstr "Të rizbulohen të gjitha ECG-të në këtë linjë DALI? Adresat ekzistuese të pareferencuara mund të ricaktohen."
+
+msgid "Write the project group assignments to the DALI gateway?"
+msgstr "Të shkruhen caktimet e grupeve të projektit në gateway-in DALI?"
+
+msgid "Write the project short addresses and group assignments to the DALI gateway?"
+msgstr "Të shkruhen adresat e shkurtra dhe caktimet e grupeve të projektit në gateway-in DALI?"
+
+msgid "Delete all group assignments on this DALI line?"
+msgstr "Të fshihen të gjitha caktimet e grupeve në këtë linjë DALI?"
+
+msgid "Factory reset all ECGs on this DALI line? All short addresses and group assignments will be lost."
+msgstr "Të rivendosen në gjendjen e fabrikës të gjitha ECG-të në këtë linjë DALI? Të gjitha adresat e shkurtra dhe caktimet e grupeve do të humbasin."
+
+msgid "Re-discover all DALI-2 control devices on this line?"
+msgstr "Të rizbulohen të gjitha pajisjet e kontrollit DALI-2 në këtë linjë?"
+
+msgid "Factory reset all DALI-2 control devices on this line?"
+msgstr "Të rivendosen në gjendjen e fabrikës të gjitha pajisjet e kontrollit DALI-2 në këtë linjë?"
+
+msgid "Connect to a KNX interface to communicate with the DALI gateway."
+msgstr "Lidhuni me një ndërfaqe KNX për të komunikuar me gateway-in DALI."
+
+msgid "The gateway's Project ID differs from the saved project. Search for new ECGs anyway?"
+msgstr "ID-ja e projektit në gateway nuk përputhet me ID-në e projektit të ruajtur. Të kërkohen gjithsesi ECG të reja?"
+
+msgid "Central addressing mode is active. Group and single-device assignments are locked."
+msgstr "Modaliteti i adresimit qendror është aktiv. Caktimet e grupeve dhe pajisjeve individuale janë të bllokuara."
+
+msgid "Gateway commissioning is currently busy."
+msgstr "Gateway-i është aktualisht i zënë me procesin e vënies në punë."
+
+msgid "Bus Project ID differs from the saved project. Confirm before overwriting."
+msgstr "ID-ja e projektit në bus ndryshon nga projekti i ruajtur. Konfirmoni para mbishkrimit."
+
+msgid "Project parameters changed. Download the application to apply changes to the gateway."
+msgstr "Parametrat e projektit ndryshuan. Programoni gateway-in me programin aplikativ për të zbatuar ndryshimet."
+
+msgid "Allow multiple group assignments"
+msgstr "Lejo caktime të shumëfishta në grupe"
+
+msgid "Assign"
+msgstr "Cakto"
+
+msgid "Unassign"
+msgstr "Hiq caktimin"
+
+msgid "Auto-blink selected ECG"
+msgstr "Pulso automatikisht ECG-në e zgjedhur"
+
+msgid "Auto-identify selected control device"
+msgstr "Identifiko automatikisht pajisjen e zgjedhur të kontrollit"
+
+msgid "Emergency Ident"
+msgstr "Identifikim emergjence"
+
+msgid "Dim Up"
+msgstr "Rrit ndriçimin"
+
+msgid "Dim Down"
+msgstr "Ul ndriçimin"
+
+msgid "Compatibility mode"
+msgstr "Modaliteti i përputhshmërisë"
+
+msgid "Adapt brightness"
+msgstr "Përshtat ndriçimin"
+
+msgid "Limit error"
+msgstr "Gabim kufiri"
+
+msgid "Fading"
+msgstr "Duke ndryshuar gradualisht"
+
+msgid "Reset state"
+msgstr "Gjendje rivendosjeje"
+
+msgid "Power cycle"
+msgstr "Ndërprerje energjie"
+
+msgid "SA {sa}"
+msgstr "SA {sa}"
+
+msgid "Type {code}"
+msgstr "Lloji {code}"
+
+msgid "Fluorescent"
+msgstr "Fluoreshente"
+
+msgid "Discharge"
+msgstr "Me shkarkim"
+
+msgid "Halogen"
+msgstr "Halogjene"
+
+msgid "Dimmer"
+msgstr "Dimer"
+
+msgid "0-10V"
+msgstr "0–10 V"
+
+msgid "Switch"
+msgstr "Çelës"
+
+msgid "Sequencer"
+msgstr "Sekuencues"
+
+msgid "DT0 Fluorescent"
+msgstr "DT0 Fluoreshente"
+
+msgid "DT2 Discharge"
+msgstr "DT2 Me shkarkim"
+
+msgid "DT3 Halogen"
+msgstr "DT3 Halogjene"
+
+msgid "DT4 Incandescent"
+msgstr "DT4 Inkandeshente"
+
+msgid "DT6 LED"
+msgstr "DT6 LED"
+
+msgid "DT7 Switch"
+msgstr "DT7 Çelës"
+
+msgid "DT8 Tc"
+msgstr "DT8 Tc"
+
+msgid "DT8 RGB"
+msgstr "DT8 RGB"
+
+msgid "DT8 RGBW"
+msgstr "DT8 RGBW"
+
+msgid "Universal"
+msgstr "Universal"
+
+msgid "Push-button"
+msgstr "Buton shtypës"
+
+msgid "Absolute input"
+msgstr "Hyrje absolute"
+
+msgid "Presence"
+msgstr "Detektor pranie"
+
+msgid "Light sensor"
+msgstr "Sensor drite"
+
+msgid "Group must be in 1..{max_group}."
+msgstr "Grupi duhet të jetë nga 1 deri në {max_group}."
+
+msgid "ECG {sa} is already assigned to a single-device channel."
+msgstr "ECG-ja {sa} është tashmë e caktuar në një kanal pajisjeje të vetme."
+
+msgid "ECG {sa} is already in group {groups}. Enable multiple group assignments to add it to another group."
+msgstr "ECG-ja {sa} është tashmë në grupet {groups}. Aktivizoni caktimet e shumëfishta në grupe për ta shtuar në një grup tjetër."
+
+msgid "Group {group} supports at most {max_ecgs} ECGs."
+msgstr "Grupi {group} mbështet deri në {max_ecgs} pajisje ECG."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (TW)."
+msgstr "ECG-ja {sa} ({device_type}) nuk mbështet temperaturën e ngjyrës DT8 (TW)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (Tc)."
+msgstr "ECG-ja {sa} ({device_type}) nuk mbështet temperaturën e ngjyrës DT8 (Tc)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGB colour."
+msgstr "ECG-ja {sa} ({device_type}) nuk mbështet ngjyrën DT8 RGB."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGBW colour."
+msgstr "ECG-ja {sa} ({device_type}) nuk mbështet ngjyrën DT8 RGBW."
+
+msgid "ECG {sa} is assigned to group {groups}; unassign it from groups before assigning as a single device."
+msgstr "ECG-ja {sa} është caktuar në grupet {groups}; hiqeni nga grupet përpara se ta caktoni si pajisje të vetme."
+
+msgid "ECG {sa} ({device_type}) does not match configured type {expected_type}."
+msgstr "ECG-ja {sa} ({device_type}) nuk përputhet me llojin e konfiguruar {expected_type}."
+
+msgid "Single device {device_no} is not configured on line {line}."
+msgstr "Pajisja e vetme {device_no} nuk është konfiguruar në linjën {line}."
+
+msgid "ECG {sa} is already assigned to single device {device_no}."
+msgstr "ECG-ja {sa} është tashmë e caktuar te pajisja e vetme {device_no}."
+
+msgid "ECG name exceeds maximum length of {max_bytes} bytes."
+msgstr "Emri i ECG-së tejkalon gjatësinë maksimale prej {max_bytes} bajtësh."
+
+msgid "Sensor name exceeds maximum length of {max_bytes} bytes."
+msgstr "Emri i sensorit tejkalon gjatësinë maksimale prej {max_bytes} bajtësh."
+
+msgid "Invalid DALI group number: {token}."
+msgstr "Numër i pavlefshëm i grupit DALI: {token}."
+
+msgid "DALI group number must be in 1..{max_group}, got {group}."
+msgstr "Numri i grupit DALI duhet të jetë nga 1 deri në {max_group}; u dha {group}."
+
+msgid "Device application has no ECG name parameter for line {line} short address {sa}."
+msgstr "Programi aplikativ i pajisjes nuk ka parametër për emrin e ECG-së me adresë të shkurtër {sa} në linjën {line}."
+
+msgid "Device application has no sensor name parameter for line {line} short address {sa}."
+msgstr "Programi aplikativ i pajisjes nuk ka parametër për emrin e sensorit me adresë të shkurtër {sa} në linjën {line}."
+
+msgid "Device application has no readable Gira IBN parameters."
+msgstr "Programi aplikativ i pajisjes nuk ka parametra Gira IBN të lexueshëm."
+
+msgid "Short address must be in 0..{max_sa}, got {sa}."
+msgstr "Adresa e shkurtër duhet të jetë nga 0 deri në {max_sa}; u dha {sa}."
+
+msgid "Single device number must be in 1..{max_device}, got {device_no}."
+msgstr "Numri i pajisjes së vetme duhet të jetë nga 1 deri në {max_device}; u dha {device_no}."

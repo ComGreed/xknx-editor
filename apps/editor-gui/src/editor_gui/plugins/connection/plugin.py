@@ -12,6 +12,7 @@ from imgui_bundle import imgui
 from xknx import XKNX
 from xknx.core.connection_state import XknxConnectionState
 from xknx.exceptions import (
+    CommunicationError,
     ConfirmationError,
     CouldNotParseAddress,
     RequestResponseError,
@@ -20,6 +21,7 @@ from xknx.io.connection import ConnectionConfig, ConnectionType
 from xknx.io.const import DEFAULT_MCAST_GRP
 from xknx.io.gateway_scanner import GatewayDescriptor, GatewayScanner
 from xknx.io.self_description import request_description
+from xknx.knxip.knxip_enum import KNXMedium
 from xknx.telegram import IndividualAddress
 
 from editor_gui.cemi_diagnostics import DiagnosticCEMIHandler
@@ -31,11 +33,31 @@ from editor_gui.plugins.connection.busmonitor import (
     BusmonitorConnection,
     rejection_reason,
 )
+from editor_gui.plugins.connection.configured import (
+    ConfiguredConnection,
+    host_valid,
+    parse_fields,
+    parse_parameter,
+    unique_name,
+)
+from editor_gui.plugins.connection.configured_ui import (
+    ConfiguredConnectionsDialog,
+    connection_label,
+)
 from editor_gui.plugins.connection.interface import (
     ObservableKNXIPInterfaceThreaded,
     interface_apdu_limit,
 )
-from editor_gui.plugins.connection.service import BusmonitorState, LinkInfo
+from editor_gui.plugins.connection.ip_server import (
+    IpServer,
+    IpServerSettings,
+    OpenTunnel,
+    check_tunnel_addresses,
+    parse_tunnel_addresses,
+    suggest_tunnel_addresses,
+    valid_port,
+)
+from editor_gui.plugins.connection.service import BusmonitorState, LinkInfo, LocalDevice
 from editor_gui.plugins.connection.strings import S
 from editor_gui.plugins.connection.usb import (
     ObservableUSBInterfaceThreaded,
@@ -44,6 +66,9 @@ from editor_gui.plugins.connection.usb import (
     cancel_hidapi_atexit,
     emi_type_name,
     mask_version_text,
+    medium_name,
+    parse_rf_domain_address,
+    rf_domain_address_text,
     search_usb_interfaces,
     supported_emi_type_names,
     usb_device_name,
@@ -54,7 +79,10 @@ from editor_gui.plugins.connection.write_guard import (
     protected_patterns,
     set_protected,
 )
-from editor_gui.plugins.connection.xknx_usb import USBDeviceInfo, USBInterfaceInfo
+from editor_gui.plugins.connection.xknx_usb import (
+    USBDeviceInfo,
+    USBInterfaceInfo,
+)
 from editor_gui.programming import (
     DEFAULT_INDIVIDUAL_ADDRESS,
     DeviceOverview,
@@ -65,7 +93,8 @@ from editor_gui.settings_window import Setting
 from editor_gui.strings import S as app_strings
 from editor_gui.theme import status_color
 from editor_gui.widgets.animation import animation_time
-from editor_gui.widgets.checkbox import radio_button
+from editor_gui.widgets.checkbox import checkbox, radio_button, wrapped_checkbox
+from editor_gui.widgets.combo import begin_combo, end_combo
 from editor_gui.widgets.dialog import (
     begin_dialog,
     begin_tool_window,
@@ -75,9 +104,18 @@ from editor_gui.widgets.dialog import (
 from editor_gui.widgets.dpi import label_column_width, px, px_vec2
 from editor_gui.widgets.flow import button_width, same_line_if_fits
 from editor_gui.widgets.spinner import loading, spinner
+from editor_gui.widgets.tables import (
+    begin_data_table,
+    data_table_headers,
+)
+from editor_gui.widgets.text_util import (
+    control_hint,
+    text_clipped_tooltip,
+)
 from editor_gui.widgets.tree import collapsing_header
 from xknxeditor.download.timeouts import BusTimeouts, bus_timeouts, set_bus_timeouts
 from xknxeditor.prod.app_id import parse_app_id
+from xknxeditor.proj.core.medium import MEDIUM_RF, format_domain_address
 
 if TYPE_CHECKING:
     from xknxeditor.catalog import ProductSummary
@@ -309,18 +347,26 @@ def default_transport(gateway: GatewayDescriptor) -> ConnectionType:
 
 def tunnel_host(parameter: str) -> str | None:
     """The address a Bus Connection (a ``<BusAccess>`` ``Parameter``) tunnels to, for a
-    KNXnet/IP tunnelling one (``Type=IpTunneling;HostAddress=…;Port=…``): its host, with
+    KNXnet/IP tunnelling one (``Type=IpTunneling;HostAddress=…;IpPort=…``): its host, with
     ``:port`` when not 3671; None for any other kind."""
-    fields: dict[str, str] = {}
-    for part in parameter.split(";"):
-        key, _, value = part.partition("=")
-        fields[key.strip()] = value.strip().strip('"')
-    if fields.get("Type") != "IpTunneling" or not fields.get("HostAddress"):
-        return None
-    port = fields.get("Port", "")
-    return join_endpoint(
-        fields["HostAddress"], int(port) if port.isdigit() else DEFAULT_GATEWAY_PORT
-    )
+    tunnel = parse_parameter(parameter)
+    return join_endpoint(tunnel.host, tunnel.port) if tunnel is not None else None
+
+
+def tunnel_type(parameter: str) -> ConnectionType:
+    """The tunnelling a Bus Connection (a ``<BusAccess>`` ``Parameter``) asks for: over TCP for
+    ``ProtocolType=Tcp``, else over UDP."""
+    if parse_fields(parameter).get("protocoltype", "").lower() == "tcp":
+        return ConnectionType.TUNNELING_TCP
+    return ConnectionType.TUNNELING
+
+
+# The connection settings a connection through another interface replaces while it is open:
+# the gateway's address, the connection type, the scanned gateway, the routing multicast group
+# and the USB interface.
+_KeptSettings = tuple[
+    str, ConnectionType, "GatewayDescriptor | None", str, "UsbTarget | None"
+]
 
 
 class _OperationConnector:
@@ -344,6 +390,18 @@ class _OperationConnector:
 
 class ConnectionPlugin:
     name = "connection"
+    # Set in __init__ (see there); the class has them for a plugin made without it (tests).
+    _reopen_when_idle = False
+    _operation_open = False
+    _operation_pending: Future[None] | None = None
+    _operation_restore: _KeptSettings | None = None
+    _use_project_bus = False
+    _project_bus_seen: tuple[int, int] | None = None
+    _project_bus: tuple[str, ConnectionType] | None = None
+    _project_restore: _KeptSettings | None = None
+    _configured: tuple[ConfiguredConnection, ...] = ()
+    _configured_dialog: ConfiguredConnectionsDialog | None = None
+    _configured_in_settings = False
 
     def __init__(self, api: PluginAPI) -> None:
         self._api = api
@@ -373,6 +431,27 @@ class ConnectionPlugin:
         self._usb_address_checking = False
         self._usb_address_error: str | None = None
         self._usb_address_free: tuple[str, bool] | None = None
+        # The same for the domain address of a KNX RF interface (set_usb_interface_domain_address).
+        self._usb_domain_text = ""
+        self._usb_domain_busy = False
+        self._usb_domain_error: str | None = None
+        # Local device access (Settings > Connection, the Gateway menu, the USB Interface
+        # dialog): a USB connection reaches the interface's own device through its cEMI
+        # Transport Layer instead of the bus; whether the dialog switches it, and why it failed.
+        self._usb_local_device = False
+        self._usb_local_busy = False
+        self._usb_local_error: str | None = None
+        # The KNXnet/IP server in front of a USB connection ("USB to IP bridge"): its settings as
+        # kept (off unless the user turns it on), the server, and the fields of its section of
+        # the USB Interface dialog as typed until applied, with why they were not.
+        self._ip_settings = IpServerSettings()
+        self._ip_server = IpServer()
+        self._ip_busy = False
+        self._ip_port_text = ""
+        self._ip_addresses_text = ""
+        self._ip_name_text = ""
+        self._ip_draft: IpServerSettings | None = None
+        self._ip_error: str | None = None
         # Whether the editor looks for interfaces at start and connects to one (Settings >
         # Connection); off, it connects only when the user asks.
         self._connect_at_startup = True
@@ -384,6 +463,13 @@ class ConnectionPlugin:
         self._block_bus_writes_forced = False
         # Protected Group Addresses as typed in the Settings window, until applied.
         self._protected_draft: str | None = None
+        # "Use the Project's Bus Connection" (Settings > Connection): the open project's backbone
+        # Bus Connection (a KNXnet/IP tunnel) replaces the gateway set here while the project is
+        # open. Set before the saved settings are read, which restore it.
+        self._use_project_bus = False
+        # Configured Connections: the interfaces entered by their address (see configured.py),
+        # also set before the saved settings are read.
+        self._configured: tuple[ConfiguredConnection, ...] = ()
         self._panels: list[PanelDefinition] = []
         self._load_saved_settings()
 
@@ -420,9 +506,11 @@ class ConnectionPlugin:
         api.connection.set_busmonitor_controller(
             start=self.start_busmonitor,
             stop=self.stop_busmonitor,
-            supported=lambda: not self.is_routing,
+            supported=lambda: not self.is_routing and not self.local_device_chosen,
+            local_device=lambda: self.local_device_chosen,
         )
         api.connection.set_reopen_controller(self.reopen)
+        api.connection.set_local_address_writer(self.set_usb_interface_address)
         api.connection.set_device_ip_finder(
             lambda serial: asyncio.run_coroutine_threadsafe(
                 find_by_serial(serial), self._ensure_async_loop()
@@ -463,15 +551,29 @@ class ConnectionPlugin:
         self._operation_users = 0
         self._operation_open = False
         self._operation_pending: Future[None] | None = None
-        self._operation_restore: (
-            tuple[str, ConnectionType, GatewayDescriptor | None, str, UsbTarget | None]
-            | None
-        ) = None
+        self._operation_restore: _KeptSettings | None = None
+        # Changed connection settings wait for the running bus operation before the open
+        # connection opens anew with them.
+        self._reopen_when_idle = False
+        # The project state "Use the Project's Bus Connection" was last looked at for
+        # (generation, revision), the tunnel applied (host, connection type) and the settings it
+        # replaces. The setting itself is read with the saved settings above.
+        self._project_bus_seen: tuple[int, int] | None = None
+        self._project_bus: tuple[str, ConnectionType] | None = None
+        self._project_restore: _KeptSettings | None = None
         self._operation_name = ""
         self._select_open = False
         self._select_shown = False
         self._select_failures: list[tuple[str, str]] = []
         self._select_ip = ""
+        # Configured Connections (read with the saved settings above): their dialog, and whether
+        # it was opened from the Settings window (it is drawn there).
+        self._configured_dialog = ConfiguredConnectionsDialog(
+            self._apply_configured,
+            notify=api.notify or (lambda _text: None),
+            warn=api.tell_refused,
+        )
+        self._configured_in_settings = False
         api.connection.operation_connector = _OperationConnector(self)
 
     @property
@@ -520,6 +622,33 @@ class ConnectionPlugin:
         return self._usb_info
 
     @property
+    def local_device_chosen(self) -> bool:
+        """Whether the connection goes through a KNX USB interface to its own device (local
+        device access) instead of to the bus, as chosen."""
+        return self._usb_target is not None and self._usb_local_device
+
+    @property
+    def usb_local_device(self) -> bool:
+        """The choice of local device access for USB connections (Settings > Connection)."""
+        return self._usb_local_device
+
+    @property
+    def local_device_connected(self) -> bool:
+        """Whether the open connection reaches only the USB interface's own device."""
+        info = self.usb_info
+        return (
+            self.connected
+            and self._usb_target is not None
+            and info is not None
+            and info.transport_layer
+        )
+
+    @property
+    def usb_local_busy(self) -> bool:
+        """Whether the connection is being switched to or from local device access."""
+        return self._usb_local_busy
+
+    @property
     def connection_type(self) -> str:
         """The configured transport as an MCP name: "tunneling", "tunneling_tcp", "routing" or
         "usb"."""
@@ -547,6 +676,116 @@ class ConnectionPlugin:
             return False
         self.connect_to_gateway(gateway, connection_type=connection_type)
         return True
+
+    # --- configured connections ------------------------------------------------------------
+
+    @property
+    def configured_connections(self) -> list[ConfiguredConnection]:
+        """The configured connections (Gateway menu > Configured Connections…), in order."""
+        return list(self._configured)
+
+    def set_configured_connections(
+        self, connections: Iterable[ConfiguredConnection]
+    ) -> None:
+        """Replace the configured connections, and keep them for the next start."""
+        self._configured = tuple(connections)
+        self._log.info("configured connections", count=len(self._configured))
+        self._save_current_settings()
+
+    def add_configured_connection(
+        self, connection: ConfiguredConnection
+    ) -> ConfiguredConnection:
+        """Add a connection (an empty name: the next free default one); the one added. Raises
+        ``ValueError`` for an address no interface can have."""
+        if not host_valid(connection.host):
+            raise ValueError(S.CONFIGURED_HOST_INVALID)
+        if not connection.name:
+            connection = replace(
+                connection,
+                name=unique_name(
+                    S.CONFIGURED_DEFAULT_NAME, (c.name for c in self._configured)
+                ),
+            )
+        self.set_configured_connections([*self._configured, connection])
+        return connection
+
+    def project_connection(self) -> ConfiguredConnection | None:
+        """The open project's connection: its backbone's Bus Connection, when that is a
+        KNXnet/IP tunnel; None otherwise."""
+        project = self._api.project
+        bus = project.backbone_bus_connection() if project.is_open else None
+        return parse_parameter(bus[0]) if bus is not None else None
+
+    def set_project_connection(self, connection: ConfiguredConnection | None) -> None:
+        """Make ``connection`` the open project's connection (its backbone's Bus Connection;
+        None: Automatic), one undo step."""
+        if not self._api.project.is_open:
+            return
+        self._api.project.set_backbone_bus_connection(
+            connection.to_parameter() if connection is not None else ""
+        )
+
+    def open_configured_connections(self, *, in_settings: bool = False) -> None:
+        """Open the Configured Connections dialog (``in_settings``: from the Settings window,
+        which then draws it)."""
+        dialog = self._configured_dialog
+        if dialog is None or dialog.is_open:
+            return
+        self._configured_in_settings = in_settings
+        dialog.open(
+            self._configured,
+            self.project_connection(),
+            project_open=self._api.project.is_open,
+        )
+
+    def _apply_configured(
+        self,
+        connections: list[ConfiguredConnection],
+        project: ConfiguredConnection | None,
+        changed: bool,
+    ) -> None:
+        """The Configured Connections dialog's OK: the connections, and the project's
+        connection when its marking changed."""
+        self.set_configured_connections(connections)
+        if changed:
+            self.set_project_connection(project)
+
+    def tunnel_type_of(self, connection: ConfiguredConnection) -> ConnectionType:
+        """The tunnelling a configured connection uses: its protocol; for Automatic TCP when a
+        discovered gateway at its address offers it, else UDP."""
+        if connection.protocol == "Tcp":
+            return ConnectionType.TUNNELING_TCP
+        if connection.protocol == "Udp":
+            return ConnectionType.TUNNELING
+        gateway = next(
+            (
+                g
+                for g in self._gateways
+                if g.ip_addr == connection.host and g.port == connection.port
+            ),
+            None,
+        )
+        if gateway is not None and gateway.supports_tunnelling_tcp:
+            return ConnectionType.TUNNELING_TCP
+        return ConnectionType.TUNNELING
+
+    def connect_to_configured(self, connection: ConfiguredConnection) -> None:
+        """Connect through a configured connection, as the connection the user chose."""
+        if self._state in (ConnectionState.CONNECTING, ConnectionState.CONNECTED):
+            return
+        self._controller_ip = connection.endpoint
+        self.connect(connection_type=self.tunnel_type_of(connection))
+
+    def _uses_nat(self, host: str, port: int) -> bool:
+        """Whether the tunnel to ``host``:``port`` goes through NAT: a configured connection or
+        the project's connection to it says so."""
+        project = self.project_connection()
+        known = [*self._configured, *([project] if project is not None else [])]
+        target = ConfiguredConnection("", host, port)
+        return any(
+            c.use_nat and c.protocol != "Tcp" and c.same_interface(target)
+            for c in known
+        )
 
     def configure(
         self,
@@ -609,6 +848,8 @@ class ConnectionPlugin:
         if isinstance(pref, str) and pref:
             self._preferred_gateway_ip = pref
         self._usb_target = UsbTarget.from_settings(data.get("usb_interface"))
+        self._usb_local_device = data.get("usb_local_device") is True
+        self._ip_settings = IpServerSettings.from_settings(data.get("ip_server"))
         addresses = data.get("usb_interface_addresses")
         if isinstance(addresses, dict):
             self._usb_addresses = {
@@ -619,6 +860,15 @@ class ConnectionPlugin:
             data.get("serial_number_downloads", True)
         )
         self._connect_at_startup = bool(data.get("connect_at_startup", True))
+        self._use_project_bus = bool(data.get("use_project_bus_connection", False))
+        stored = data.get("configured_connections")
+        if isinstance(stored, list):
+            self._configured = tuple(
+                connection
+                for text in cast(list[object], stored)
+                if isinstance(text, str)
+                and (connection := parse_parameter(text)) is not None
+            )
         self._block_bus_writes_setting = bool(data.get("block_bus_writes", False))
         self._apply_block_bus_writes()
         self._load_protected(str(data.get("protected_group_addresses", "")))
@@ -635,21 +885,35 @@ class ConnectionPlugin:
         )
 
     def _save_current_settings(self) -> None:
+        # The settings of their own, not those a connection through the project's Bus
+        # Connection or one opened for operations puts in place while it is open.
+        kept = self._project_restore or self._operation_restore
+        if kept is not None:
+            controller_ip, connection_type, _gateway, multicast_group, usb_target = kept
+        else:
+            controller_ip, connection_type, multicast_group, usb_target = (
+                self._controller_ip,
+                self._connection_type,
+                self._multicast_group,
+                self._usb_target,
+            )
         save_settings(
             _SETTINGS,
             {
-                "controller_ip": self._controller_ip,
-                "multicast_group": self._multicast_group,
-                "connection_type": self._connection_type.value,
+                "controller_ip": controller_ip,
+                "multicast_group": multicast_group,
+                "connection_type": connection_type.value,
                 "preferred_gateway_ip": self._preferred_gateway_ip,
                 "usb_interface": (
-                    self._usb_target.to_settings()
-                    if self._usb_target is not None
-                    else None
+                    usb_target.to_settings() if usb_target is not None else None
                 ),
                 "usb_interface_addresses": dict(self._usb_addresses),
+                "usb_local_device": self._usb_local_device,
+                "ip_server": self._ip_settings.to_settings(),
                 "serial_number_downloads": self._api.connection.use_serial_number,
                 "connect_at_startup": self._connect_at_startup,
+                "use_project_bus_connection": self._use_project_bus,
+                "configured_connections": [c.to_parameter() for c in self._configured],
                 "block_bus_writes": self._block_bus_writes_setting,
                 "protected_group_addresses": " ".join(protected_patterns()),
                 **{
@@ -671,6 +935,7 @@ class ConnectionPlugin:
             return
         if self._busmonitor_blocks("connect"):
             return
+        self._chosen_connection(startup)
         if connection_type in _TUNNEL_TYPES:
             self._connection_type = connection_type
         elif self._connection_type not in _TUNNEL_TYPES:
@@ -700,6 +965,7 @@ class ConnectionPlugin:
             return
         if self._busmonitor_blocks("connect"):
             return
+        self._chosen_connection(startup)
         self._connection_type = connection_type or default_transport(gateway)
         if self._connection_type == ConnectionType.ROUTING:
             self._multicast_group = gateway.multicast_address or DEFAULT_MCAST_GRP
@@ -718,16 +984,25 @@ class ConnectionPlugin:
         self._run_async(self._connect_async())
 
     def connect_to_usb(
-        self, device: USBDeviceInfo | UsbTarget, *, startup: bool = False
+        self,
+        device: USBDeviceInfo | UsbTarget,
+        *,
+        startup: bool = False,
+        local_device: bool | None = None,
     ) -> None:
-        """Connect through a KNX USB interface. ``startup``: the connection made at startup."""
+        """Connect through a KNX USB interface. ``startup``: the connection made at startup.
+        ``local_device`` chooses local device access (kept as the setting is); None connects as
+        chosen."""
         if self._state in (ConnectionState.CONNECTING, ConnectionState.CONNECTED):
             return
         if self._busmonitor_blocks("connect"):
             return
+        self._chosen_connection(startup)
         self._usb_target = (
             device if isinstance(device, UsbTarget) else UsbTarget.of(device)
         )
+        if local_device is not None:
+            self._usb_local_device = local_device
         self._selected_gateway = None
         self._session += 1
         self._retry_on_credentials = False
@@ -738,9 +1013,12 @@ class ConnectionPlugin:
         self._save_current_settings()
         self._run_async(self._connect_async())
 
-    def connect_to_usb_by_serial(self, serial_number: str) -> bool:
+    def connect_to_usb_by_serial(
+        self, serial_number: str, *, local_device: bool | None = None
+    ) -> bool:
         """Connect through the plugged-in KNX USB interface with ``serial_number`` (the first one
-        found when empty). ``False`` if the last scan found none that matches."""
+        found when empty), with ``local_device`` as in ``connect_to_usb``. ``False`` if the last
+        scan found none that matches."""
         device = next(
             (
                 d
@@ -751,7 +1029,7 @@ class ConnectionPlugin:
         )
         if device is None:
             return False
-        self.connect_to_usb(device)
+        self.connect_to_usb(device, local_device=local_device)
         return True
 
     @property
@@ -766,10 +1044,19 @@ class ConnectionPlugin:
         can't start; the future fails with the reason when the address could not be set, and the
         interface is then connected again as it is."""
         address = _parse_individual_address(text)
+        # the interface refuses these as well, but only after the connection was opened again
+        if not address.is_device:
+            raise ValueError(S.USB_ADDRESS_COUPLER.format(address=address))
+        if address.raw == 0xFFFF:
+            raise ValueError(S.USB_ADDRESS_DEFAULT.format(address=address))
         if not self.connected or self._usb_target is None:
             raise ValueError(S.USB_NOT_CONNECTED_HERE)
         if self._usb_address_busy or self._usb_address_checking:
             raise ValueError(S.USB_ADDRESS_BUSY)
+        if self._usb_domain_busy:
+            raise ValueError(S.USB_DOMAIN_ADDRESS_BUSY)
+        if self._usb_local_busy:
+            raise ValueError(S.USB_LOCAL_DEVICE_BUSY)
         self._usb_address_error = None
         self._usb_address_free = None
         info = self.usb_info
@@ -788,29 +1075,296 @@ class ConnectionPlugin:
         """Open the USB connection again with ``address`` set on the interface (see
         ``_usb_address_to_set``); when that fails, open it again without."""
         try:
-            await self._disconnect_async(reopen=True)
-            self._api.connection.dispatch_link_state(False)
-            self._state = ConnectionState.CONNECTING
-            self._error_message = None
             self._usb_address_write = address
-            try:
-                await self._connect_async(reopen=True)
-            finally:
-                self._usb_address_write = None
-            if self.connected:
+            error = await self._reopen_usb_writing(session)
+            if error is None:
                 self._log.info(
                     "USB interface individual address set", address=str(address)
                 )
                 return
-            self._usb_address_error = S.USB_ADDRESS_FAILED.format(
-                error=self._error_message or ""
-            )
-            if session == self._session:
-                # The interface as it is, without the address.
-                self._run_async(self._reopen(session))
+            self._usb_address_error = S.USB_ADDRESS_FAILED.format(error=error)
             raise ConnectionError(self._usb_address_error)
         finally:
+            self._usb_address_write = None
             self._usb_address_busy = False
+
+    async def _reopen_usb_writing(self, session: int) -> str | None:
+        """Open the USB connection again, writing the individual address ``_usb_address_write``
+        holds on connect; ``None`` when it is connected, else the reason it is not, and then it is
+        opened again as the interface is, without writing."""
+        await self._disconnect_async(reopen=True)
+        self._api.connection.dispatch_link_state(False)
+        self._state = ConnectionState.CONNECTING
+        self._error_message = None
+        try:
+            await self._connect_async(reopen=True)
+        finally:
+            self._usb_address_write = None
+        if self.connected:
+            return None
+        if session == self._session:
+            self._run_async(self._reopen(session))
+        return self._error_message or ""
+
+    def set_usb_local_device(self, local_device: bool) -> Future[None]:
+        """Choose local device access for USB connections (kept as the setting is). While a USB
+        interface is connected the connection is opened again that way; when that fails, it is
+        opened again as it was, the choice unchanged, and the future fails with the reason.
+        Raises ``ValueError`` with the reason when it can't start."""
+        if (
+            self._usb_address_busy
+            or self._usb_address_checking
+            or self._usb_domain_busy
+            or self._usb_local_busy
+        ):
+            raise ValueError(S.USB_LOCAL_DEVICE_BUSY)
+        self._usb_local_error = None
+        info = self.usb_info
+        if (
+            not self.connected
+            or self._usb_target is None
+            or (info is not None and info.transport_layer == local_device)
+        ):
+            if local_device != self._usb_local_device:
+                self._usb_local_device = local_device
+                self._save_current_settings()
+            unchanged: Future[None] = Future()
+            unchanged.set_result(None)
+            return unchanged
+        self._usb_local_busy = True
+        return asyncio.run_coroutine_threadsafe(
+            self._switch_usb_local_device(self._session, local_device),
+            self._ensure_async_loop(),
+        )
+
+    async def _switch_usb_local_device(self, session: int, local_device: bool) -> None:
+        """Open the USB connection again with local device access on or off; when that fails,
+        open it again as it was."""
+        previous = self._usb_local_device
+        try:
+            self._usb_local_device = local_device
+            error = await self._reopen_usb_writing(session)
+            if error is None:
+                self._save_current_settings()
+                self._log.info("local device access", on=local_device)
+                return
+            # the reopen started on the failure uses the choice as it was
+            self._usb_local_device = previous
+            self._usb_local_error = S.USB_LOCAL_DEVICE_FAILED.format(error=error)
+            raise ConnectionError(self._usb_local_error)
+        finally:
+            self._usb_local_busy = False
+
+    # --- the KNXnet/IP server ---------------------------------------------------
+
+    @property
+    def ip_server_settings(self) -> IpServerSettings:
+        """The settings of the KNXnet/IP server, as kept."""
+        return self._ip_settings
+
+    @property
+    def ip_server_running(self) -> bool:
+        return self._ip_server.running
+
+    @property
+    def ip_server_port(self) -> int | None:
+        """The port the KNXnet/IP server listens on while it runs."""
+        return self._ip_server.port
+
+    @property
+    def ip_server_error(self) -> str | None:
+        """Why the KNXnet/IP server, turned on, does not run (None: it does, or it is off)."""
+        return self._ip_server.error if self._ip_settings.enabled else None
+
+    @property
+    def ip_server_busy(self) -> bool:
+        """Whether the KNXnet/IP server is being started or stopped for new settings."""
+        return self._ip_busy
+
+    def ip_server_tunnels(self) -> list[OpenTunnel]:
+        """The open tunnels of the KNXnet/IP server."""
+        return self._ip_server.tunnels()
+
+    def ip_server_refusal(self) -> str | None:
+        """Why the KNXnet/IP server can't run with the connection chosen: only in front of a KNX
+        USB interface's connection to the bus. None when it can."""
+        if self._usb_target is None:
+            return S.IP_SERVER_NEEDS_USB
+        if self._usb_local_device:
+            return S.IP_SERVER_NOT_LOCAL
+        return None
+
+    def _project_device_at(self, address: str) -> str | None:
+        """The name of the open project's device at ``address``, None for none."""
+        project = self._api.project
+        if not project.is_open:
+            return None
+        device = project.find_device_by_address(address)
+        return device.name if device is not None else None
+
+    def _interface_address(self) -> IndividualAddress | None:
+        info = self.usb_info
+        return info.individual_address if info is not None else None
+
+    def suggest_ip_server_addresses(self) -> list[str]:
+        """Free addresses of the interface's line for the tunnels (none while its individual
+        address is unknown)."""
+        return suggest_tunnel_addresses(
+            self._interface_address(), self._project_device_at
+        )
+
+    def check_ip_server_settings(
+        self, settings: IpServerSettings
+    ) -> list[IndividualAddress]:
+        """The tunnel addresses of ``settings``. Raises ``ValueError`` with the reason for a port
+        that is none, or tunnel addresses that can't be used (see ``check_tunnel_addresses``)."""
+        if not valid_port(settings.port):
+            raise ValueError(S.IP_SERVER_PORT_INVALID.format(port=settings.port))
+        return check_tunnel_addresses(
+            settings.tunnel_addresses,
+            self._interface_address(),
+            self._project_device_at,
+        )
+
+    def configure_ip_server(self, settings: IpServerSettings) -> Future[None]:
+        """Keep ``settings`` of the KNXnet/IP server (checked when it is turned on) and, while
+        connected, start it again with them or stop it. Raises ``ValueError`` with the reason
+        when they can't be used; the future fails with the reason when it does not start."""
+        if self._ip_busy:
+            raise ValueError(S.IP_SERVER_BUSY)
+        if settings.enabled:
+            self.check_ip_server_settings(settings)
+        elif not valid_port(settings.port):
+            raise ValueError(S.IP_SERVER_PORT_INVALID.format(port=settings.port))
+        changed = settings != self._ip_settings
+        self._ip_settings = settings
+        if changed:
+            self._save_current_settings()
+            self._log.info(
+                "KNXnet/IP server settings",
+                enabled=settings.enabled,
+                port=settings.port,
+                listen=settings.listen,
+                discovery=settings.discovery,
+                tcp=settings.tcp,
+                tunnel_addresses=" ".join(settings.tunnel_addresses),
+            )
+        if not self.connected or (
+            not changed and settings.enabled == self._ip_server.running
+        ):
+            done: Future[None] = Future()
+            done.set_result(None)
+            return done
+        self._ip_busy = True
+        return asyncio.run_coroutine_threadsafe(
+            self._restart_ip_server(), self._ensure_async_loop()
+        )
+
+    async def _restart_ip_server(self) -> None:
+        """Start the KNXnet/IP server again with its settings, or stop it when it is off."""
+        try:
+            await self._ip_server.stop()
+            await self._start_ip_server()
+            if self._ip_settings.enabled and not self._ip_server.running:
+                raise ConnectionError(self._ip_server.error or "")
+        finally:
+            self._ip_busy = False
+
+    async def _start_ip_server(self) -> None:
+        """Start the KNXnet/IP server on the open connection, when it is on and can run; why it
+        does not is its ``error``."""
+        settings = self._ip_settings
+        xknx = self._xknx
+        if not settings.enabled or xknx is None:
+            return
+        if (reason := self.ip_server_refusal()) is not None:
+            self._ip_server.fail(reason)
+            self._log.warning("KNXnet/IP server not started", reason=reason)
+            return
+        try:
+            addresses = await self._on_main_thread(
+                lambda: self.check_ip_server_settings(settings)
+            )
+        except ValueError as err:
+            self._ip_server.fail(str(err))
+            self._log.warning("KNXnet/IP server not started", reason=str(err))
+            return
+        if await self._ip_server.start(xknx, settings, addresses):
+            self._log.info(
+                "KNXnet/IP server started",
+                port=self._ip_server.port,
+                listen=settings.local_ip,
+                tunnel_addresses=" ".join(str(a) for a in addresses),
+            )
+        else:
+            self._log.error(
+                "KNXnet/IP server not started", reason=self._ip_server.error or ""
+            )
+
+    def ip_server_status_text(self) -> str | None:
+        """The KNXnet/IP server as the status bar and the Gateway menu show it while it runs."""
+        port = self._ip_server.port
+        if port is None:
+            return None
+        count = len(self._ip_server.tunnels())
+        return S.IP_SERVER_RUNNING(count).format(port=port, count=count)
+
+    @property
+    def usb_domain_address_busy(self) -> bool:
+        """Whether the connected USB interface's domain address is being set."""
+        return self._usb_domain_busy
+
+    def set_usb_interface_domain_address(self, text: str) -> Future[None]:
+        """Set the domain address of the connected KNX RF USB interface to ``text`` (as lines show
+        it, ``0001:23456789``) on the open connection; the interface keeps it, and it applies at
+        once. Nothing is written when the interface has that address already. Raises
+        ``ValueError`` with the reason when it can't start; the future fails with the reason when
+        the address could not be set."""
+        try:
+            domain_address = parse_rf_domain_address(text)
+        except ValueError:
+            raise ValueError(
+                S.USB_DOMAIN_ADDRESS_INVALID.format(address=text.strip())
+            ) from None
+        info = self.usb_info
+        if not self.connected or self._usb_target is None or info is None:
+            raise ValueError(S.USB_NOT_CONNECTED_HERE)
+        if info.medium is not KNXMedium.RF:
+            raise ValueError(S.USB_NOT_RF)
+        if self._usb_address_busy or self._usb_address_checking:
+            raise ValueError(S.USB_ADDRESS_BUSY)
+        if self._usb_domain_busy:
+            raise ValueError(S.USB_DOMAIN_ADDRESS_BUSY)
+        if self._usb_local_busy:
+            raise ValueError(S.USB_LOCAL_DEVICE_BUSY)
+        self._usb_domain_error = None
+        if info.rf_domain_address == domain_address:
+            unchanged: Future[None] = Future()
+            unchanged.set_result(None)
+            return unchanged
+        self._usb_domain_busy = True
+        return asyncio.run_coroutine_threadsafe(
+            self._write_usb_domain_address(domain_address), self._ensure_async_loop()
+        )
+
+    async def _write_usb_domain_address(self, domain_address: bytes) -> None:
+        """Write ``domain_address`` to the connected interface; the reason it could not be set is
+        kept for the dialog."""
+        try:
+            interface = self._interface
+            try:
+                if not isinstance(interface, ObservableUSBInterfaceThreaded):
+                    raise CommunicationError(S.USB_NOT_CONNECTED_HERE)
+                await interface.set_rf_domain_address(domain_address)
+            except CommunicationError as err:
+                self._usb_domain_error = S.USB_DOMAIN_ADDRESS_FAILED.format(error=err)
+                raise ConnectionError(self._usb_domain_error) from err
+            self._log.info(
+                "USB interface domain address set",
+                domain_address=rf_domain_address_text(domain_address),
+            )
+        finally:
+            self._usb_domain_busy = False
 
     def check_usb_interface_address(self, text: str) -> Future[Any]:
         """Check whether a device on the bus answers at the individual address ``text`` (the
@@ -819,6 +1373,10 @@ class ConnectionPlugin:
         address = _parse_individual_address(text)
         if self._usb_address_busy or self._usb_address_checking:
             raise ValueError(S.USB_ADDRESS_BUSY)
+        if self._usb_local_busy:
+            raise ValueError(S.USB_LOCAL_DEVICE_BUSY)
+        if reason := self._api.connection.local_device_refusal(str(address)):
+            raise ValueError(reason)
         future = self._api.connection.individual_address_occupied(str(address))
         if future is None:
             raise ValueError(S.USB_NOT_CONNECTED_HERE)
@@ -894,6 +1452,21 @@ class ConnectionPlugin:
         self._run_async(self._reopen(self._session, retry=False))
 
     @property
+    def shown_target(self) -> str:
+        """The connection target as the status bar and the Gateway menu show it: with local
+        device access through a USB interface, also that and the device's address."""
+        target = self._connection_target
+        if not self.local_device_connected:
+            return target
+        info = self.usb_info
+        address = (
+            str(info.individual_address)
+            if info is not None and info.individual_address is not None
+            else S.LOCAL_DEVICE_ADDRESS_UNKNOWN
+        )
+        return S.STATUS_LOCAL_DEVICE.format(target=target, address=address)
+
+    @property
     def _connection_target(self) -> str:
         if self._usb_target is not None:
             return self._usb_target.label
@@ -924,6 +1497,7 @@ class ConnectionPlugin:
                     ),
                     individual_address=self._usb_address_to_set(usb),
                     writes_blocked=self._api.connection.writes_blocked,
+                    transport_layer=self._usb_local_device,
                 )
                 self._interface = usb_interface
                 config = usb_interface.connection_config
@@ -958,15 +1532,24 @@ class ConnectionPlugin:
                 if isinstance(self._interface, ObservableUSBInterfaceThreaded)
                 else None
             )
-            # Secured group communication with the project's (or the keyring's) keys.
+            # Secured group communication with the project's (or the keyring's) keys, sent
+            # secured where the connection's own line secures it.
+            local_address = self._xknx.current_address.raw
+            rf_domain = (
+                self._usb_info.rf_domain_address if self._usb_info is not None else None
+            )
+            rf_domain_address = (
+                int.from_bytes(rf_domain, "big") if rf_domain is not None else None
+            )
             self._xknx.cemi_handler.data_secure = await self._on_main_thread(
-                self._api.connection.data_secure
+                lambda: self._api.connection.data_secure(
+                    local_address, rf_domain_address
+                )
             )
             self._data_secure_revision = self._api.project.revision
             self._gateway_info = gateway
             self._config = config
             self._link_up = True
-            self._state = ConnectionState.CONNECTED
             interface_apdu: int | None = None
             try:
                 interface_apdu = await self._interface.read_max_apdu_length()
@@ -996,7 +1579,20 @@ class ConnectionPlugin:
                 if usb is not None
                 else self._connection_target
             )
+            # Before the connection is offered: an operation then finds only the own device.
+            self._api.connection.local_device = (
+                LocalDevice(
+                    str(self._usb_info.individual_address)
+                    if self._usb_info.individual_address is not None
+                    else None
+                )
+                if self._usb_info is not None and self._usb_info.transport_layer
+                else None
+            )
             self._api.connection.set_connection(self._xknx, asyncio.get_running_loop())
+            # Connected only now: the interface's APDU length query above can take seconds on
+            # a slow link, and a caller seeing the state must find the connection in place.
+            self._state = ConnectionState.CONNECTED
             self._api.connection.link_info = self._link_info()
             usb_address = (
                 self._usb_info.individual_address
@@ -1049,6 +1645,11 @@ class ConnectionPlugin:
                         self._usb_info.supported_emi_types
                     ),
                     mask_version=mask_version_text(self._usb_info.mask_version),
+                    medium=medium_name(self._usb_info.medium),
+                    domain_address=rf_domain_address_text(
+                        self._usb_info.rf_domain_address
+                    ),
+                    local_device=self._usb_info.transport_layer,
                 )
                 self._keep_usb_address()
             if self._gateway_info:
@@ -1069,6 +1670,7 @@ class ConnectionPlugin:
                     core_version=str(self._gateway_info.core_version),
                     services=",".join(services),
                 )
+            await self._start_ip_server()
         except Exception as e:
             startup, self._startup_connect = self._startup_connect, False
             if isinstance(e, MissingCredentialsError):
@@ -1141,7 +1743,12 @@ class ConnectionPlugin:
             )
             return None
 
-    def _connection_config(self, gateway: GatewayDescriptor | None) -> ConnectionConfig:
+    def _connection_config(
+        self,
+        gateway: GatewayDescriptor | None,
+        *,
+        active_tunnel: IndividualAddress | None = None,
+    ) -> ConnectionConfig:
         """The connection to open to ``gateway``: KNX IP Secure tunnelling (over TCP) when the
         interface requires it, KNX IP Secure routing when the backbone does, with the credentials
         of the project or the loaded keyring; plain otherwise."""
@@ -1171,13 +1778,20 @@ class ConnectionPlugin:
             )
         host, port = self._endpoint()
         if gateway is not None and gateway.tunnelling_requires_secure:
-            free = [
+            # UDP discovery cannot authorize a secure tunnel. The gateway checks the selected
+            # credentials when establishing the secure session.
+            candidates = [
                 str(address)
                 for address, slot in gateway.tunnelling_slots.items()
-                if slot.usable and slot.authorized and slot.free
+                if slot.usable and slot.free
             ]
+            if active_tunnel is not None:
+                active_slot = gateway.tunnelling_slots.get(active_tunnel)
+                if active_slot is not None and active_slot.usable:
+                    # Our open tunnel is reported occupied. Compare its credentials first.
+                    candidates = [str(active_tunnel)]
             tunnel = (
-                connection.secure_tunnel(str(gateway.individual_address), free)
+                connection.secure_tunnel(str(gateway.individual_address), candidates)
                 if gateway.individual_address is not None
                 else None
             )
@@ -1195,14 +1809,14 @@ class ConnectionPlugin:
                 ),
                 threaded=True,
             )
+        tcp = self._connection_type == ConnectionType.TUNNELING_TCP
         return ConnectionConfig(
             connection_type=(
-                ConnectionType.TUNNELING_TCP
-                if self._connection_type == ConnectionType.TUNNELING_TCP
-                else ConnectionType.TUNNELING
+                ConnectionType.TUNNELING_TCP if tcp else ConnectionType.TUNNELING
             ),
             gateway_ip=host,
             gateway_port=port,
+            route_back=not tcp and self._uses_nat(host, port),
             threaded=True,
         )
 
@@ -1281,12 +1895,17 @@ class ConnectionPlugin:
             self._open_select_connection()
             return pending
         parameter, name = bus
-        host = tunnel_host(parameter)
-        if host is None:
+        tunnel = parse_parameter(parameter)
+        if tunnel is None:
             self._select_failures.append((name, S.BUS_CONNECTION_UNSUPPORTED))
             self._open_select_connection()
         else:
-            self._connect_for_operation(name, host, None)
+            self._connect_for_operation(
+                name,
+                tunnel.endpoint,
+                None,
+                connection_type=self.tunnel_type_of(tunnel),
+            )
         return pending
 
     def release_operation(self) -> None:
@@ -1309,17 +1928,23 @@ class ConnectionPlugin:
         await self._on_main_thread(self._restore_connection_settings)
 
     def _connect_for_operation(
-        self, name: str, host: str, gateway: GatewayDescriptor | None
+        self,
+        name: str,
+        host: str,
+        gateway: GatewayDescriptor | None,
+        *,
+        connection_type: ConnectionType = ConnectionType.TUNNELING,
     ) -> None:
         """Connect to ``host`` (or the discovered ``gateway``) for the waiting operations, without
-        making it the connection the user chose (its settings return when it closes)."""
+        making it the connection the user chose (its settings return when it closes); tunnelled
+        to over ``connection_type``."""
         self._keep_settings_for_operation()
         self._usb_target = None
         if gateway is not None and not gateway.supports_tunnelling:
             self._connection_type = ConnectionType.ROUTING
             self._multicast_group = gateway.multicast_address or DEFAULT_MCAST_GRP
         else:
-            self._connection_type = ConnectionType.TUNNELING
+            self._connection_type = connection_type
             self._controller_ip = host
         self._selected_gateway = gateway
         self._operation_name = name
@@ -1451,6 +2076,17 @@ class ConnectionPlugin:
                 )
         if not self._gateways and not self._scanning:
             imgui.text_disabled(S.NO_GATEWAYS_FOUND)
+        if self._configured:
+            imgui.text_disabled(S.CONFIGURED_TITLE)
+            for index, connection in enumerate(self._configured):
+                label = connection_label(connection)
+                if imgui.selectable(f"{label}##select_configured_{index}", False)[0]:
+                    self._connect_for_operation(
+                        label,
+                        connection.endpoint,
+                        None,
+                        connection_type=self.tunnel_type_of(connection),
+                    )
         imgui.text_disabled(S.SECTION_USB)
         for device in self._usb_devices:
             label = self._usb_option_label(device)
@@ -1499,6 +2135,8 @@ class ConnectionPlugin:
         was_connected = self._xknx is not None
         self._keep_usb_address()
         try:
+            # its clients first, while the connection they use is still open
+            await self._ip_server.stop()
             if self._interface is not None:
                 await self._interface.stop()
         finally:
@@ -1545,7 +2183,8 @@ class ConnectionPlugin:
         """Replace the open connection when the interface now requires another configuration
         (secure or plain, other credentials). Without the credentials it requires, the connection
         is tried once and shows why it fails. ``False`` when the interface did not answer."""
-        if self._open_config(session) is None:
+        current = self._open_config(session)
+        if current is None:
             return True
         if self._usb_target is not None:
             # A USB interface takes no other connection; it is reopened when plugged in again.
@@ -1555,9 +2194,15 @@ class ConnectionPlugin:
             gateway = await self._gateway_description()
             if gateway is None:
                 return False
+        active_tunnel = (
+            current.individual_address
+            if self._link_up
+            and current.connection_type is ConnectionType.TUNNELING_TCP_SECURE
+            else None
+        )
         try:
             config = await self._on_main_thread(
-                lambda: self._connection_config(gateway)
+                lambda: self._connection_config(gateway, active_tunnel=active_tunnel)
             )
         except ConnectionError:
             config = None
@@ -1638,6 +2283,12 @@ class ConnectionPlugin:
                 else "",
                 port=0,
                 connector="Usb",
+                medium="Rf" if usb is not None and usb.medium is KNXMedium.RF else "Tp",
+                local_device=(
+                    str(usb.individual_address or "")
+                    if usb is not None and usb.transport_layer
+                    else None
+                ),
             )
         name = ""
         if self._gateway_info is not None and self._gateway_info.name:
@@ -1689,6 +2340,10 @@ class ConnectionPlugin:
             return
         if self.is_routing:
             service.set_busmonitor_state(BusmonitorState.OFF, error="routing")
+            return
+        if self.local_device_chosen:
+            # The interface's own device is all the connection reaches.
+            service.set_busmonitor_state(BusmonitorState.OFF, error="local_device")
             return
         service.set_busmonitor_state(BusmonitorState.STARTING)
         self._run_async(self._start_busmonitor_async())
@@ -1922,6 +2577,8 @@ class ConnectionPlugin:
     def render_status_indicator(self) -> None:
         self._refresh_data_secure()
         self._connect_with_credentials()
+        self._follow_project_bus_connection()
+        self._reopen_once_idle()
         self._render_status_indicator()
 
     def _render_status_indicator(self) -> None:
@@ -1946,7 +2603,7 @@ class ConnectionPlugin:
             draw_list.add_circle_filled(center, px(4), color_u32(0.2, 0.8, 0.3, 1.0))
             imgui.dummy(px_vec2(12, 0))
             imgui.same_line()
-            target = self._connection_target
+            target = self.shown_target
             if self._gateway_info and self._gateway_info.name:
                 name = "".join(
                     c for c in self._gateway_info.name if c.isprintable()
@@ -1954,6 +2611,9 @@ class ConnectionPlugin:
                 if name:
                     target = f"{name} @ {target}"
             imgui.text(S.STATUS_CONNECTED.format(ip=target))
+            if (server := self.ip_server_status_text()) is not None:
+                imgui.same_line()
+                imgui.text_disabled(f"|  {server}")
         elif self._state == ConnectionState.CONNECTING:
             spin = (animation_time() * 4) % 1.0
             draw_list.add_circle_filled(
@@ -2031,6 +2691,8 @@ class ConnectionPlugin:
         from the overlay pass."""
         self._render_select_connection()
         self._render_usb_interface()
+        if not self._configured_in_settings:
+            self._render_configured_dialog()
         if not self._progmode_open:
             return
         expanded, open_state = begin_tool_window(
@@ -2048,19 +2710,203 @@ class ConnectionPlugin:
         self._usb_address_text = str(address) if address is not None else ""
         self._usb_address_error = None
         self._usb_address_free = None
+        self._usb_domain_text = rf_domain_address_text(
+            info.rf_domain_address if info is not None else None
+        )
+        self._usb_domain_error = None
+        self._reset_ip_server_fields()
         self._usb_interface_open = True
+
+    def _reset_ip_server_fields(self) -> None:
+        """The fields of the KNXnet/IP Server section as kept; free addresses of the interface's
+        line suggested while none are."""
+        settings = self._ip_settings
+        self._ip_draft = settings
+        self._ip_port_text = str(settings.port)
+        self._ip_addresses_text = " ".join(
+            settings.tunnel_addresses or self.suggest_ip_server_addresses()
+        )
+        self._ip_name_text = settings.name
+        self._ip_error = None
+
+    def _ip_server_draft(self) -> IpServerSettings | None:
+        """The settings of the KNXnet/IP Server section as entered; None when the port is no
+        number."""
+        draft = self._ip_draft or self._ip_settings
+        try:
+            port = int(self._ip_port_text.strip())
+        except ValueError:
+            return None
+        return replace(
+            draft,
+            port=port,
+            tunnel_addresses=tuple(parse_tunnel_addresses(self._ip_addresses_text)),
+            name=self._ip_name_text.strip() or draft.name,
+        )
+
+    def _render_ip_server(self) -> None:
+        """The "KNXnet/IP Server" section of the USB Interface dialog: its settings, applied
+        with Apply (which starts or stops it while connected), its state and its tunnels."""
+        imgui.push_id("ip_server")
+        if not collapsing_header(f"{S.IP_SERVER_HEADER}###ip_server"):
+            imgui.pop_id()
+            return
+        draft = self._ip_draft or self._ip_settings
+        imgui.begin_disabled(self._ip_busy)
+        changed, enabled = wrapped_checkbox(
+            f"{S.IP_SERVER_ENABLED}##ip_enabled", draft.enabled
+        )
+        if changed:
+            draft = replace(draft, enabled=enabled)
+        control_hint(S.IP_SERVER_HINT)
+        imgui.align_text_to_frame_padding()
+        imgui.text(S.IP_SERVER_PORT)
+        imgui.same_line()
+        imgui.set_next_item_width(px(70))
+        _, self._ip_port_text = imgui.input_text("##ip_port", self._ip_port_text)
+        same_line_if_fits(px(190) + imgui.calc_text_size(S.IP_SERVER_LISTEN).x)
+        imgui.align_text_to_frame_padding()
+        imgui.text(S.IP_SERVER_LISTEN)
+        imgui.same_line()
+        listen_names = {
+            "all": S.IP_SERVER_LISTEN_ALL,
+            "localhost": S.IP_SERVER_LISTEN_LOCAL,
+        }
+        imgui.set_next_item_width(px(180))
+        if begin_combo("##ip_listen", listen_names[draft.listen]):
+            for key, name in listen_names.items():
+                if imgui.selectable(f"{name}##ip_listen_{key}", key == draft.listen)[0]:
+                    draft = replace(
+                        draft, listen="localhost" if key == "localhost" else "all"
+                    )
+            end_combo()
+        changed, discovery = checkbox(
+            f"{S.IP_SERVER_DISCOVERY}##ip_discovery", draft.discovery
+        )
+        if changed:
+            draft = replace(draft, discovery=discovery)
+        same_line_if_fits(button_width(S.IP_SERVER_TCP) + px(24))
+        changed, tcp = checkbox(f"{S.IP_SERVER_TCP}##ip_tcp", draft.tcp)
+        if changed:
+            draft = replace(draft, tcp=tcp)
+        imgui.align_text_to_frame_padding()
+        imgui.text(S.IP_SERVER_ADDRESSES)
+        imgui.same_line()
+        imgui.set_next_item_width(
+            max(
+                px(120),
+                imgui.get_content_region_avail().x
+                - button_width(S.IP_SERVER_SUGGEST)
+                - imgui.get_style().item_spacing.x,
+            )
+        )
+        _, self._ip_addresses_text = imgui.input_text(
+            "##ip_addresses", self._ip_addresses_text
+        )
+        if _row_button(f"{S.IP_SERVER_SUGGEST}##ip_suggest"):
+            suggested = self.suggest_ip_server_addresses()
+            if suggested:
+                self._ip_addresses_text = " ".join(suggested)
+        imgui.align_text_to_frame_padding()
+        imgui.text(S.IP_SERVER_NAME)
+        imgui.same_line()
+        imgui.set_next_item_width(px(200))
+        _, self._ip_name_text = imgui.input_text("##ip_name", self._ip_name_text)
+        self._ip_draft = draft
+        entered = self._ip_server_draft()
+        imgui.begin_disabled(entered is None or entered == self._ip_settings)
+        applied = imgui.button(f"{S.IP_SERVER_APPLY}##ip_apply")
+        imgui.end_disabled()
+        imgui.end_disabled()
+        if applied and entered is not None:
+            self._apply_ip_server(entered)
+        error = (
+            S.IP_SERVER_PORT_INVALID.format(port=self._ip_port_text.strip())
+            if entered is None
+            else self._ip_error
+        )
+        if self._ip_busy:
+            loading("##ip_spinner", S.IP_SERVER_BUSY)
+        elif error:
+            imgui.push_style_color(imgui.Col_.text, status_color("error"))
+            imgui.text_wrapped(error)
+            imgui.pop_style_color()
+        self._render_ip_server_state()
+        imgui.pop_id()
+
+    def _apply_ip_server(self, settings: IpServerSettings) -> None:
+        """Apply the section's settings; a reason they can't be is shown below them."""
+        self._ip_error = None
+        try:
+            future = self.configure_ip_server(settings)
+        except ValueError as err:
+            self._ip_error = str(err)
+            return
+
+        def done(result: Future[None]) -> None:
+            error = result.exception() if not result.cancelled() else None
+            if error is not None:
+                self._ip_error = str(error)
+
+        future.add_done_callback(done)
+
+    def _render_ip_server_state(self) -> None:
+        """Whether the KNXnet/IP server runs, on which port, and its open tunnels."""
+        status = self.ip_server_status_text()
+        if status is None:
+            error = self.ip_server_error
+            if error and not self._ip_error:
+                imgui.push_style_color(imgui.Col_.text, status_color("error"))
+                imgui.text_wrapped(error)
+                imgui.pop_style_color()
+            else:
+                imgui.text_disabled(S.IP_SERVER_STOPPED)
+            return
+        imgui.text_colored(status_color("success"), status)
+        tunnels = self.ip_server_tunnels()
+        if not tunnels:
+            imgui.text_disabled(S.IP_SERVER_NO_TUNNELS)
+            return
+        flags = (
+            imgui.TableFlags_.borders_inner_v
+            | imgui.TableFlags_.row_bg
+            | imgui.TableFlags_.resizable
+        )
+        if not begin_data_table("##ip_tunnels", 4, flags):
+            return
+        fixed = imgui.TableColumnFlags_.width_fixed
+        imgui.table_setup_column(S.IP_SERVER_CHANNEL, fixed)
+        imgui.table_setup_column(
+            S.IP_SERVER_CLIENT, imgui.TableColumnFlags_.width_stretch
+        )
+        imgui.table_setup_column(S.IP_SERVER_PROTOCOL, fixed)
+        imgui.table_setup_column(S.IP_SERVER_ADDRESS, fixed)
+        data_table_headers()
+        for tunnel in tunnels:
+            imgui.table_next_row()
+            imgui.table_set_column_index(0)
+            imgui.text(str(tunnel.channel))
+            imgui.table_set_column_index(1)
+            text_clipped_tooltip(tunnel.client)
+            imgui.table_set_column_index(2)
+            imgui.text(tunnel.protocol)
+            imgui.table_set_column_index(3)
+            imgui.text(tunnel.address)
+        imgui.end_table()
 
     def _render_usb_interface(self) -> None:
         """The "USB Interface" dialog: what the connected USB interface reported, and its
         individual address, set on the interface with Apply (or Enter in the field), with a check
-        whether a device on the bus uses an address."""
+        whether a device on the bus uses an address; a KNX RF interface's domain address the
+        same way, also taken from one of the project's RF lines."""
         title = f"{S.USB_INTERFACE_TITLE}###usb_interface"
         if self._usb_interface_open and not self._usb_interface_shown:
             imgui.open_popup(title)
             self._usb_interface_shown = True
         if not self._usb_interface_shown:
             return
-        if not begin_dialog(title, width=440.0):
+        # wide enough for the frames and tunnel tables (data tables need 560 not to scroll sideways)
+        if not begin_dialog(title, width=640.0):
             self._usb_interface_shown = False
             self._usb_interface_open = False
             return
@@ -2086,8 +2932,18 @@ class ConnectionPlugin:
                 imgui.text(
                     S.USB_MASK_VERSION.format(mask=mask_version_text(info.mask_version))
                 )
+            if info.medium is not None:
+                imgui.text(S.USB_MEDIUM.format(medium=medium_name(info.medium)))
+        busy = (
+            self._usb_address_busy
+            or self._usb_address_checking
+            or self._usb_domain_busy
+            or self._usb_local_busy
+        )
         imgui.separator()
-        busy = self._usb_address_busy or self._usb_address_checking
+        self._render_usb_local_device(busy)
+        local = info is not None and info.transport_layer
+        imgui.separator()
         imgui.begin_disabled(busy or not self.connected)
         imgui.align_text_to_frame_padding()
         imgui.text(S.USB_ADDRESS_LABEL)
@@ -2108,7 +2964,8 @@ class ConnectionPlugin:
         changed = self._usb_address_text.strip() != current
         imgui.begin_disabled(not changed)
         applied = _row_button(f"{S.USB_ADDRESS_APPLY}##usb_address_apply")
-        checked = _row_button(f"{S.USB_ADDRESS_FREE}##usb_address_free")
+        # the own device is all the connection reaches: no other one can be asked
+        checked = not local and _row_button(f"{S.USB_ADDRESS_FREE}##usb_address_free")
         imgui.end_disabled()
         # Enter in the field applies it too
         if applied or (entered and changed):
@@ -2116,7 +2973,9 @@ class ConnectionPlugin:
         if checked:
             self._start_usb_address(self.check_usb_interface_address)
         imgui.end_disabled()
-        if busy or (self._state == ConnectionState.CONNECTING):
+        if self._usb_local_busy:
+            pass  # shown at the local device access
+        elif busy or (self._state == ConnectionState.CONNECTING):
             loading(
                 "##usb_address_spinner",
                 S.USB_ADDRESS_CHECKING
@@ -2145,10 +3004,79 @@ class ConnectionPlugin:
             )
             imgui.text_wrapped(S.USB_ADDRESS_HINT_VOLATILE)
             imgui.pop_style_color()
+        if info is not None and info.medium is KNXMedium.RF:
+            self._render_usb_domain_address(info.rf_domain_address, busy)
+        imgui.separator()
+        self._render_ip_server()
         if dialog_buttons(S.USB_INTERFACE_CLOSE) == 0:
             self._usb_interface_open = False
             imgui.close_current_popup()
         end_dialog()
+
+    def _render_usb_domain_address(self, current: bytes | None, busy: bool) -> None:
+        """The domain address row of the USB Interface dialog, for a KNX RF interface."""
+        imgui.separator()
+        imgui.begin_disabled(busy or not self.connected)
+        imgui.align_text_to_frame_padding()
+        imgui.text(S.USB_DOMAIN_ADDRESS_LABEL)
+        imgui.same_line()
+        imgui.set_next_item_width(px(130))
+        entered, self._usb_domain_text = imgui.input_text(
+            "##usb_domain",
+            self._usb_domain_text,
+            imgui.InputTextFlags_.enter_returns_true,
+        )
+        changed = self._usb_domain_text.strip().upper() != rf_domain_address_text(
+            current
+        )
+        imgui.begin_disabled(not changed)
+        applied = _row_button(f"{S.USB_ADDRESS_APPLY}##usb_domain_apply")
+        imgui.end_disabled()
+        if applied or (entered and changed):
+            self._start_usb_domain_address()
+        lines = self.project_rf_domain_addresses()
+        if lines:
+            imgui.align_text_to_frame_padding()
+            imgui.text(S.USB_DOMAIN_ADDRESS_FROM_LINE)
+            imgui.same_line()
+            imgui.set_next_item_width(min(px(260), imgui.get_content_region_avail().x))
+            if begin_combo("##usb_domain_line", ""):
+                for index, (label, text) in enumerate(lines):
+                    item = f"{label}  ({text})##usb_domain_line_{index}"
+                    if imgui.selectable(item, text == self._usb_domain_text)[0]:
+                        self._usb_domain_text = text
+                end_combo()
+        imgui.end_disabled()
+        if self._usb_domain_busy:
+            loading("##usb_domain_spinner", S.USB_DOMAIN_ADDRESS_SETTING)
+        elif self._usb_domain_error:
+            imgui.push_style_color(imgui.Col_.text, status_color("error"))
+            imgui.text_wrapped(self._usb_domain_error)
+            imgui.pop_style_color()
+        control_hint(S.USB_DOMAIN_ADDRESS_HINT)
+
+    def _start_usb_domain_address(self) -> None:
+        """Set the domain address in the dialog's field; a reason it can't is shown there."""
+        try:
+            self.set_usb_interface_domain_address(self._usb_domain_text)
+        except ValueError as err:
+            self._usb_domain_error = str(err)
+
+    def project_rf_domain_addresses(self) -> list[tuple[str, str]]:
+        """The RF lines of the open project with a domain address, as (line, domain address)
+        pairs: the line's address and name, and its domain address as lines show it."""
+        project = self._api.project
+        result: list[tuple[str, str]] = []
+        for area in project.get_areas():
+            for line in project.get_lines(area.id):
+                if line.medium_type != MEDIUM_RF or line.domain_address is None:
+                    continue
+                address = f"{area.area_number}.{line.line_number}"
+                label = f"{address} {line.name}".strip()
+                result.append(
+                    (label, format_domain_address(MEDIUM_RF, line.domain_address))
+                )
+        return result
 
     def _start_usb_address(self, start: Callable[[str], Future[Any]]) -> None:
         """Set or check the address in the dialog's field; a reason it can't is shown there."""
@@ -2156,6 +3084,29 @@ class ConnectionPlugin:
             start(self._usb_address_text)
         except ValueError as err:
             self._usb_address_error = str(err)
+
+    def _render_usb_local_device(self, busy: bool) -> None:
+        """The local device access row of the USB Interface dialog: switches the open
+        connection between the bus and the interface's own device."""
+        info = self.usb_info
+        connected_local = info is not None and info.transport_layer
+        imgui.begin_disabled(busy or not self.connected)
+        changed, local_device = wrapped_checkbox(
+            f"{S.USB_LOCAL_DEVICE_OPTION}##usb_interface_local", connected_local
+        )
+        imgui.end_disabled()
+        if changed:
+            try:
+                self.set_usb_local_device(local_device)
+            except ValueError as err:
+                self._usb_local_error = str(err)
+        if self._usb_local_busy:
+            loading("##usb_local_spinner", S.USB_LOCAL_DEVICE_SWITCHING)
+        elif self._usb_local_error:
+            imgui.push_style_color(imgui.Col_.text, status_color("error"))
+            imgui.text_wrapped(self._usb_local_error)
+            imgui.pop_style_color()
+        control_hint(S.SETTING_USB_LOCAL_DEVICE_HINT)
 
     def _render_progmode_contents(self) -> None:
         imgui.begin_disabled(self._progmode_scanning)
@@ -2326,7 +3277,7 @@ class ConnectionPlugin:
         elif self._state == ConnectionState.CONNECTED:
             # The gateway connected to: its address as the heading, what it is below it, and the
             # connection types it offers to switch between.
-            imgui.text(S.STATUS_CONNECTED_TO.format(ip=self._connection_target))
+            imgui.text(S.STATUS_CONNECTED_TO.format(ip=self.shown_target))
             imgui.indent(px(_DETAILS_INDENT))
             self._render_gateway_details()
             self._render_connected_transport()
@@ -2352,10 +3303,14 @@ class ConnectionPlugin:
             self._render_gateway_picker(retry_label=S.MENU_RETRY)
         else:
             self._render_gateway_picker(retry_label=S.MENU_CONNECT)
-        if self.open_settings is not None:
-            imgui.separator()
-            if imgui.menu_item(app_strings.MENU_SETTINGS, "", False)[0]:
-                self.open_settings(SETTINGS_PAGE)
+        imgui.separator()
+        if imgui.menu_item(S.MENU_CONFIGURED_CONNECTIONS, "", False)[0]:
+            self.open_configured_connections()
+        if (
+            self.open_settings is not None
+            and imgui.menu_item(app_strings.MENU_SETTINGS, "", False)[0]
+        ):
+            self.open_settings(SETTINGS_PAGE)
 
     def _render_gateway_details(self) -> None:
         """The connected gateway's name, individual address, KNXnet/IP version and services; for
@@ -2366,8 +3321,17 @@ class ConnectionPlugin:
                 imgui.text(S.GATEWAY_ADDRESS.format(address=usb.individual_address))
             if usb.device.serial_number:
                 imgui.text(S.USB_SERIAL_NUMBER.format(serial=usb.device.serial_number))
-            if not usb.bus_connected:
+            if usb.transport_layer:
+                # the bus connection doesn't matter then
+                imgui.text_colored(status_color("warning"), S.USB_LOCAL_DEVICE_DETAILS)
+            elif not usb.bus_connected:
                 imgui.text_colored(status_color("warning"), S.USB_NOT_ON_BUS)
+            if (server := self.ip_server_status_text()) is not None:
+                imgui.text(server)
+            elif (error := self.ip_server_error) is not None:
+                imgui.push_text_wrap_pos(imgui.get_cursor_pos_x() + px(320))
+                imgui.text_colored(status_color("error"), error)
+                imgui.pop_text_wrap_pos()
             return
         gateway = self._gateway_info
         if gateway is None:
@@ -2413,12 +3377,41 @@ class ConnectionPlugin:
                 read_only=lambda: self._connection_open,
             ),
             Setting(
+                "usb_local_device",
+                lambda: S.SETTING_USB_LOCAL_DEVICE,
+                "bool",
+                get=lambda: self._usb_local_device,
+                set=self._set_usb_local_device,
+                hint=lambda: S.SETTING_USB_LOCAL_DEVICE_HINT,
+                shown=lambda: self._usb_target is not None,
+                # switched on the open connection in the USB Interface dialog
+                read_only=lambda: self._connection_open,
+            ),
+            Setting(
                 "gateway_ip",
                 lambda: S.SETTING_GATEWAY_IP,
                 "text",
-                get=lambda: self._controller_ip,
+                get=self._gateway_ip_setting,
                 set=self._set_controller_ip,
+                hint=lambda: S.SETTING_GATEWAY_IP_HINT,
                 shown=lambda: self._usb_target is None,
+                applied_when_done=True,
+            ),
+            Setting(
+                "use_project_bus_connection",
+                lambda: S.SETTING_USE_PROJECT_BUS_CONNECTION,
+                "bool",
+                get=lambda: self._use_project_bus,
+                set=self._set_use_project_bus,
+                hint=lambda: S.SETTING_USE_PROJECT_BUS_CONNECTION_HINT,
+            ),
+            Setting(
+                "configured_connections",
+                lambda: S.CONFIGURED_TITLE,
+                "custom",
+                get=lambda: [c.to_parameter() for c in self._configured],
+                hint=lambda: S.SETTING_CONFIGURED_CONNECTIONS_HINT,
+                render=self._render_configured_setting,
             ),
             Setting(
                 "connect_at_startup",
@@ -2475,6 +3468,23 @@ class ConnectionPlugin:
             ),
         ]
 
+    def _render_configured_dialog(self) -> None:
+        if self._configured_dialog is not None:
+            self._configured_dialog.render()
+            if not self._configured_dialog.is_open:
+                self._configured_in_settings = False
+
+    def _render_configured_setting(self) -> None:
+        """How many connections are configured, and the button opening their dialog, which the
+        Settings window then draws (a dialog opened from it stays above it)."""
+        imgui.align_text_to_frame_padding()
+        imgui.text(S.SETTING_CONFIGURED_COUNT(len(self._configured)))
+        same_line_if_fits(button_width(S.MENU_CONFIGURED_CONNECTIONS))
+        if imgui.button(f"{S.MENU_CONFIGURED_CONNECTIONS}##configured_setting"):
+            self.open_configured_connections(in_settings=True)
+        if self._configured_in_settings:
+            self._render_configured_dialog()
+
     def _timeout_setting(
         self, name: str, label: Callable[[], str], hint: Callable[[], str]
     ) -> Setting:
@@ -2514,9 +3524,10 @@ class ConnectionPlugin:
 
     def _set_connection_type_name(self, value: object) -> None:
         """Set the stored transport from an MCP name ("tunneling"/"tunneling_tcp"/"routing" or
-        "usb": the stored KNX USB interface, else the first one found); takes effect on the next
-        connect, like the Gateway menu's choice. Nothing changes while the connection is open
-        through another kind of interface."""
+        "usb": the stored KNX USB interface, else the first one found). An open gateway connection
+        opens anew with it (see ``_reopen_with_settings``); the USB interface takes effect on the
+        next connect. Nothing changes while the connection is open through another kind of
+        interface."""
         name = str(value).strip().lower()
         if name == "usb":
             if self._usb_target is not None or self._connection_open:
@@ -2537,6 +3548,7 @@ class ConnectionPlugin:
             return
         self._connection_type = connection_type
         self._save_current_settings()
+        self._reopen_with_settings()
 
     def _usb_interface_targets(self) -> list[UsbTarget]:
         """The KNX USB interfaces the USB Interface setting offers: the stored one, then those the
@@ -2564,9 +3576,158 @@ class ConnectionPlugin:
             self._usb_target = target
             self._save_current_settings()
 
-    def _set_controller_ip(self, value: object) -> None:
-        self._controller_ip = str(value).strip() or self._controller_ip
+    def _set_usb_local_device(self, value: object) -> None:
+        """Store the choice of local device access for the next connect; nothing changes while
+        a connection is open (the USB Interface dialog switches that one)."""
+        if self._connection_open or bool(value) == self._usb_local_device:
+            return
+        self._usb_local_device = bool(value)
         self._save_current_settings()
+
+    def _gateway_ip_setting(self) -> str:
+        """The gateway's address as set here (not the one of the project's Bus Connection or of a
+        connection opened for operations, in use for a while)."""
+        kept = self._project_restore or self._operation_restore
+        return kept[0] if kept is not None else self._controller_ip
+
+    def _set_controller_ip(self, value: object) -> None:
+        """Set the gateway's address; an open tunnelling connection opens anew with it (see
+        ``_reopen_with_settings``). While the project's Bus Connection or a connection opened for
+        operations is in use, the address is kept for afterwards."""
+        address = str(value).strip()
+        if not address or address == self._gateway_ip_setting():
+            return
+        kept = self._project_restore or self._operation_restore
+        if kept is not None:
+            changed = (address, *kept[1:])
+            if self._project_restore is not None:
+                self._project_restore = changed
+            else:
+                self._operation_restore = changed
+            self._save_current_settings()
+            return
+        self._controller_ip = address
+        self._selected_gateway = None
+        self._save_current_settings()
+        if self._connection_type != ConnectionType.ROUTING:
+            self._reopen_with_settings()
+
+    def _reopen_with_settings(self) -> None:
+        """The settings of the open gateway connection changed: it opens anew with them, at once
+        or once the running bus operation has ended. Not a connection through a USB interface or
+        the bus monitor, nor one opened for operations."""
+        if (
+            not self._connection_open
+            or self._usb_target is not None
+            or self._operation_open
+            or self._operation_pending is not None
+            or self.busmonitor_active
+        ):
+            self._reopen_when_idle = False
+            return
+        if self._api.connection.busy_operation is not None:
+            self._reopen_when_idle = True
+            return
+        self._reopen_when_idle = False
+        self._session += 1
+        self._log.info("the connection settings changed, connecting again")
+        self._run_async(self._reopen(self._session))
+
+    def _reopen_once_idle(self) -> None:
+        """Open the connection anew with changed settings once the bus operation that held it
+        back has ended (every frame)."""
+        if self._reopen_when_idle and self._api.connection.busy_operation is None:
+            self._reopen_with_settings()
+
+    def _set_use_project_bus(self, value: object) -> None:
+        if bool(value) == self._use_project_bus:
+            return
+        self._use_project_bus = bool(value)
+        self._project_bus_seen = None
+        self._save_current_settings()
+
+    def _wanted_project_bus(self) -> tuple[str, ConnectionType] | None:
+        """The tunnel of the open project's backbone Bus Connection to connect through (host,
+        connection type), with the setting on; None otherwise."""
+        project = self._api.project
+        if not self._use_project_bus or not project.is_open:
+            return None
+        bus = project.backbone_bus_connection()
+        if bus is None:
+            return None
+        parameter, _name = bus
+        tunnel = parse_parameter(parameter)
+        if tunnel is None:
+            return None
+        return tunnel.endpoint, self.tunnel_type_of(tunnel)
+
+    def _follow_project_bus_connection(self) -> None:
+        """Connect through the open project's Bus Connection with "Use the Project's Bus
+        Connection" on, and through the gateway set here again once the project has none (closed,
+        another project, set to Automatic, the setting off). Looked at again when the project
+        changed (every frame); an open connection opens anew, not while a bus operation, the bus
+        monitor or a connection opened for operations holds it."""
+        project = self._api.project
+        seen = (project.generation, project.revision) if project.is_open else (-1, -1)
+        if seen == self._project_bus_seen:
+            return
+        if (
+            self._api.connection.busy_operation is not None
+            or self.busmonitor_active
+            or self._operation_open
+            or self._operation_pending is not None
+        ):
+            return
+        self._project_bus_seen = seen
+        wanted = self._wanted_project_bus()
+        if wanted == self._project_bus and (
+            wanted is not None or self._project_restore is None
+        ):
+            return
+        if self._project_restore is None and wanted is not None:
+            self._project_restore = (
+                self._controller_ip,
+                self._connection_type,
+                self._selected_gateway,
+                self._multicast_group,
+                self._usb_target,
+            )
+        if wanted is not None:
+            host, connection_type = wanted
+            self._controller_ip = host
+            self._connection_type = connection_type
+            self._selected_gateway = None
+            self._usb_target = None
+            self._log.info("connecting through the project's Bus Connection", host=host)
+        else:
+            restore, self._project_restore = self._project_restore, None
+            if restore is not None:
+                (
+                    self._controller_ip,
+                    self._connection_type,
+                    self._selected_gateway,
+                    self._multicast_group,
+                    self._usb_target,
+                ) = restore
+            self._log.info("connecting through the gateway set in the settings again")
+        self._project_bus = wanted
+        if self._connection_open:
+            if self._usb_target is not None or wanted is None:
+                # back to a USB interface, or anywhere else: closed and opened anew
+                self._session += 1
+                self._run_async(self._reopen(self._session))
+            else:
+                self._reopen_with_settings()
+
+    def _chosen_connection(self, startup: bool) -> None:
+        """A connect to an interface: the user's choice ends the connection through the project's
+        Bus Connection (what it chose is kept as set here) until the project changes; at startup
+        the project's Bus Connection, if any, takes over again once connected."""
+        if startup:
+            self._project_bus_seen = None
+            self._project_bus = None
+        else:
+            self._project_restore = None
 
     def block_bus_writes_this_start(self) -> None:
         """``--no-bus-writes``: Block Bus Writes stays on until the editor ends, whatever the
@@ -2652,6 +3813,14 @@ class ConnectionPlugin:
                 self._render_gateway_option(gw)
         elif not self._scanning:
             imgui.text_disabled(S.NO_GATEWAYS_FOUND)
+
+        if self._configured:
+            imgui.separator()
+            imgui.text_disabled(S.CONFIGURED_TITLE)
+            for index, connection in enumerate(self._configured):
+                label = f"{connection_label(connection)}##configured_{index}"
+                if imgui.menu_item(label, "", False)[0]:
+                    self.connect_to_configured(connection)
 
         imgui.separator()
         imgui.text_disabled(S.SECTION_USB)

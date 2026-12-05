@@ -1117,7 +1117,6 @@ msgstr "デバイスを比較する"
 msgid "Open a project with at least two devices to compare."
 msgstr "比較するには、2 台以上のデバイスがあるプロジェクトを開いてください。"
 
-
 msgid "Filter devices by address, name or description…"
 msgstr "アドレス、名前、説明でデバイスをフィルター…"
 
@@ -1453,6 +1452,15 @@ msgstr "確認を待っています"
 
 msgid "The application program currently loaded in the device is different from the projected application program"
 msgstr "現在デバイスにロードされているアプリケーションプログラムは、プロジェクトのアプリケーションプログラムと異なります"
+
+msgid "The device in programming mode has the serial number {found}, the project has {stored} for this device."
+msgstr "プログラミングモードのデバイスのシリアル番号は {found} ですが、プロジェクトではこのデバイスに {stored} が登録されています。"
+
+msgid "Do you want to take over its serial number? The download then starts again with it and asks for its device certificate if the project does not have it."
+msgstr "このシリアル番号を引き継ぎますか？ダウンロードはこの番号でやり直し、プロジェクトにデバイス証明書がない場合はその入力を求めます。"
+
+msgid "Serial number {serial} taken over: the download starts again with it."
+msgstr "シリアル番号 {serial} を引き継ぎました。この番号でダウンロードをやり直します。"
 
 msgid "Do you want to overwrite the application program (this may take several minutes)?"
 msgstr "アプリケーションプログラムを上書きしますか（数分かかるかもしれません）？"
@@ -2099,14 +2107,14 @@ msgstr "プラグイン設定"
 msgid "Press 'Read DALI Bus' to list the ECGs on the gateway."
 msgstr "「DALI バスを読み取る」を押してゲートウェイ上の ECG を一覧表示します。"
 
+msgid "Press 'Read from Device' or 'Scan Bus' to list the DALI devices."
+msgstr "「デバイスから読み込む」または「バスをスキャン」を押して DALI デバイスを一覧表示します。"
+
 msgid "Random Address"
 msgstr "ランダムアドレス"
 
 msgid "Read DALI Bus"
 msgstr "DALI バスを読み取る"
-
-msgid "Read-only snapshot. Writing group assignments, scenes or firmware is not available yet and remains in the manufacturer's plugin."
-msgstr "読み取り専用のスナップショットです。グループ割り当て、シーン、ファームウェアの書き込みは未対応で、メーカー製プラグインに残されています。"
 
 msgid "Read-only view. The hierarchy is a best-effort reconstruction from parameter name prefixes; names and groupings may be rough. Writing values is not available yet."
 msgstr "読み取り専用ビューです。階層はパラメーター名の接頭辞から可能な範囲で再構築されており、名前やグループ分けは概略的な場合があります。値の書き込みは未対応です。"
@@ -2122,9 +2130,6 @@ msgstr "スロット"
 
 msgid "The application has no static parameters."
 msgstr "このアプリケーションには静的パラメーターがありません。"
-
-msgid "This gateway's commissioning protocol has not been verified against a capture; writes may misbehave. Proceed with care."
-msgstr "このゲートウェイのコミッショニング・プロトコルはキャプチャに対して検証されていません。書き込みが誤動作する場合があります。慎重に進めてください。"
 
 msgid "Program DCA State"
 msgstr "DCA状態をプログラム"
@@ -3179,6 +3184,7 @@ msgstr "プロジェクトを戻すには、一覧で別のステップを選択
 
 msgid "Current state of the project"
 msgstr "プロジェクトの現在の状態"
+
 msgid "Configuration Comparison"
 msgstr "設定の比較"
 
@@ -3272,7 +3278,6 @@ msgstr "デバイスのメモリを表示"
 msgid "Read this segment from the device and compare it with the image. Writes nothing."
 msgstr "このセグメントをデバイスから読み取り、イメージと比較します。書き込みは行いません。"
 
-
 msgid "Compare device memory without changing the saved configuration."
 msgstr "保存済みの設定を変更せずにデバイスメモリを比較します。"
 
@@ -3290,6 +3295,7 @@ msgstr "比較する2台のデバイスを選択してください。"
 
 msgid "Loading application programs… {done}/{total}"
 msgstr "アプリケーションプログラムを読み込み中… {done}/{total}"
+
 msgid "Symbol"
 msgstr "シンボル"
 
@@ -3494,12 +3500,12 @@ msgstr "読み取り日時"
 msgid "Catalog: {source} (latest entry: {date})."
 msgstr "カタログ: {source}（最新項目: {date}）。"
 
-
 msgid "Latest Compatible Version"
 msgstr "最新の互換バージョン"
 
 msgid "Not determined"
 msgstr "未確認"
+
 msgid "Compares the device's hardware/software identity with this catalog. Does not install firmware. Catalog import: MDT Firmware Update .etsapp or Firmware.zip."
 msgstr "デバイスのハードウェア／ソフトウェア識別情報をこのカタログと比較します。ファームウェアはインストールしません。カタログのインポート: MDT Firmware Update .etsapp または Firmware.zip。"
 
@@ -3652,3 +3658,801 @@ msgstr "インターフェースが送信を時間内に確認しませんでし
 
 msgid "A slow connection, such as a remote tunnel or a VPN, needs longer waits: raise the Confirmation Timeout in Settings > Connection."
 msgstr "リモートトンネルや VPN などの低速な接続では、より長い待ち時間が必要です。設定 > 接続 で確認タイムアウトを長くしてください。"
+
+msgid "The communication path through the coupler {coupler} could not be opened ({detail}). Check the coupler and its security settings."
+msgstr "カプラー {coupler} を経由する通信経路を開けませんでした（{detail}）。カプラーとそのセキュリティ設定を確認してください。"
+
+msgid "The domain address of this secure device could not be loaded because the coupler {coupler} does not support security."
+msgstr "カプラー {coupler} がセキュリティに対応していないため、このセキュアデバイスのドメインアドレスをロードできませんでした。"
+
+msgid "Actions"
+msgstr "操作"
+
+msgid "Add Command"
+msgstr "コマンドを追加"
+
+msgid "Assigned Groups and ECGs"
+msgstr "割り当てたグループと安定器"
+
+msgid "Colour"
+msgstr "色"
+
+msgid "Control Gear and Groups"
+msgstr "安定器とグループ"
+
+msgid "Delay"
+msgstr "遅延"
+
+msgid "ECG"
+msgstr "安定器"
+
+msgid "Effects"
+msgstr "エフェクト"
+
+msgid "Fade Time"
+msgstr "フェード時間"
+
+msgid "Flag"
+msgstr "フラグ"
+
+msgid "General Inputs"
+msgstr "汎用入力"
+
+msgid "Input Devices"
+msgstr "入力機器"
+
+msgid "Instance"
+msgstr "インスタンス"
+
+msgid "KNX Scene"
+msgstr "KNXシーン"
+
+msgid "Keep Colour"
+msgstr "色を保持"
+
+msgid "Keep Value"
+msgstr "値を保持"
+
+msgid "Loop"
+msgstr "繰り返し"
+
+msgid "Manual Override"
+msgstr "手動オーバーライド"
+
+msgid "Midnight Reset"
+msgstr "午前0時にリセット"
+
+msgid "Mo Tu We Th Fr Sa Su"
+msgstr "月 火 水 木 金 土 日"
+
+msgid "Mode"
+msgstr "モード"
+
+msgid "Motion / Brightness"
+msgstr "動き・明るさ"
+
+msgid "No Entries"
+msgstr "項目なし"
+
+msgid "Origin"
+msgstr "元の機器"
+
+msgid "Physical Devices Without a Unique Assignment"
+msgstr "割り当てを特定できない実機"
+
+msgid "Physical Inputs"
+msgstr "物理入力"
+
+msgid "Push-Buttons"
+msgstr "押しボタン"
+
+msgid "Reference"
+msgstr "参照"
+
+msgid "Single ECG"
+msgstr "個別安定器"
+
+msgid "Target"
+msgstr "対象"
+
+msgid "Time"
+msgstr "時間"
+
+msgid "Time Control"
+msgstr "時間制御"
+
+msgid "View"
+msgstr "表示"
+
+msgid "Weekdays"
+msgstr "曜日"
+
+msgid "Add Target"
+msgstr "対象を追加"
+
+msgid "Apply"
+msgstr "適用"
+
+msgid "Approximate Preview"
+msgstr "概算プレビュー"
+
+msgid "Colour Temperature"
+msgstr "色温度"
+
+msgid "Groups"
+msgstr "グループ"
+
+msgid "Search"
+msgstr "検索"
+
+msgid "White"
+msgstr "白"
+
+msgid "Brightness"
+msgstr "明るさ"
+
+msgid "Min. Brightness"
+msgstr "最低輝度"
+
+msgid "Max. Brightness"
+msgstr "最大輝度"
+
+msgid "Switch-on Limit"
+msgstr "点灯時の上限"
+
+msgid "DCA Details"
+msgstr "DCA の詳細"
+
+msgid "Import DCA XML…"
+msgstr "DCA XML をインポート…"
+
+msgid "Export DCA XML…"
+msgstr "DCA XML をエクスポート…"
+
+msgid "Replace the DCA configuration of {device} with the selected XML file?"
+msgstr "{device} の DCA 設定を選択した XML ファイルで置き換えますか？"
+
+msgid "DCA configuration imported."
+msgstr "DCA 設定をインポートしました。"
+
+msgid "DCA configuration exported."
+msgstr "DCA 設定をエクスポートしました。"
+
+msgid "Color Temperature"
+msgstr "色温度"
+
+msgid "Keep Color"
+msgstr "色を保持"
+
+msgid "No entries"
+msgstr "項目なし"
+
+msgid "Assigned Groups and ECGs…"
+msgstr "割り当てたグループと安定器…"
+
+msgid "Add Target…"
+msgstr "対象を追加…"
+
+msgid "Approximate preview"
+msgstr "概算プレビュー"
+
+msgid "Manual override"
+msgstr "手動オーバーライド"
+
+msgid "Midnight reset"
+msgstr "午前0時にリセット"
+
+msgid "Import DCA Configuration"
+msgstr "DCA設定をインポート"
+
+msgid "Edit DCA configuration"
+msgstr "DCA設定を編集"
+
+msgid "Import DCA configuration"
+msgstr "DCA設定をインポート"
+
+msgid "Invalid DCA configuration."
+msgstr "DCA設定が無効です。"
+
+msgid "Expected a complete DCA device configuration."
+msgstr "完全なDCAデバイス設定が必要です。"
+
+msgid "DALI project data changed. Reopen the selection and try again."
+msgstr "DALIプロジェクトのデータが変更されました。選択画面を開き直して再試行してください。"
+
+msgid "The selected DCA item is unavailable. Reopen the selection."
+msgstr "選択したDCA項目を利用できません。選択画面を開き直してください。"
+
+msgid "Invalid value."
+msgstr "値が無効です。"
+
+msgid "Invalid or unsupported color value."
+msgstr "色の値が無効または未対応です。"
+
+msgid "This DCA operation is not supported."
+msgstr "このDCA操作には対応していません。"
+
+msgid "Expected {minimum}-{maximum}."
+msgstr "入力範囲: {minimum}-{maximum}。"
+
+msgid "Expected HH:MM."
+msgstr "入力形式: HH:MM。"
+
+msgid "Select seven weekdays."
+msgstr "7つの曜日を選択してください。"
+
+msgid "The target already belongs to the scene."
+msgstr "対象はすでにシーンに含まれています。"
+
+msgid "At most 300 time control commands are supported."
+msgstr "時刻制御コマンドは最大300件まで対応しています。"
+
+msgid "At most 500 effect steps are supported."
+msgstr "エフェクトのステップは最大500件まで対応しています。"
+
+msgid "Descriptions can contain at most {maximum} characters."
+msgstr "説明は最大{maximum}文字まで入力できます。"
+
+msgid "Mo"
+msgstr "月"
+
+msgid "Tu"
+msgstr "火"
+
+msgid "We"
+msgstr "水"
+
+msgid "Th"
+msgstr "木"
+
+msgid "Fr"
+msgstr "金"
+
+msgid "Sa"
+msgstr "土"
+
+msgid "Su"
+msgstr "日"
+
+msgid "A test is pending."
+msgstr "テストが保留中です。"
+
+msgid "Battery"
+msgstr "バッテリー"
+
+msgid "Brightness sensor"
+msgstr "照度センサー"
+
+msgid "Converters"
+msgstr "コンバーター"
+
+msgid "Descriptions"
+msgstr "説明"
+
+msgid "Diagnostic Report"
+msgstr "診断レポート"
+
+msgid "Duration"
+msgstr "時間"
+
+msgid "Duration test running"
+msgstr "継続時間テスト実行中"
+
+msgid "Edit several descriptions and apply them together in one undo step."
+msgstr "複数の説明を編集し、まとめて1回の操作で適用します。この操作は元に戻せます。"
+
+msgid "Emergency"
+msgstr "非常動作"
+
+msgid "Emergency Failure"
+msgstr "非常灯エラー"
+
+msgid "Emergency Mode"
+msgstr "非常灯モード"
+
+msgid "Emergency Status"
+msgstr "非常灯状態"
+
+msgid "Errors"
+msgstr "エラー"
+
+msgid "Event sensor"
+msgstr "イベントセンサー"
+
+msgid "Extended emergency"
+msgstr "延長非常動作"
+
+msgid "Failure Rate"
+msgstr "故障率"
+
+msgid "Fixed inhibit"
+msgstr "固定抑止"
+
+msgid "Function test running"
+msgstr "機能テスト実行中"
+
+msgid "Generic sensor"
+msgstr "汎用センサー"
+
+msgid "Inhibit"
+msgstr "抑止"
+
+msgid "Lamps"
+msgstr "ランプ"
+
+msgid "Motion sensor"
+msgstr "動作センサー"
+
+msgid "Normal"
+msgstr "通常"
+
+msgid "Push button"
+msgstr "押しボタン"
+
+msgid "Read Report"
+msgstr "レポートを読み取る"
+
+msgid "Read the diagnostic report from the gateway to display its current counters and saved test results."
+msgstr "ゲートウェイから診断レポートを読み取り、現在のカウンターと保存されたテスト結果を表示します。"
+
+msgid "Replace the selected slot with the XML configuration? Other slots remain unchanged."
+msgstr "選択したスロットをXML設定で置き換えますか？他のスロットは変更されません。"
+
+msgid "Rest"
+msgstr "休止"
+
+msgid "Result"
+msgstr "結果"
+
+msgid "Test"
+msgstr "テスト"
+
+msgid "The input types are not compatible."
+msgstr "入力タイプに互換性がありません。"
+
+msgid "This physical input is already assigned."
+msgstr "この物理入力はすでに割り当てられています。"
+
+msgid "Total Failure Rate"
+msgstr "総故障率"
+
+msgid "Value input"
+msgstr "値入力"
+
+msgid "Call scene"
+msgstr "シーンを呼び出す"
+
+msgid "Call effect"
+msgstr "エフェクトを呼び出す"
+
+msgid "Start"
+msgstr "開始"
+
+msgid "Controlled by effect object"
+msgstr "エフェクトオブジェクトで制御"
+
+msgid "Import Descriptions…"
+msgstr "説明をインポート…"
+
+msgid "Export Descriptions…"
+msgstr "説明をエクスポート…"
+
+msgid "Replace the descriptions included in the file? You can undo this change."
+msgstr "ファイルに含まれる説明を置き換えますか？この変更は元に戻せます。"
+
+msgid "Clear Descriptions"
+msgstr "説明をクリア"
+
+msgid "These descriptions cannot be preserved as TXT. Choose XML."
+msgstr "これらの説明はTXT形式では保持できません。XMLを選択してください。"
+
+msgid "Insert Before"
+msgstr "前に挿入"
+
+msgid "Sort by Time"
+msgstr "時刻で並べ替え"
+
+msgid "Sort by Function"
+msgstr "機能で並べ替え"
+
+msgid "Clear Actions"
+msgstr "アクションをクリア"
+
+msgid "Discover Inputs"
+msgstr "入力を検出"
+
+msgid "Stop Blinking"
+msgstr "点滅を停止"
+
+msgid "Function Test"
+msgstr "機能テスト"
+
+msgid "Duration Test"
+msgstr "持続時間テスト"
+
+msgid "Battery Test"
+msgstr "バッテリーテスト"
+
+msgid "Read Calibration"
+msgstr "校正を読み込む"
+
+msgid "Set Calibration Level"
+msgstr "校正レベルを設定"
+
+msgid "Save Calibration"
+msgstr "校正を保存"
+
+msgid "Read Memory Byte"
+msgstr "メモリバイトを読み込む"
+
+msgid "Write Memory Byte"
+msgstr "メモリバイトを書き込む"
+
+msgid "Read Names"
+msgstr "名前を読み込む"
+
+msgid "Write Names"
+msgstr "名前を書き込む"
+
+msgid "Read Motion Diagnostics"
+msgstr "動作診断を読み込む"
+
+msgid "Inhibit Converters"
+msgstr "コンバーターを抑止"
+
+msgid "Replace ECGs…"
+msgstr "安定器を交換…"
+
+msgid "Service"
+msgstr "保守"
+
+msgid "Calibration"
+msgstr "校正"
+
+msgid "Memory Bank"
+msgstr "メモリバンク"
+
+msgid "Measured Illuminance (lx)"
+msgstr "測定照度 (lx)"
+
+msgid "Enable memory write lock"
+msgstr "メモリ書き込みロックを有効にする"
+
+msgid "Start automatic ECG replacement on this gateway? This changes the DALI assignments and cannot be undone in the project."
+msgstr "このゲートウェイで安定器の自動交換を開始しますか？DALIの割り当てが変更され、プロジェクトでは元に戻せません。"
+
+msgid "Restore Gateway…"
+msgstr "ゲートウェイを復元…"
+
+msgid "Restore the saved physical inventory and configuration to this gateway and restart it? This overwrites its DALI state and cannot be undone in the project."
+msgstr "保存された物理デバイスと設定をこのゲートウェイに復元して再起動しますか？DALIの状態が上書きされ、プロジェクトでは元に戻せません。"
+
+msgid "Template members"
+msgstr "テンプレートのメンバー"
+
+msgid "Read Values"
+msgstr "値の読み込み"
+
+msgid "Copy Name"
+msgstr "名前をコピー"
+
+msgid "Copy Path"
+msgstr "パスをコピー"
+
+msgid "Show Filter Table…"
+msgstr "フィルターテーブルを表示…"
+
+msgid "Filter Table"
+msgstr "フィルターテーブル"
+
+msgid "This coupler routes no group addresses."
+msgstr "このカプラはグループ・アドレスをルーティングしません。"
+
+msgid "The filter table needs downloading."
+msgstr "フィルターテーブルをダウンロードする必要があります。"
+
+msgid "DALI (Gira)"
+msgstr "DALI (Gira)"
+
+msgid "Sync to Project"
+msgstr "プロジェクトへ同期"
+
+msgid "Sync Gira DALI configuration to project"
+msgstr "Gira DALI構成をプロジェクトへ同期"
+
+msgid "Read Live State"
+msgstr "現在状態を読み取る"
+
+msgid "Bus and project are in sync."
+msgstr "バスとプロジェクトは一致しています。"
+
+msgid "Bus differs from project."
+msgstr "バスがプロジェクトと異なります。"
+
+msgid "Press 'Read DALI Bus' to compare against the saved project."
+msgstr "保存済みプロジェクトと比較するには「DALIバスを読み取る」を押してください。"
+
+msgid "Bus Project ID"
+msgstr "バス プロジェクト ID"
+
+msgid "Saved Project ID"
+msgstr "保存済みプロジェクト ID"
+
+msgid "Control Devices"
+msgstr "制御デバイス"
+
+msgid "Synced"
+msgstr "同期済み"
+
+msgid "Only on bus"
+msgstr "バスのみ"
+
+msgid "Only in project"
+msgstr "プロジェクトのみ"
+
+msgid "Gear fault"
+msgstr "安定器故障"
+
+msgid "Lamp fault"
+msgstr "ランプ故障"
+
+msgid "Missing"
+msgstr "未検出"
+
+msgid "Identify"
+msgstr "識別"
+
+msgid "Learn Scene"
+msgstr "シーンを記憶"
+
+msgid "Edit Project Configuration"
+msgstr "プロジェクト構成を編集"
+
+msgid "Edit Gira DALI configuration"
+msgstr "Gira DALI 構成を編集"
+
+msgid "Move or Swap Short Address"
+msgstr "ショートアドレスを移動または入替"
+
+msgid "Target Short Address"
+msgstr "移動先ショートアドレス"
+
+msgid "Commissioning"
+msgstr "試運転・コミッショニング"
+
+msgid "Search New ECGs"
+msgstr "新規安定器を検索"
+
+msgid "Full Search ECGs…"
+msgstr "安定器を全検索…"
+
+msgid "Program Short Addresses…"
+msgstr "ショートアドレスを書き込み…"
+
+msgid "Delete Group Assignments…"
+msgstr "グループ割り当てを削除…"
+
+msgid "Reset ECGs…"
+msgstr "安定器をリセット…"
+
+msgid "Search New Control Devices"
+msgstr "新規制御デバイスを検索"
+
+msgid "Full Search Control Devices…"
+msgstr "制御デバイスを全検索…"
+
+msgid "Reset Control Devices…"
+msgstr "制御デバイスをリセット…"
+
+msgid "Re-discover all ECGs on this DALI line? Existing unreferenced addresses may be reassigned."
+msgstr "この DALI ライン上のすべての安定器を再検出しますか？参照されていない既存のアドレスが再割り当てされる場合があります。"
+
+msgid "Write the project group assignments to the DALI gateway?"
+msgstr "プロジェクトのグループ割り当てを DALI ゲートウェイに書き込みますか？"
+
+msgid "Write the project short addresses and group assignments to the DALI gateway?"
+msgstr "プロジェクトのショートアドレスとグループ割り当てを DALI ゲートウェイに書き込みますか？"
+
+msgid "Delete all group assignments on this DALI line?"
+msgstr "この DALI ライン上のすべてのグループ割り当てを削除しますか？"
+
+msgid "Factory reset all ECGs on this DALI line? All short addresses and group assignments will be lost."
+msgstr "この DALI ライン上のすべての安定器を工場出荷状態にリセットしますか？すべてのショートアドレスとグループ割り当てが失われます。"
+
+msgid "Re-discover all DALI-2 control devices on this line?"
+msgstr "このライン上のすべての DALI-2 制御デバイスを再検出しますか？"
+
+msgid "Factory reset all DALI-2 control devices on this line?"
+msgstr "このライン上のすべての DALI-2 制御デバイスを工場出荷状態にリセットしますか？"
+
+msgid "Connect to a KNX interface to communicate with the DALI gateway."
+msgstr "DALI ゲートウェイと通信するには KNX インターフェースに接続してください。"
+
+msgid "The gateway's Project ID differs from the saved project. Search for new ECGs anyway?"
+msgstr "ゲートウェイのプロジェクトIDが保存済みプロジェクトと異なります。新しいECGを検索しますか？"
+
+msgid "Central addressing mode is active. Group and single-device assignments are locked."
+msgstr "一括アドレス指定モードが有効です。グループおよび個別デバイスの割り当てはロックされています。"
+
+msgid "Gateway commissioning is currently busy."
+msgstr "ゲートウェイのコミッショニングは現在処理中です。"
+
+msgid "Bus Project ID differs from the saved project. Confirm before overwriting."
+msgstr "バスのプロジェクトIDが保存済みプロジェクトと異なります。上書き前に確認してください。"
+
+msgid "Project parameters changed. Download the application to apply changes to the gateway."
+msgstr "プロジェクトパラメータが変更されました。変更をゲートウェイに反映するにはアプリケーションをダウンロードしてください。"
+
+msgid "Allow multiple group assignments"
+msgstr "複数グループへの割り当てを許可"
+
+msgid "Assign"
+msgstr "割り当て"
+
+msgid "Unassign"
+msgstr "割り当て解除"
+
+msgid "Auto-blink selected ECG"
+msgstr "選択したECGを自動点滅"
+
+msgid "Auto-identify selected control device"
+msgstr "選択した制御デバイスを自動識別"
+
+msgid "Emergency Ident"
+msgstr "非常灯識別"
+
+msgid "Dim Up"
+msgstr "調光アップ"
+
+msgid "Dim Down"
+msgstr "調光ダウン"
+
+msgid "Compatibility mode"
+msgstr "互換モード"
+
+msgid "Adapt brightness"
+msgstr "明るさを自動調整"
+
+msgid "Limit error"
+msgstr "リミットエラー"
+
+msgid "Fading"
+msgstr "フェード中"
+
+msgid "Reset state"
+msgstr "リセット状態"
+
+msgid "Power cycle"
+msgstr "電源再投入"
+
+msgid "SA {sa}"
+msgstr "SA {sa}"
+
+msgid "Type {code}"
+msgstr "タイプ {code}"
+
+msgid "Fluorescent"
+msgstr "蛍光灯"
+
+msgid "Discharge"
+msgstr "放電灯"
+
+msgid "Halogen"
+msgstr "ハロゲン"
+
+msgid "Dimmer"
+msgstr "調光器"
+
+msgid "0-10V"
+msgstr "0–10V"
+
+msgid "Switch"
+msgstr "スイッチ"
+
+msgid "Sequencer"
+msgstr "シーケンサー"
+
+msgid "DT0 Fluorescent"
+msgstr "DT0 蛍光灯"
+
+msgid "DT2 Discharge"
+msgstr "DT2 放電灯"
+
+msgid "DT3 Halogen"
+msgstr "DT3 ハロゲン"
+
+msgid "DT4 Incandescent"
+msgstr "DT4 白熱灯"
+
+msgid "DT6 LED"
+msgstr "DT6 LED"
+
+msgid "DT7 Switch"
+msgstr "DT7 スイッチ"
+
+msgid "DT8 Tc"
+msgstr "DT8 Tc"
+
+msgid "DT8 RGB"
+msgstr "DT8 RGB"
+
+msgid "DT8 RGBW"
+msgstr "DT8 RGBW"
+
+msgid "Universal"
+msgstr "ユニバーサル"
+
+msgid "Push-button"
+msgstr "押しボタン"
+
+msgid "Absolute input"
+msgstr "絶対値入力"
+
+msgid "Presence"
+msgstr "人感センサー"
+
+msgid "Light sensor"
+msgstr "照度センサー"
+
+msgid "Group must be in 1..{max_group}."
+msgstr "グループは 1..{max_group} の範囲で指定してください。"
+
+msgid "ECG {sa} is already assigned to a single-device channel."
+msgstr "ECG {sa} はすでに単独デバイスチャンネルに割り当てられています。"
+
+msgid "ECG {sa} is already in group {groups}. Enable multiple group assignments to add it to another group."
+msgstr "ECG {sa} はすでにグループ {groups} に属しています。別のグループに追加するには複数グループ割り当てを有効にしてください。"
+
+msgid "Group {group} supports at most {max_ecgs} ECGs."
+msgstr "グループ {group} は最大 {max_ecgs} 台の ECG に対応します。"
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (TW)."
+msgstr "ECG {sa} ({device_type}) は DT8 色温度 (TW) に対応していません。"
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (Tc)."
+msgstr "ECG {sa} ({device_type}) は DT8 色温度 (Tc) に対応していません。"
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGB colour."
+msgstr "ECG {sa} ({device_type}) は DT8 RGB カラーに対応していません。"
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGBW colour."
+msgstr "ECG {sa} ({device_type}) は DT8 RGBW カラーに対応していません。"
+
+msgid "ECG {sa} is assigned to group {groups}; unassign it from groups before assigning as a single device."
+msgstr "ECG {sa} はグループ {groups} に割り当てられています。単独デバイスとして割り当てる前にグループから解除してください。"
+
+msgid "ECG {sa} ({device_type}) does not match configured type {expected_type}."
+msgstr "ECG {sa} ({device_type}) は設定タイプ {expected_type} と一致しません。"
+
+msgid "Single device {device_no} is not configured on line {line}."
+msgstr "単独デバイス {device_no} はライン {line} に設定されていません。"
+
+msgid "ECG {sa} is already assigned to single device {device_no}."
+msgstr "ECG {sa} はすでに単独デバイス {device_no} に割り当てられています。"
+
+msgid "ECG name exceeds maximum length of {max_bytes} bytes."
+msgstr "ECG 名が最大長 {max_bytes} バイトを超えています。"
+
+msgid "Sensor name exceeds maximum length of {max_bytes} bytes."
+msgstr "センサー名が最大長 {max_bytes} バイトを超えています。"
+
+msgid "Invalid DALI group number: {token}."
+msgstr "無効な DALI グループ番号です: {token}。"
+
+msgid "DALI group number must be in 1..{max_group}, got {group}."
+msgstr "DALI グループ番号は 1..{max_group} の範囲で指定してください（指定値: {group}）。"
+
+msgid "Device application has no ECG name parameter for line {line} short address {sa}."
+msgstr "デバイスアプリケーションにはライン {line}、ショートアドレス {sa} の ECG 名パラメーターがありません。"
+
+msgid "Device application has no sensor name parameter for line {line} short address {sa}."
+msgstr "デバイスアプリケーションにはライン {line}、ショートアドレス {sa} のセンサー名パラメーターがありません。"
+
+msgid "Device application has no readable Gira IBN parameters."
+msgstr "デバイスアプリケーションに読み取り可能な Gira IBN パラメーターがありません。"
+
+msgid "Short address must be in 0..{max_sa}, got {sa}."
+msgstr "ショートアドレスは 0..{max_sa} の範囲で指定してください（指定値: {sa}）。"
+
+msgid "Single device number must be in 1..{max_device}, got {device_no}."
+msgstr "単独デバイス番号は 1..{max_device} の範囲で指定してください（指定値: {device_no}）。"

@@ -1249,6 +1249,12 @@ msgstr "Інтерфейс браузера ({url})"
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, запис на шину заблоковано"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Якщо запустити цей редактор зараз, він записуватиме на шину, на відміну від редактора вище, який блокує запис на шину. Щоб заблокувати його і в цьому, запустіть його з --no-bus-writes або увімкніть «Блокувати запис на шину» в розділі Налаштування > Підключення."
+
 msgid "Switch to It"
 msgstr "Перейти до нього"
 
@@ -1574,7 +1580,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Автоматично"
 
 msgid "Importing the project's product data…"
 msgstr "Імпорт даних продуктів проєкту…"
@@ -1719,6 +1725,7 @@ msgstr "Пошук"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "«Усі інструменти» показує AI-інструменту кожен інструмент. «Пошук» показує лише пошук інструментів та інструмент для їх виклику — для моделей AI, контекст яких замалий для всього списку. «Каталог інструментів» додає стислий огляд усіх інструментів. AI-інструмент побачить зміну після повторного підключення."
+
 msgid "Delete"
 msgstr "Видалити"
 
@@ -1755,6 +1762,17 @@ msgstr "Якщо під час запуску проєкт не вказано, 
 msgid "Tool catalog"
 msgstr "Каталог інструментів"
 
+msgid "Memory Use"
+msgstr "Використання пам'яті"
+
+msgid "Low"
+msgstr "Низьке"
+
+msgid "High"
+msgstr "Високе"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Скільки залишається завантаженим для швидкого перемикання між пристроями. Автоматично визначає це за вільною пам'яттю під час запуску; Низьке підходить для невеликого комп'ютера, як-от Raspberry Pi, Високе — для комп'ютера з великим обсягом пам'яті."
+
 msgid "Without Password"
 msgstr "Без пароля"
-

@@ -16,6 +16,7 @@ List tools return a ``{items, count}`` envelope; single-entity mutations return 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, overload
 
@@ -72,6 +73,9 @@ _MAX_ADD_COUNT = 100
 # The com-object flags a client may override (also the schema enum for project_set_com_object_flag).
 Flag = Literal["communication", "read", "write", "transmit", "update", "read_on_init"]
 _FLAGS = ("communication", "read", "write", "transmit", "update", "read_on_init")
+# The links in a group address's security report, which project_get_group_address_security
+# gives with the MCP names.
+_SECURITY_LINKS = ("group_objects", "bus_interfaces")
 
 
 def _items(rows: list[Any]) -> dict[str, Any]:
@@ -738,9 +742,10 @@ def _link_annotations(
     group_address_id: int,
 ) -> dict[str, Any]:
     """Feedback a link should surface but the service only logs: a DPT mismatch (the GA keeps its
-    own DPT, so a differing com-object DPT is a real wiring issue) and, for a sending link, the other
-    group addresses the object already sends to (one sending GA per object is the norm). DPTs are
-    compared as tokens (reliable) but reported dotted, as everywhere else."""
+    own DPT, so a differing com-object DPT is a real wiring issue) and, for a sending link, the
+    group addresses the object sent to before (a group object sends on one of its group
+    addresses: the new link takes over). DPTs are compared as tokens (reliable) but reported
+    dotted, as everywhere else."""
     out: dict[str, Any] = {}
     if co_dpt_token and ga_dpt_token and co_dpt_token != ga_dpt_token:
         out["dpt_mismatch"] = {
@@ -756,7 +761,7 @@ def _link_annotations(
             }
         )
         if others:
-            out["other_sending_group_address_ids"] = others
+            out["replaced_sending_group_address_ids"] = others
     return out
 
 
@@ -771,16 +776,16 @@ def perform_link(
     hidden: bool = False,
 ) -> dict[str, Any] | None:
     """Create a com-object -> group-address link and build a feedback result: idempotent dedup
-    (``already_linked``, no duplicate row), ``dpt_mismatch`` and ``other_sending_group_address_ids``
+    (``already_linked``, no duplicate row), ``dpt_mismatch`` and ``replaced_sending_group_address_ids``
     (see :func:`_link_annotations`), and ``hidden: true`` when the device's parameters hide the
     com-object (see :func:`com_object_hidden`). ``co`` is the resolved com-object (``db_id`` set).
-    ``is_sending`` None makes the link sending when the object has no sending link yet, as a
-    link made in the editor. Returns None when the service refuses the link (unknown GA /
+    ``is_sending`` True makes the link the object's sending one; the object's first link always
+    is. Returns None when the service refuses the link (unknown GA /
     security), so the caller raises its own error. Shared by project_link_com_object and the batch
     link op so both give the same feedback."""
     existing = list(project.get_links_for_com_object(co.db_id))
-    if is_sending is None:
-        is_sending = not any(link.is_sending for link in existing)
+    # A linked group object always sends on one of its group addresses: its first link sends.
+    is_sending = bool(is_sending) or not any(link.is_sending for link in existing)
     co_dpt = getattr(co, "dpt", None)
     ga_before = project.get_group_address(group_address_id)
     ga_dpt_before = ga_before.datapoint_type if ga_before else None
@@ -1578,7 +1583,9 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         include_passwords: bool = False,
     ) -> dict[str, Any]:
         """The KNX IP Secure settings of a secure IP device commissioned securely: whether its
-        tunnels are secured and its bus interfaces (kind, user id, tunnelling address). Identify
+        tunnels are secured and its bus interfaces (kind, user id, tunnelling address; the user
+        id is null for routing and for a tunnel without a user, and tunnels with the same
+        password share one user id). Identify
         the device by ``node_id`` OR ``device_address`` (an individual address like "1.0.30");
         pass exactly one. With ``include_passwords`` also its commissioning password, its
         authentication code and the bus interfaces' passwords - only when the user asks for
@@ -1766,7 +1773,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
 
         def _export() -> None:
             from editor_gui.plugins.project.knxproj_manufacturer import (
-                collect_manufacturer_bundle,
+                catalog_export_sources,
             )
             from xknxeditor.proj import export_knxproj
 
@@ -1775,16 +1782,14 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
             source = project.working_path
             if source is None:
                 raise ToolError("no project is open")
-            bundle = collect_manufacturer_bundle(
-                project.program_refs(), ctx.api.catalog
-            )
             result = export_knxproj(
                 source,
                 Path(dest),
                 schema=export_schema(),
                 password=project.project_password,
-                extra_files=bundle.extra_files,
-                master_xml=bundle.master_xml,
+                catalog_sources=partial(
+                    catalog_export_sources, catalog=ctx.api.catalog
+                ),
                 # The current signed master, cached with the app's master data.
                 fetch_master=True,
                 master_cache_dir=config_dir(),
@@ -1830,7 +1835,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         import tempfile
 
         from editor_gui.plugins.project.knxproj_manufacturer import (
-            collect_manufacturer_bundle,
+            catalog_export_sources,
         )
         from xknxeditor.proj import (
             ets5_local_available,
@@ -1860,16 +1865,14 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
             source = project.working_path
             if source is None:
                 raise ToolError("no project is open")
-            bundle = collect_manufacturer_bundle(
-                project.program_refs(), ctx.api.catalog
-            )
             export_knxproj(
                 source,
                 staged,
                 schema=schema,
                 password=project.project_password,
-                extra_files=bundle.extra_files,
-                master_xml=bundle.master_xml,
+                catalog_sources=partial(
+                    catalog_export_sources, catalog=ctx.api.catalog
+                ),
                 fetch_master=True,
                 master_cache_dir=config_dir(),
                 module_arguments=project.module_arguments(),
@@ -1983,7 +1986,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         parts; project_list_devices(download_pending_only=true) lists their machine-readable
         pending_download_parts. Group-address checks count active objects with communication
         and transmit enabled on their sending link; write/update flags do not exclude them.
-        Multiple transmitters are a review hint, not proof of a conflict. Read responders and
+        Multiple transmitters are a hint (severity info), not proof of a conflict. Read responders and
         known external senders also provide values; unresolved objects suppress missing-source
         findings. This reads stored project status, not the bus."""
         from dataclasses import asdict
@@ -2767,6 +2770,74 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
             return result
 
         return _items(ctx.run_locked(_read))
+
+    @tool("read")
+    def project_get_group_address_security(
+        group_address_id: int | None = None, group_address: str | None = None
+    ) -> dict[str, Any]:
+        """Explain why a group address is secured (KNX Data Secure) or in the clear. Identify it
+        by ``group_address_id`` (id from project_list_group_addresses) OR ``group_address`` (a
+        printed address like "10/1/2" in the project's style); pass exactly one.
+
+        In "Auto" mode the security is decided per security domain: a coupler used as Security
+        Proxy, or a line whose coupler is not in the project, starts a domain of its own. In a
+        domain the address is in the clear when a device commissioned in the clear or a bus
+        interface without security is linked to it there, else secured.
+
+        Returns {id, address, security (its own mode: "Auto", "On", "Off"), effective_security
+        (the mode that counts, maybe forced by a group), forced_by (that group's id or null),
+        secured (secured in at least one domain), state ("secure": secured in every domain it
+        takes part in, "plain": in none, "mixed": in some, "none": in no domain at all; the
+        editor's connection sends secured on "secure" ones and on "mixed" ones secured in the
+        domain of its own line), contradiction (its links contradict each other: decided as if
+        the project had one domain), domains, group_objects, bus_interfaces}. Each domain is {index, above (the
+        domain above it or null), segments [{line like "1.1", segment (0: the line's main
+        segment)}], security_proxy (the individual address of the coupler feeding it or null),
+        state ("secured" or "plain")}; only the domains the address takes part in are listed.
+        Each group object is {com_object_db_id, com_object_name, node_id, individual_address,
+        sending, device_secure (the device is commissioned securely), domain}; each bus
+        interface it is assigned to is {node_id, individual_address (of its device), secure,
+        domain}. This reads the project without checking the bus."""
+
+        def _read() -> dict[str, Any]:
+            ga_id = _require_group_address_id(group_address_id, group_address)
+            g = project.get_group_address(ga_id)
+            if g is None:
+                raise ToolError(f"no group address with id {ga_id}")
+            report = project.group_address_security(ga_id)
+            names: dict[int, str] = {}
+            for dev in project.devices:
+                for co in dev.get_visible_com_objects():
+                    if co.db_id is not None:
+                        names[co.db_id] = com_object_display_name(co)
+            return {
+                "id": g.id,
+                "address": g.address,
+                **{k: v for k, v in report.items() if k not in _SECURITY_LINKS},
+                "group_objects": [
+                    {
+                        "com_object_db_id": link["com_object_id"],
+                        "com_object_name": names.get(link["com_object_id"]),
+                        "node_id": link["device_id"],
+                        "individual_address": link["device_address"],
+                        "sending": link["sending"],
+                        "device_secure": link["device_secure"],
+                        "domain": link["domain"],
+                    }
+                    for link in report["group_objects"]
+                ],
+                "bus_interfaces": [
+                    {
+                        "node_id": link["device_id"],
+                        "individual_address": link["device_address"],
+                        "secure": link["secure"],
+                        "domain": link["domain"],
+                    }
+                    for link in report["bus_interfaces"]
+                ],
+            }
+
+        return ctx.run_locked(_read)
 
     @tool("read")
     def project_topology() -> dict[str, Any]:
@@ -4444,17 +4515,16 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         project's style). Pass exactly one of each pair. ``com_object_ref_id`` is the object's
         ``ref_id`` from project_list_com_objects (linkable=true).
 
-        ``is_sending`` marks the group address an object sends on. Leave it out to do as the
-        editor does: the object's first link is its sending one (true when the object has no
-        sending link yet, else false). Pass true or false to set the new link's sending marker
-        explicitly. This does not change the object's flags or any existing link's sending marker:
-        true can leave several links marked as sending. Keep one sending GA per object;
-        this tool does not enforce that or move the sending marker between links.
+        ``is_sending`` marks the group address an object sends on. A linked group object always
+        sends on exactly one of its group addresses: its first link is the sending one whatever
+        ``is_sending`` says, and true makes the new link the sending one in place of the object's
+        current one. Leave it out or pass false to add a further, not sending link. This does not
+        change the object's flags.
         Returns {link_id, node_id,
         com_object_ref_id, com_object_db_id, group_address_id, is_sending, already_linked} plus, when
         relevant, ``dpt_mismatch`` ({com_object, group_address} — the GA keeps its own DPT, so the
-        DPT metadata differs; verify compatibility) and ``other_sending_group_address_ids`` (the
-        other existing links marked as sending when the requested link is sending), and
+        DPT metadata differs; verify compatibility) and ``replaced_sending_group_address_ids``
+        (the group addresses the object sent to before the new sending link took over), and
         ``hidden: true`` when the device's parameters currently hide the object (the link is kept,
         but the application does not use the object until a parameter shows it; check the
         activating parameter).

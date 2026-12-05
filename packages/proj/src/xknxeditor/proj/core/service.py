@@ -171,6 +171,7 @@ from xknxeditor.proj.core.ga_security import (
     effective_mode,
     exports_key,
     forcing_range,
+    group_address_security,
     is_secured,
     linked_devices,
     project_security,
@@ -192,8 +193,10 @@ from xknxeditor.proj.core.manufacturer_xml import (
 from xknxeditor.proj.core.medium import (
     MAX_LINES,
     MAX_SEGMENTS,
+    MEDIUM_IOT,
     MEDIUM_IP,
     MEDIUM_NAMES,
+    MEDIUM_RF,
     MEDIUM_TP,
     LineView,
     MediumError,
@@ -360,6 +363,8 @@ class FunctionInfo:
     usage_text: str
     group_addresses: list[FunctionGroupAddressInfo]
     description: str = ""
+    # Its ``@Id`` in the imported project ("" for one created in the editor).
+    source_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -473,11 +478,11 @@ class ModelSource:
     """Every row a full description of the project is built from, read in a few queries with
     what the rows refer to, so nothing more is read while it is built.
 
-    The devices come with their module instances, the functions with their group addresses.
-    The group objects with links and the group addresses are plain values (a project has
-    thousands of them). ``parameters`` holds each device's parameter values by ref id,
-    ``keyed`` the ids of the group addresses a project file carries a Data Secure key of
-    (those secured now, and unlinked ones in ``Auto`` mode).
+    The devices come with their module instances, the functions with their group addresses,
+    the trades with their devices. The group objects with links and the group addresses are
+    plain values (a project has thousands of them). ``parameters`` holds each device's
+    parameter values by ref id, ``keyed`` the ids of the group addresses a project file carries
+    a Data Secure key of (those secured now, and unlinked ones in ``Auto`` mode).
     """
 
     project: Project
@@ -492,6 +497,7 @@ class ModelSource:
     spaces: list[Space]
     functions: list[Function]
     keyed: set[int]
+    trades: list[Trade]
 
 
 @dataclass(frozen=True)
@@ -613,6 +619,21 @@ class LinkInfo:
     com_object_id: int
     group_address_id: int
     is_sending: bool
+
+
+@dataclass(frozen=True)
+class SecureSenderCandidate:
+    """A group object that can send a secured group address for a connection (see
+    :meth:`ProjectService.secure_sender_candidates`): its device (id and raw individual
+    address), whether the device's individual address and application are downloaded, and
+    whether it is on an RF segment."""
+
+    device_id: int
+    com_object_id: int
+    address: int
+    individual_address_loaded: bool
+    application_program_loaded: bool
+    rf: bool
 
 
 @dataclass(frozen=True)
@@ -1792,7 +1813,30 @@ class ProjectService:
         )
 
     def remove_group_range(self, project_id: str, range_id: int) -> None:
-        self._state(project_id).store.append(RemoveGroupRange(target_id=range_id))
+        """Remove a main or middle group with everything below it, the links of its group
+        addresses included (see :meth:`_keep_senders`)."""
+        state = self._state(project_id)
+        children: dict[int | None, list[int]] = {}
+        for child_id, parent_id in state.session.query(
+            GroupRange.id, GroupRange.parent_id
+        ):
+            children.setdefault(parent_id, []).append(child_id)
+        ranges: set[int] = set()
+        pending = [range_id]
+        while pending:
+            current = pending.pop()
+            if current not in ranges:
+                ranges.add(current)
+                pending.extend(children.get(current, []))
+        removed = {
+            link_id
+            for (link_id,) in state.session.query(ComObjectLink.id)
+            .join(GroupAddress, GroupAddress.id == ComObjectLink.group_address_id)
+            .filter(GroupAddress.group_range_id.in_(ranges))
+        }
+        self._append_keeping_senders(
+            state, RemoveGroupRange(target_id=range_id), removed
+        )
 
     def import_group_addresses(
         self,
@@ -1869,13 +1913,22 @@ class ProjectService:
         target: str = "",
     ) -> int:
         """Attach a com-object to a group address; ``sending`` makes it the transmitting link. Use
-        :meth:`set_com_object_sending` to move the sender among a com-object's links.
+        :meth:`set_com_object_sending` to move the sender among a com-object's links. A linked
+        group object always sends on one of its group addresses: the link is the sending one
+        also when the object has no sending link yet (its first).
 
         When ``derive_datapoint_type`` is given, the link and the resulting group-address
         datapoint type are recorded as one undo step, so typing a group address
         from the object it is linked to stays one action."""
         state = self._state(project_id)
         self._check_secure_link(state, com_object_id, group_address_id)
+        if not sending:
+            sending = (
+                state.session.query(ComObjectLink.id)
+                .filter_by(com_object_id=com_object_id, is_sending=True)
+                .first()
+                is None
+            )
         event = LinkComObject(
             com_object_id=com_object_id,
             group_address_id=group_address_id,
@@ -2838,17 +2891,66 @@ class ProjectService:
         state.store.append(RemoveSegment(target_id=segment_id))
 
     def remove_group_address(self, project_id: str, group_address_id: int) -> None:
-        self._state(project_id).store.append(
-            RemoveGroupAddress(target_id=group_address_id)
+        """Remove a group address with its links (see :meth:`_keep_senders`)."""
+        state = self._state(project_id)
+        removed = {
+            link_id
+            for (link_id,) in state.session.query(ComObjectLink.id).filter_by(
+                group_address_id=group_address_id
+            )
+        }
+        self._append_keeping_senders(
+            state, RemoveGroupAddress(target_id=group_address_id), removed
         )
 
     def unlink_com_object(
         self, project_id: str, link_id: int, *, target: str = ""
     ) -> None:
-        """Remove a group object's link; ``target`` names the group object in the history."""
-        self._state(project_id).store.append(
-            UnlinkComObject(target_id=link_id, target=target)
+        """Remove a group object's link; ``target`` names the group object in the history. When
+        it was the object's sending link, the object's first other link becomes the sending one
+        in the same step (see :meth:`_keep_senders`)."""
+        state = self._state(project_id)
+        self._append_keeping_senders(
+            state, UnlinkComObject(target_id=link_id, target=target), {link_id}
         )
+
+    def _append_keeping_senders(
+        self, state: _Open, event: Event, removed_links: set[int]
+    ) -> None:
+        """Append ``event``, which removes ``removed_links``, with the sending links it takes
+        from group objects that keep other links (see :meth:`_keep_senders`) as one step."""
+        events = [event, *self._keep_senders(state, removed_links)]
+        state.store.append(
+            events[0] if len(events) == 1 else CompositeEvent(events=events)
+        )
+
+    @staticmethod
+    def _keep_senders(state: _Open, removed_links: set[int]) -> list[Event]:
+        """A linked group object always sends on one of its group addresses: for each object
+        that loses its sending link among ``removed_links`` but keeps others, the event that
+        makes the first of those (in link order) its sending link."""
+        if not removed_links:
+            return []
+        objects = {
+            com_object_id
+            for (com_object_id,) in state.session.query(ComObjectLink.com_object_id)
+            .filter(ComObjectLink.id.in_(removed_links))
+            .filter(ComObjectLink.is_sending.is_(True))
+        }
+        events: list[Event] = []
+        for com_object_id in sorted(objects):
+            remaining = (
+                state.session.query(ComObjectLink)
+                .filter(
+                    ComObjectLink.com_object_id == com_object_id,
+                    ComObjectLink.id.not_in(removed_links),
+                )
+                .order_by(ComObjectLink.id)
+                .all()
+            )
+            if remaining and not any(link.is_sending for link in remaining):
+                events.append(SetComObjectSending(link_id=remaining[0].id))
+        return events
 
     def com_object_of_link(self, project_id: str, link_id: int) -> int | None:
         """The group object a link belongs to, ``None`` for an unknown link."""
@@ -3217,6 +3319,84 @@ class ProjectService:
             state.session.commit()
         return keys
 
+    def connection_group_security(
+        self,
+        project_id: str,
+        local_address: int | None,
+        rf_domain_address: int | None = None,
+    ) -> tuple[dict[int, bytes], set[int]]:
+        """KNX Data Secure of a connection to the bus: the key of every group address that has
+        one (raw address -> 16 octets; a secured one without a key yet gets one, see
+        :meth:`secured_group_keys`), to decrypt what is received, and the group addresses (raw)
+        it sends secured: those secured in every security domain they take part in and, of
+        those secured in some domains only, the ones secured in the domain of the connection's
+        line (``local_address``: its raw individual address; None when unknown, then they are
+        sent in the clear), or of its RF segment through an RF interface with
+        ``rf_domain_address`` (see :meth:`.ga_security.ProjectSecurity.local_domain`)."""
+        keys = self.group_keys(project_id)
+        state = self._state(project_id)
+        security = project_security(state.session)
+        local_domain = (
+            security.local_domain(local_address, rf_domain_address)
+            if local_address is not None
+            else None
+        )
+        secured = {
+            address
+            for ga_id, address in state.session.query(
+                GroupAddress.id, GroupAddress.address
+            )
+            if security.sent_secured(ga_id, local_domain)
+        }
+        return keys, secured & set(keys)
+
+    def secure_sender_candidates(
+        self, project_id: str, group_address: int
+    ) -> list[SecureSenderCandidate]:
+        """The group objects that can send a group address (raw) secured for a connection: those
+        linked to it as sending, in link order, of devices with an individual address (not on
+        a KNX IoT segment) in a security domain where it is secured."""
+        state = self._state(project_id)
+        security = project_security(state.session)
+        rows = (
+            state.session.query(ComObjectLink, ComObject.device_id)
+            .join(ComObject, ComObject.id == ComObjectLink.com_object_id)
+            .join(GroupAddress, GroupAddress.id == ComObjectLink.group_address_id)
+            .filter(GroupAddress.address == group_address, ComObjectLink.is_sending)
+            .order_by(ComObjectLink.id)
+            .all()
+        )
+        candidates: list[SecureSenderCandidate] = []
+        for link, device_id in rows:
+            device = security.devices.get(device_id)
+            if device is None or device.address is None or device.segment is None:
+                continue
+            if device.segment.medium_type == MEDIUM_IOT:
+                continue
+            if not security.secured_for(device_id, link.group_address_id):
+                continue
+            line = device.segment.line
+            candidates.append(
+                SecureSenderCandidate(
+                    device_id=device_id,
+                    com_object_id=link.com_object_id,
+                    address=(line.area.address << 12)
+                    | (line.address << 8)
+                    | device.address,
+                    individual_address_loaded=device.individual_address_loaded,
+                    application_program_loaded=device.application_program_loaded,
+                    rf=device.segment.medium_type == MEDIUM_RF,
+                )
+            )
+        return candidates
+
+    def group_address_security(
+        self, project_id: str, group_address_id: int
+    ) -> dict[str, Any]:
+        """Why a group address is secured or in the clear, per security domain (see
+        :func:`~xknxeditor.proj.core.ga_security.group_address_security`)."""
+        return group_address_security(self._state(project_id).session, group_address_id)
+
     def device_sequence_number(self, project_id: str, device_id: int) -> int | None:
         """The device's next Sequence Number Sending as last read (``None`` when unknown)."""
         device = self._state(project_id).session.get(Device, device_id)
@@ -3253,35 +3433,6 @@ class ProjectService:
             senders[address] = _last_valid_sequence_number(device)
         return senders
 
-    def group_address_senders(
-        self,
-        project_id: str,
-        address: int,
-        can_send: Callable[[int], bool] | None = None,
-    ) -> list[int]:
-        """The individual addresses (raw) of the devices that can send on a group address (see
-        :meth:`group_security`), sorted."""
-        session = self._state(project_id).session
-        rows = (
-            session.query(Device, ComObject.id)
-            .join(ComObject, ComObject.device_id == Device.id)
-            .join(ComObjectLink, ComObjectLink.com_object_id == ComObject.id)
-            .join(GroupAddress, GroupAddress.id == ComObjectLink.group_address_id)
-            .filter(GroupAddress.address == address)
-            .all()
-        )
-        senders: set[int] = set()
-        for device, com_object_id in rows:
-            if device.address is None or device.segment is None:
-                continue
-            if can_send is not None and not can_send(com_object_id):
-                continue
-            line = device.segment.line
-            senders.add(
-                (line.area.address << 12) | (line.address << 8) | device.address
-            )
-        return sorted(senders)
-
     def bus_interface_group_addresses(
         self, project_id: str, device_id: int
     ) -> dict[str, list[int]]:
@@ -3311,13 +3462,16 @@ class ProjectService:
                 result[element.get("RefId", "")] = addresses
         return result
 
-    def device_additional_addresses(self, project_id: str, device_id: int) -> list[int]:
-        """The last octet of each additional individual address the device holds (its tunnelling
-        addresses), in order."""
+    def device_additional_addresses(
+        self, project_id: str, device_id: int
+    ) -> list[int | None]:
+        """The last octet of each additional individual address entry of the device (its
+        tunnelling addresses; ``None`` for an entry without an address), in order: entry ``n`` is
+        the one a bus interface with ``AddressIndex`` ``n`` uses."""
         device = self._state(project_id).session.get(Device, device_id)
         if device is None:
             return []
-        return [a.address for a in device.additional_addresses if a.address is not None]
+        return [a.address for a in device.additional_addresses]
 
     def additional_addresses(
         self, project_id: str, device_id: int
@@ -3765,6 +3919,7 @@ class ProjectService:
         events: list[Event] = [
             UnlinkComObject(target_id=link_id) for link_id in impact.removed_links
         ]
+        events += self._keep_senders(state, set(impact.removed_links))
         events.append(SetDeviceSecureCommissioning(device_id=device_id, tool_key=None))
         state.store.append(
             events[0] if len(events) == 1 else CompositeEvent(events=events)
@@ -3890,6 +4045,63 @@ class ProjectService:
         if created:
             session.commit()
         return keys, sorted(senders.items())
+
+    def tunnel_group_addresses(
+        self,
+        project_id: str,
+        device_id: int,
+        tunnel: int,
+        group_addresses: Iterable[int],
+        can_send: Callable[[int], bool] | None = None,
+        tunnel_senders: Mapping[int, Sequence[tuple[int, int]]] | None = None,
+    ) -> dict[int, list[int]]:
+        """The group addresses (raw) of a tunnel of the device, with tunnelling address
+        ``tunnel`` (raw), for a keyring: of those assigned to it (``group_addresses``) that are
+        not set to ``Off``, the ones secured in the device's security domain, each with who may
+        send on it there (raw individual addresses, sorted; see :meth:`group_security`), the
+        tunnel itself not."""
+        state = self._state(project_id)
+        security = project_security(state.session)
+        domain = security.domain_of(device_id)
+        wanted = set(group_addresses)
+        result: dict[int, list[int]] = {}
+        if domain is None or not wanted:
+            return result
+        for ga_id, address, mode in state.session.query(
+            GroupAddress.id, GroupAddress.address, GroupAddress.security_mode
+        ).filter(GroupAddress.address.in_(wanted)):
+            if mode == "Off" or not security.secured_in(ga_id, domain):
+                continue
+            senders: dict[int, int] = {}
+            self._add_senders(
+                senders,
+                security,
+                (ga_id, address, domain, None),
+                -1,
+                can_send,
+                tunnel_senders,
+            )
+            senders.pop(tunnel, None)
+            result[address] = sorted(senders)
+        return result
+
+    def group_keys(self, project_id: str) -> dict[int, bytes]:
+        """The key of every group address that has one (raw address -> 16 octets), a secured
+        one without a key yet getting one (see :meth:`secured_group_keys`)."""
+        keys = self.secured_group_keys(project_id)
+        state = self._state(project_id)
+        for ga in state.session.query(GroupAddress).filter(
+            GroupAddress.security_key.is_not(None)
+        ):
+            if ga.address in keys:
+                continue
+            value = ga.security_key
+            if state.cipher is not None:
+                value = state.cipher.value(value)
+            key = _key(value)
+            if key is not None:
+                keys[ga.address] = key
+        return keys
 
     def security_proxy_table(
         self,
@@ -4697,6 +4909,7 @@ class ProjectService:
         label: str | None = None,
         module_instances: Sequence[tuple[str, str]] | None = None,
         removed_module_instances: Sequence[str] | None = None,
+        binary_data: Mapping[str, bytes] | None = None,
     ) -> None:
         """Persist several parameter values, optionally with a com-object reconcile and the module
         instances the change created (``(instance_id, ref_id)``) and ended (saved instance ids), as
@@ -4721,6 +4934,22 @@ class ProjectService:
                     app_program_id=app_program_id,
                 )
             )
+        if binary_data:
+            device = self._require_device(self._state(project_id), device_id)
+            previous = {row.name: row for row in device.binary_data}
+            for name, data in binary_data.items():
+                row = previous.get(name)
+                if row is not None and row.data == data:
+                    continue
+                events.append(
+                    UpsertDeviceBinaryData(
+                        device_id=device_id,
+                        name=name,
+                        data=data,
+                        ref_id=row.ref_id if row else "",
+                        do_not_copy=row.do_not_copy if row else False,
+                    )
+                )
         if not events:
             return
         store = self._state(project_id).store
@@ -5550,6 +5779,10 @@ class ProjectService:
             .order_by(Function.id)
             .all(),
             keyed=keyed,
+            trades=session.query(Trade)
+            .options(selectinload(Trade.devices))
+            .order_by(Trade.id)
+            .all(),
         )
 
     def group_ranges(self, project_id: str, installation: int) -> list[GroupRangeInfo]:
@@ -5941,6 +6174,7 @@ class ProjectService:
                 for link in function.group_addresses
             ],
             description=function.description,
+            source_id=function.source_id,
         )
 
     def _register(

@@ -101,6 +101,7 @@ XKNX-Editor.exe --password-file=C:\Users\Me\xknx-password.txt C:\Projekte\Haus.x
 | `--new-instance` | Start another editor without offering to switch to one that runs already |
 | `--no-bus-writes` | Read from the bus only: Settings > Connection > Block Bus Writes stays on until the editor ends (downloads, address changes, restarts and group writes are refused, also for MCP clients) |
 | `--no-connect` | Connect to no KNX interface at start, whatever Settings > Connection > Connect at Startup says |
+| `--log-frames` | Log every frame sent to and received from the KNX interface, raw (for error reports) |
 | `--profile` | Print where the time went when the editor ends (for developers) |
 | `-h`, `--help` | List all options and end |
 
@@ -128,6 +129,7 @@ compatibility checks, and every change has full undo/redo. In the Group Objects 
 Modules dropdown shows the product's channel and group-object folder hierarchy and can show
 several groups together. Selecting a parent includes its subgroups. Select All modules to clear
 the filter, or Without module for ungrouped objects. Bulk actions use only the selected, shown objects.
+A coupler's context menu shows and exports (CSV) the group-address filter table it routes.
 
 ![Project editor](docs/images/editor.png)
 
@@ -164,16 +166,25 @@ directly in the editor.
 <img src="docs/images/catalog.png" alt="Product catalog" width="598">
 
 **Programming real devices** — commission a device end-to-end over a live connection (a KNX USB
-interface, or tunneling or routing with gateway discovery), including setting a new device's address. A read-only **preflight**
+interface, also a KNX RF one with its domain address set from a line, or the device a USB interface is
+part of through its own USB port, or tunneling or routing with gateway discovery), including setting a new device's address (and a new KNX RF device's domain
+address, also behind a TP/RF media coupler, with KNX RF Multi and with KNX Data Secure, and a new
+KNX IP device's routing multicast address and backbone key), also through couplers that block
+traffic as Security Proxy, which it opens for that time. A read-only **preflight**
 and **Test Programming** read the device back and show the exact changes before anything is
-written. Longer timeouts in Settings > Connection let it work over slow connections such as a remote tunnel or a VPN. Vendor-independent by design.
+written. Longer timeouts in Settings > Connection let it work over slow connections such as a remote tunnel or a VPN. Configured Connections keep interfaces entered by their address, also in other networks, to connect through and to set as a project's Bus Connection; with Use the Project's Bus Connection, each project connects through the Bus Connection of its backbone line. Vendor-independent by design. The USB Interface dialog can also run a KNXnet/IP server so other tools use the USB interface as a KNXnet/IP interface (USB to IP bridge, off unless turned on).
 
 <img src="docs/images/programming.png" alt="Programming and preflight" width="384">
 
 **DALI** — for DALI gateways (MDT, and the shared MDT/Theben/IPAS platform), read and edit the
 gateway's DALI configuration — control gear, groups, scenes, time control and effects — in a table
 view, and, over the bus, scan, address and commission the connected control gear from a **DALI
-(Bus)** tab. Still maturing — verify against your own installation.
+(Bus)** tab, including automatic ECG replacement with updated project inventory. IPAS e64 Pro and Theben P64 V2 also support offline input assignments, bulk
+descriptions, individual scene/effect/template XML exchange and read-only diagnostic reports.
+Siemens N141/03 and N141/21 support DCA recovery and parameter downloads; supported N141/14 and N141/32 applications provide cached inventory, discovery, identification, physical address changes, live ECG status and brightness tests. Versions 02/03/30 also support color-temperature and RGBW tests.
+Gira / Insta DALI gateways (C030/C031 v2.1/v2.2) add a **DALI (Gira)** tab and MCP tools for live bus scan and sync, test/identify (brightness, color temperature, RGBW, scenes), offline `IBN.*` editing, and commissioning.
+Supported Gira, Hager and Steinel DALI applications exchange their complete offline parameters as `.dgwd` files.
+Still maturing — verify against your own installation.
 
 **Displays without parameters** — some devices, such as the Busch-Jaeger Triton, keep their
 configuration in a blob instead of classic parameters. Configure them in the **Plugin Parameters**
@@ -186,7 +197,7 @@ No PowerTool installation is needed; edits update the stored PowerTool configura
 6108/01 and /02 programming has been tested on devices; other hardware behavior remains
 unverified. Initial Powerline domain commissioning is not supported.
 
-**Siemens plug-ins** are supported in **Plugin Config**.
+**Siemens plug-ins** are supported in **Plugin Config**; **Recover from the bus** reads a Generic Plug-in configuration back from the device.
 
 **MDT DCAs**: edit GTS layouts and Smart device symbols, or import/export VisuControl Plus configurations, through **Plugin Config** and MCP; recover stored DCA data from devices that allow it to be read. Read installed MDT firmware versions and compare compatible releases from the firmware catalog.
 
@@ -200,7 +211,7 @@ show the same pending state, including flags imported with a project. MCP client
 `project_list_devices(download_pending_only=true)` or `project_health(category="download-pending")`.
 
 The sender check counts active group objects with communication and transmit enabled on their
-sending group address. Multiple transmitters are a prompt to check the assignment, as shared
+sending group address. Multiple transmitters are a hint to check the assignment, as shared
 controls may be intentional. Read responders and known external senders also qualify as value
 sources; missing product data does not produce a false missing-source finding.
 
@@ -208,7 +219,9 @@ sources; missing product data does not produce a false missing-source finding.
 
 **Bus monitors and logs** — record and inspect bus traffic in the Group Monitor, Bus Monitor and Bus
 Activity alongside a filterable application log;
-with a project open, values are shown with the group address' name and decoded type.
+with a project open, values are shown with the group address' name and decoded type, KNX Data Secure
+telegrams are decrypted, and a value written to or read from a secured group address is sent by a
+securely commissioned device that sends on it.
 
 ![Group Monitor](docs/images/monitor.png)
 
@@ -258,7 +271,9 @@ Group Monitor. A **Home Assistant** menu of its own collects it.
 The editor can also run without a window and be used in a web browser — on the same computer, or
 on a server (mini PC, NAS, container) you reach from the house network. It is the same editor with
 the same dialogs; the browser draws it itself (no video stream, so it stays sharp at any scaling).
-Works in current Chrome, Edge, Opera, Firefox and Safari (WebGL 2).
+Works in current Chrome, Edge, Opera, Firefox and Safari (WebGL 2). On a small server such as a
+Raspberry Pi, **Settings → General → Memory Use** chooses how much stays loaded for quick switching
+between devices (Automatic sizes it from the free memory).
 
 Start the app with `--web` and open the address it prints:
 

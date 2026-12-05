@@ -145,6 +145,15 @@ msgstr "Использовать многоадресную маршрутиза
 msgid "Gateway IP"
 msgstr "IP шлюза"
 
+msgid "An open connection to the gateway connects to the new address once it is entered."
+msgstr "Открытое соединение со шлюзом подключится к новому адресу, как только он будет введён."
+
+msgid "Use the Project's Bus Connection"
+msgstr "Использовать соединение с шиной из проекта"
+
+msgid "While a project is open whose backbone line has a Bus Connection (Topology), the connection goes through it instead of the gateway set here."
+msgstr "Пока открыт проект, у магистральной линии которого есть соединение с шиной (Топология), соединение идёт через него вместо заданного здесь шлюза."
+
 msgid "Multicast Group"
 msgstr "Группа multicast"
 
@@ -283,6 +292,12 @@ msgstr "Индивидуальный адрес {address} уже использ�
 msgid "{address} is not an individual address (area.line.device)."
 msgstr "{address} не является индивидуальным адресом (область.линия.устройство)."
 
+msgid "{address} is the address of a coupler (device address 0); a USB interface can't have it."
+msgstr "{address} — адрес соединяющего устройства (адрес устройства 0); USB-интерфейс не может его иметь."
+
+msgid "{address} is the default individual address; a USB interface can't have it."
+msgstr "{address} — индивидуальный адрес по умолчанию; USB-интерфейс не может его иметь."
+
 msgid "The individual address of the interface is being set or checked."
 msgstr "Индивидуальный адрес интерфейса устанавливается или проверяется."
 
@@ -330,3 +345,240 @@ msgstr "Тайм-аут ответа (секунды)"
 
 msgid "How long to wait for a device's answer, e.g. to a memory or property read."
 msgstr "Сколько ждать ответа устройства, например на чтение памяти или свойства."
+
+msgid "Medium: {medium}"
+msgstr "Носитель: {medium}"
+
+msgid "Domain Address"
+msgstr "Адрес домена"
+
+msgid "From Line"
+msgstr "Из линии"
+
+msgid "The interface sends with this domain address and receives only the telegrams of devices with it."
+msgstr "Интерфейс передаёт с этим адресом домена и принимает только телеграммы устройств, у которых он такой же."
+
+msgid "{address} is not an RF domain address (4 and 8 hexadecimal digits, e.g. 0001:23456789)."
+msgstr "{address} не является адресом домена RF (4 и 8 шестнадцатеричных цифр, например 0001:23456789)."
+
+msgid "The domain address of the interface is being set."
+msgstr "Адрес домена интерфейса сейчас устанавливается."
+
+msgid "The connected USB interface is not a KNX RF interface."
+msgstr "Подключённый интерфейс USB не является интерфейсом KNX RF."
+
+msgid "The domain address could not be set: {error}"
+msgstr "Не удалось установить адрес домена: {error}"
+
+msgid "Setting the domain address…"
+msgstr "Установка адреса домена…"
+
+msgid "Local Device Access"
+msgstr "Доступ к локальному устройству"
+
+msgid "Connects to the KNX device the USB interface is part of (e.g. an actuator with a USB port of its own) instead of the bus. Only this device can then be reached, for downloads and readouts; group telegrams, broadcasts and the bus monitor are not available. Needs a cEMI interface."
+msgstr "Подключается не к шине, а к устройству KNX, частью которого является USB-интерфейс (например, к актуатору с собственным USB-портом). Тогда доступно только это устройство, для загрузки и считывания; групповые телеграммы, широковещательные рассылки и мониторинг шин недоступны. Требуется интерфейс cEMI."
+
+msgid "Connect to the interface's own device (local device access)"
+msgstr "Подключиться к собственному устройству интерфейса (доступ к локальному устройству)"
+
+msgid "{target}, local device access to {address}"
+msgstr "{target}, доступ к локальному устройству {address}"
+
+msgid "(address unknown)"
+msgstr "(адрес неизвестен)"
+
+msgid "Local device access: only this device is reached"
+msgstr "Доступ к локальному устройству: доступно только это устройство"
+
+msgid "Switching the connection…"
+msgstr "Переключение подключения…"
+
+msgid "The connection could not be switched: {error}"
+msgstr "Не удалось переключить подключение: {error}"
+
+msgid "The connection of the interface is being switched."
+msgstr "Подключение интерфейса сейчас переключается."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached, not {address}."
+msgstr "Через доступ к локальному устройству доступно только собственное устройство {local} USB-интерфейса, а не {address}."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: group telegrams can't be sent."
+msgstr "Через доступ к локальному устройству доступно только собственное устройство {local} USB-интерфейса: групповые телеграммы отправить нельзя."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: broadcasts can't be sent."
+msgstr "Через доступ к локальному устройству доступно только собственное устройство {local} USB-интерфейса: широковещательные рассылки отправить нельзя."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: the bus monitor can't run."
+msgstr "Через доступ к локальному устройству доступно только собственное устройство {local} USB-интерфейса: мониторинг шин не может работать."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: scan from {local} to {local}."
+msgstr "Через доступ к локальному устройству доступно только собственное устройство {local} USB-интерфейса: сканируйте от {local} до {local}."
+
+msgid "Protocol"
+msgstr "Протокол"
+
+msgid "KNXnet/IP Server"
+msgstr "Сервер KNXnet/IP"
+
+msgid "Run a KNXnet/IP server for other tools (USB to IP bridge)"
+msgstr "Запустить сервер KNXnet/IP для других программ (мост USB–IP)"
+
+msgid "Other tools (another editor, Home Assistant, a commissioning tool) connect to it over the network and use this USB interface as a KNXnet/IP interface. Each tunnel gets one of the tunnel addresses, which have to be free addresses of the interface's line. It runs while the editor is connected to the bus through the interface, and opens a network port: turn it on only where that is wanted."
+msgstr "Другие программы (другой редактор, Home Assistant, инструмент ввода в эксплуатацию) подключаются к нему по сети и используют этот USB-интерфейс как интерфейс KNXnet/IP. Каждый туннель получает один из адресов туннелей, которые должны быть свободными адресами линии интерфейса. Сервер работает, пока редактор подключён к шине через интерфейс, и открывает сетевой порт: включайте его только там, где это нужно."
+
+msgid "Port"
+msgstr "Порт"
+
+msgid "Listen On"
+msgstr "Прослушивать"
+
+msgid "All network interfaces"
+msgstr "Все сетевые интерфейсы"
+
+msgid "This computer only"
+msgstr "Только этот компьютер"
+
+msgid "Answer searches (discovery)"
+msgstr "Отвечать на поиск (discovery)"
+
+msgid "Offer TCP"
+msgstr "Предлагать TCP"
+
+msgid "Tunnel Addresses"
+msgstr "Адреса туннелей"
+
+msgid "Suggest"
+msgstr "Предложить"
+
+msgid "Name"
+msgstr "Имя"
+
+msgid "KNXnet/IP server on port {port}, {count} tunnel"
+msgid_plural "KNXnet/IP server on port {port}, {count} tunnels"
+msgstr[0] "Сервер KNXnet/IP на порту {port}, {count} туннель"
+msgstr[1] "Сервер KNXnet/IP на порту {port}, {count} туннеля"
+msgstr[2] "Сервер KNXnet/IP на порту {port}, {count} туннелей"
+
+msgid "The KNXnet/IP server is not running."
+msgstr "Сервер KNXnet/IP не запущен."
+
+msgid "No tunnels open"
+msgstr "Нет открытых туннелей"
+
+msgid "Channel"
+msgstr "Канал"
+
+msgid "Client"
+msgstr "Клиент"
+
+msgid "Address"
+msgstr "Адрес"
+
+msgid "At least one tunnel address is needed."
+msgstr "Нужен хотя бы один адрес туннеля."
+
+msgid "The tunnel address {address} is given twice."
+msgstr "Адрес туннеля {address} указан дважды."
+
+msgid "{address} is the individual address of the interface itself."
+msgstr "{address} — индивидуальный адрес самого интерфейса."
+
+msgid "{address} is not on the line of the interface ({line})."
+msgstr "{address} не находится на линии интерфейса ({line})."
+
+msgid "{address} is the individual address of the device {name}."
+msgstr "{address} — индивидуальный адрес устройства {name}."
+
+msgid "{port} is not a port (1 to 65535)."
+msgstr "{port} не является портом (от 1 до 65535)."
+
+msgid "The KNXnet/IP server runs only while the editor is connected through a KNX USB interface."
+msgstr "Сервер KNXnet/IP работает, только пока редактор подключён через интерфейс KNX USB."
+
+msgid "The KNXnet/IP server doesn't run with local device access: the connection reaches only the interface's own device."
+msgstr "Сервер KNXnet/IP не работает при доступе к локальному устройству: подключение достигает только собственного устройства интерфейса."
+
+msgid "The KNXnet/IP server is being started or stopped."
+msgstr "Сервер KNXnet/IP сейчас запускается или останавливается."
+
+msgid "The KNXnet/IP server could not start: {error}"
+msgstr "Не удалось запустить сервер KNXnet/IP: {error}"
+
+msgid "Configured Connections…"
+msgstr "Настроенные соединения…"
+
+msgid "Configured Connections"
+msgstr "Настроенные соединения"
+
+msgid "New"
+msgstr "Создать"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Import…"
+msgstr "Импорт…"
+
+msgid "Export…"
+msgstr "Экспорт…"
+
+msgid "Use as project connection"
+msgstr "Использовать как соединение проекта"
+
+msgid "Project connection"
+msgstr "Соединение проекта"
+
+msgid "IP Address or Host Name"
+msgstr "IP-адрес или имя хоста"
+
+msgid "Automatic"
+msgstr "Автоматически"
+
+msgid "Use NAT mode"
+msgstr "Использовать режим NAT"
+
+msgid "No configured connections yet."
+msgstr "Настроенных соединений пока нет."
+
+msgid "The address is neither an IP address nor a valid host name."
+msgstr "Адрес не является ни IP-адресом, ни допустимым именем хоста."
+
+msgid "IP Tunneling"
+msgstr "IP Tunneling"
+
+msgid "The file could not be read: {error}"
+msgstr "Не удалось прочитать файл: {error}"
+
+msgid "Connections exported to {name}."
+msgstr "Соединения экспортированы в {name}."
+
+msgid "XML Files"
+msgstr "Файлы XML"
+
+msgid "Import Connections"
+msgstr "Импорт соединений"
+
+msgid "Export Connections"
+msgstr "Экспорт соединений"
+
+msgid "Open a project to use a connection as its connection."
+msgstr "Откройте проект, чтобы использовать соединение как его соединение."
+
+msgid "Interfaces entered once by their address: offered in the Gateway menu, in Select Connection and as a project's Bus Connection, also those a gateway search can't find."
+msgstr "Интерфейсы, один раз введённые по адресу: предлагаются в меню «Шлюз», в окне «Выберите соединение» и как соединение с шиной проекта, в том числе те, которые поиск шлюзов не находит."
+
+msgid "{count} connection imported."
+msgid_plural "{count} connections imported."
+msgstr[0] "Импортировано {count} соединение."
+msgstr[1] "Импортировано {count} соединения."
+msgstr[2] "Импортировано {count} соединений."
+
+msgid "{count} connection"
+msgid_plural "{count} connections"
+msgstr[0] "{count} соединение"
+msgstr[1] "{count} соединения"
+msgstr[2] "{count} соединений"
+
+msgid "The file could not be written: {error}"
+msgstr "Не удалось записать файл: {error}"

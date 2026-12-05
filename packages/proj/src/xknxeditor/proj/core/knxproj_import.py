@@ -11,7 +11,7 @@ that a project :class:`~xknxeditor.proj.models.Device` requires, so we drive the
 ``XMLParser`` and read its populated ``devices`` / ``areas`` / ``group_ranges`` /
 ``group_addresses`` attributes instead.
 
-The whole project is written directly through the ORM in one commit (like
+The whole project is written in one commit (like
 :func:`~xknxeditor.proj.core.skeleton.seed_new_project`): an import is initial state, not a sequence
 of undoable edits, so it produces a valid zero-event project — far faster than one event per row for
 a large installation, and it preserves the original group-range names.
@@ -26,15 +26,17 @@ import re
 import threading
 import zipfile
 import zlib
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import IO, Any, Protocol, cast
 from uuid import uuid4
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile
 
+from sqlalchemy import insert
 from sqlalchemy.orm import Session
 from xknxproject.exceptions import (
     InvalidPasswordException,
@@ -70,6 +72,7 @@ from xknxeditor.proj.core.project_secrets import (
     new_salt,
     recrypt,
 )
+from xknxeditor.proj.core.zip_copy import copy_members
 from xknxeditor.proj.db import make_engine, url_for
 from xknxeditor.proj.models import (
     COMPLETION_STATUSES,
@@ -316,26 +319,31 @@ def _capture_product_provenance(
         with zipfile.ZipFile(source) as zf:
             names = zf.namelist()
             master = zf.read("knx_master.xml") if "knx_master.xml" in names else None
-            members = [
-                (name, zf.read(name))
+            member_names = [
+                name
                 for name in names
                 if not name.endswith("/") and name.split("/", 1)[0].startswith("M-")
             ]
+            if not member_names:
+                return master, None
+            # As they are stored: unpacking and packing them again takes long and holds all of
+            # them unpacked (up to a GB) at once.
+            members = copy_members(zf, member_names)
+            if members is None:
+                buffer = io.BytesIO()
+                with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as out:
+                    for name in member_names:
+                        out.writestr(name, zf.read(name))
+                members = buffer.getvalue()
     except (OSError, zipfile.BadZipFile, RuntimeError, zlib.error) as exc:
         logger.warning("could not capture product data from %s (%s)", source, exc)
         return None, None
-    if not members:
-        return master, None
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as out:
-        for name, data in members:
-            out.writestr(name, data)
     logger.debug(
         "captured product data: master=%s members=%d",
         "yes" if master else "no",
-        len(members),
+        len(member_names),
     )
-    return master, buffer.getvalue()
+    return master, members
 
 
 @dataclass(frozen=True, slots=True)
@@ -473,6 +481,7 @@ class _TradeEntry:
     device_ids: list[str]
     children: list[_TradeEntry]
     puid: int | None = None
+    identifier: str = ""
 
 
 # Per-device data read straight from the raw project XML because xknxproject drops it. Keyed by
@@ -485,6 +494,9 @@ ModuleArgsMap = dict[str, ModuleArgs]
 
 class _ProjectContents(Protocol):
     """The slice of xknxproject's ``KNXProjContents`` that ``_read_device_extras`` needs."""
+
+    # The project folder (in the root archive, or the root of a protected project's archive).
+    project_path: Traversable
 
     def open_project_0(self) -> IO[bytes]: ...
 
@@ -1245,7 +1257,9 @@ def _read_completion_status(root: ET.Element) -> dict[str, str]:
 
 
 def _read_trades(root: ET.Element) -> list[_TradeEntry]:
-    """Read the Installation ``<Trades>`` tree (Gewerke), which xknxproject does not surface.
+    """Read the Installation ``<Trades>`` tree (Gewerke) from the raw XML: xknxproject's trades
+    lack the comment, completion status and context and the references to devices it did not
+    read (those on no line).
 
     Only the first ``<Trades>`` container is read; each ``Trade`` keeps its nested trades and the
     ``@RefId`` of every ``DeviceInstanceRef`` so the tree round-trips on export."""
@@ -1276,6 +1290,7 @@ def _read_trade(elem: ET.Element) -> _TradeEntry:
         device_ids=device_ids,
         children=children,
         puid=_int_attr(elem, "Puid"),
+        identifier=elem.get("Id") or "",
     )
 
 
@@ -1297,8 +1312,9 @@ def _strip_ns(elem: ET.Element) -> ET.Element:
 def _read_group_object_tree(device: ET.Element) -> str:
     """The device's ``<GroupObjectTree>`` as a namespace-stripped XML string, or ``""`` if absent.
 
-    xknxproject flattens this tree into ``ComObject.channel_id`` and drops the folder nodes, nesting
-    and order (see issue #14), so capture the whole subtree verbatim for a lossless re-export. The
+    xknxproject keeps only the nodes listing objects, with neither the objects listed directly
+    under the device nor attributes other than the type, id, text and objects (see issue #14), so
+    capture the whole subtree verbatim for a lossless re-export. The
     referenced ids (com-object instance refs, channel ids, module-instance segments) round-trip
     unchanged, so the exporter can re-emit the tree as-is.
     """
@@ -1561,25 +1577,28 @@ def _binary_payload(
 
 
 # Project folder files the export writes itself.
-_GENERATED_PROJECT_FILE = re.compile(r"(?i)(project|\d+)\.xml|BinaryData/.*")
+_GENERATED_PROJECT_FILE = re.compile(r"(?i)(project|\d+)\.xml")
+
+
+def _project_folder_files(folder: Traversable, prefix: str = "") -> Iterator[str]:
+    """The relative paths of the files in ``folder`` and its subfolders, in archive order per
+    folder. The top-level ``BinaryData`` folder (in any case; the export writes it) is skipped."""
+    for child in folder.iterdir():
+        rel = f"{prefix}{child.name}"
+        if child.is_file():
+            yield rel
+        elif rel.lower() != "binarydata":
+            yield from _project_folder_files(child, f"{rel}/")
 
 
 def _capture_project_files(contents: _ProjectContents) -> bytes | None:
     """The project folder's files the export does not generate, as a ZIP blob; None if none."""
-    archive: Any = getattr(contents, "_project_archive", None)
-    base: str = getattr(contents, "_project_relative_path", "") or ""
-    if archive is None:
-        return None
-    files: list[tuple[str, bytes]] = []
-    for info in archive.infolist():
-        name: str = info.filename
-        if name.endswith("/") or not name.startswith(base):
-            continue
-        rel = name[len(base) :]
-        if not rel or _GENERATED_PROJECT_FILE.fullmatch(rel):
-            continue
-        with archive.open(name) as handle:
-            files.append((rel, handle.read()))
+    folder = contents.project_path
+    files = [
+        (rel, (folder / rel).read_bytes())
+        for rel in _project_folder_files(folder)
+        if not _GENERATED_PROJECT_FILE.fullmatch(rel)
+    ]
     if not files:
         return None
     buffer = io.BytesIO()
@@ -1592,17 +1611,11 @@ def _capture_project_files(contents: _ProjectContents) -> bytes | None:
 def _read_project_file(contents: _ProjectContents, relpath: str) -> bytes | None:
     """Read a file from the project folder of the (possibly encrypted) archive; None if absent.
 
-    Uses xknxproject's already-opened project archive (private attrs) so encrypted projects work
+    Uses xknxproject's project folder of the already-opened archive, so encrypted projects work
     too. Best-effort: any failure returns None rather than aborting the import.
     """
-    archive: Any = getattr(contents, "_project_archive", None)
-    base: str = getattr(contents, "_project_relative_path", "") or ""
-    if archive is None:
-        return None
     try:
-        with archive.open(f"{base}{relpath}") as handle:
-            data: bytes = handle.read()
-            return data
+        return (contents.project_path / relpath).read_bytes()
     except (KeyError, OSError, RuntimeError):
         return None
 
@@ -1749,14 +1762,14 @@ def _build(
         len(installation.group_ranges),
         len(state.group_addresses),
     )
-    _build_links(state)
-    logger.debug("build: links done")
     _build_spaces(installation, parser, state)
     logger.debug("build: spaces done (%d spaces)", len(installation.spaces))
     _build_trades(installation, state)
     logger.debug("build: trades done (%d)", len(extras.trades))
     # Import-loss notes (raw-XML detection + any build-time dropped lines), echoed at export.
     project.import_notes = dumps(state.extras.losses)
+    _insert_links(session, state)
+    logger.debug("build: links done")
     logger.info(
         "built project %s: %d/%d devices placed (%d skipped), %d areas, %d lines, "
         "%d group addresses, %d unassigned, %d losses",
@@ -2026,7 +2039,7 @@ def _build_device(
             for e in state.extras.binary_data.get(xdevice.identifier, [])
         ],
         # The <GroupObjectTree> (channel/folder grouping), captured verbatim from the raw XML and
-        # re-emitted on export; xknxproject does not surface it (issue #14).
+        # re-emitted on export; xknxproject gives only a part of it (issue #14).
         group_object_tree=group_object_tree,
         # The <IPConfig> (IP interface/router config), captured verbatim from the raw XML and
         # re-emitted on export; xknxproject does not surface it. None when the device had none.
@@ -2058,9 +2071,10 @@ def _build_device(
 def _build_module_instance(mi: object, module_args: ModuleArgs) -> ModuleInstance:
     """Build a ModuleInstance row, enriching it with the raw ``RepeatIndex``/``<Arguments>``.
 
-    ``xknxproject`` only gives ``identifier``/``module_def_id``; the allocator arguments and repeat
-    index come from ``module_args`` (captured from the raw XML, keyed by the on-disk ``@Id`` which
-    equals ``identifier``), so a module-based device survives export.
+    ``xknxproject`` gives the arguments with their ids completed by the application and no repeat
+    index; the arguments as stored and the repeat index come from ``module_args`` (captured from
+    the raw XML, keyed by the on-disk ``@Id`` which equals ``identifier``), so a module-based
+    device survives export.
     """
     identifier = str(mi.identifier)  # type: ignore[attr-defined]
     module_def_id = str(mi.module_def_id)  # type: ignore[attr-defined]
@@ -2263,15 +2277,28 @@ def _range_for(ranges: list[GroupRange], address: int) -> GroupRange | None:
     return best
 
 
-def _build_links(state: _ImportState) -> None:
+def _insert_links(session: Session, state: _ImportState) -> None:
+    # Assign the generated parent IDs in the import transaction before writing links.
+    session.flush()
+    rows: list[dict[str, int | bool]] = []
     for coir, com_object in state.com_objects:
+        if com_object not in session:
+            continue  # registered while building a device that was subsequently skipped
+        # Use the original slot, even when an unresolved target is skipped.
         for i, link in enumerate(coir.links or []):
             ga = state.group_addresses.get(link)
             if ga is None:
                 continue  # link to a group address not present in the project; drop it
-            com_object.links.append(
-                ComObjectLink(group_address=ga, is_sending=(i == 0))
+            rows.append(
+                {
+                    "com_object_id": com_object.id,
+                    "group_address_id": ga.id,
+                    "is_sending": i == 0,
+                }
             )
+    # Neither import nor its security pass uses the ORM link collections.
+    if rows:
+        session.connection().execute(insert(ComObjectLink), rows)
 
 
 # --- spaces (buildings/rooms) + functions ---------------------------------
@@ -2385,6 +2412,7 @@ def _build_trade(
         order=order,
         parent=parent,
         puid=entry.puid,
+        source_id=entry.identifier,
     )
     installation.trades.append(trade)
     unresolved: list[str] = []

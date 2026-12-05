@@ -13,13 +13,14 @@ from xknxeditor.catalog.core.applications import (
     ApplicationSummary,
     get_application_detail,
     get_application_detail_by_id,
+    get_application_facts,
     get_application_source,
     get_application_xml,
     get_ip_config,
     get_replaces_versions,
     get_second_application_detail,
     list_applications,
-    load_application_program,
+    load_application,
 )
 from xknxeditor.catalog.core.archive_versions import archive_versions
 from xknxeditor.catalog.core.catalog_sections import (
@@ -69,9 +70,7 @@ from xknxeditor.prod import Application
 if TYPE_CHECKING:
     import threading
 
-    from xknxeditor.namespaces.intermediate.application_program_t import (
-        ApplicationProgram,
-    )
+    from xknxeditor.prod.registry import ApplicationFacts
 
 
 class CatalogService:
@@ -100,13 +99,15 @@ class CatalogService:
         require_catalog: bool = True,
         cancel: threading.Event | None = None,
         progress: Callable[[int, int], None] | None = None,
+        parsed_share: Callable[[float], None] | None = None,
     ) -> Path:
         """Store and ingest .knxprod bytes (content-hash dedup). Returns the stored path.
 
         ``require_catalog=False`` ingests ``.knxproj``-embedded product data that omits
         ``Catalog.xml`` (hardware/applications still resolve devices). Setting ``cancel`` stops the
         import before it stores anything (:class:`~xknxeditor.prod.errors.ImportCancelled`);
-        ``progress`` hears the application programs parsed, out of how many."""
+        ``progress`` hears the application programs parsed, out of how many, ``parsed_share``
+        the share (0 to 1) of their XML parsed."""
         return upload_knxprod(
             content,
             self._knxprod_dir,
@@ -115,6 +116,7 @@ class CatalogService:
             cache_dir=self._parse_cache_dir,
             cancel=cancel,
             progress=progress,
+            parsed_share=parsed_share,
         )
 
     def tidy_store(self, now: float | None = None) -> StoreTidying:
@@ -281,15 +283,18 @@ class CatalogService:
         with Session(self._engine) as db:
             return is_program_without_application(db, program_id)
 
-    def load_application_program(
-        self, application_id: str, language: str | None = None
-    ) -> ApplicationProgram:
-        """Parse the program of ``application_id`` on its own (any thread); raises
-        :class:`LookupError` when it cannot be loaded."""
+    def application_facts(self, application_id: str) -> ApplicationFacts | None:
+        """Read the application's header without decoding its program."""
         with Session(self._engine) as db:
-            return load_application_program(
-                db, application_id, language, self._parse_cache_dir
-            )
+            return get_application_facts(db, application_id)
+
+    def load_application(
+        self, application_id: str, language: str | None = None
+    ) -> Application:
+        """Parse ``application_id`` on its own (any thread), with its evaluation tree when the
+        parse cache keeps it; raises :class:`LookupError` when it cannot be loaded."""
+        with Session(self._engine) as db:
+            return load_application(db, application_id, language, self._parse_cache_dir)
 
     def application_source(self, application_id: str) -> str | None:
         """What ``application_id`` is read from (stored product file and application id), the same

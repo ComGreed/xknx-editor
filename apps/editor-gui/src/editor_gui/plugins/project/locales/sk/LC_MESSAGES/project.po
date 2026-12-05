@@ -1033,6 +1033,15 @@ msgstr "Čaká sa na potvrdenie"
 msgid "The application program currently loaded in the device is different from the projected application program"
 msgstr "Aplikačný program aktuálne nahratý v zariadení je iný ako projektovaný aplikačný program"
 
+msgid "The device in programming mode has the serial number {found}, the project has {stored} for this device."
+msgstr "Zariadenie v programovacom režime má sériové číslo {found}, projekt má pre toto zariadenie {stored}."
+
+msgid "Do you want to take over its serial number? The download then starts again with it and asks for its device certificate if the project does not have it."
+msgstr "Chcete prevziať jeho sériové číslo? Programovanie potom začne znova s ním a vyžiada si certifikát zariadenia, ak ho projekt nemá."
+
+msgid "Serial number {serial} taken over: the download starts again with it."
+msgstr "Sériové číslo {serial} prevzaté: programovanie začína znova s ním."
+
 msgid "Do you want to overwrite the application program (this may take several minutes)?"
 msgstr "Chcete prepísať aplikačný program (môže to trvať niekoľko minút)?"
 
@@ -1567,7 +1576,6 @@ msgstr "Skupinové objekty"
 msgid "No differences"
 msgstr "Žiadne rozdiely"
 
-
 msgid "Open a project with at least two devices to compare."
 msgstr "Na porovnanie otvorte projekt aspoň s dvoma zariadeniami."
 
@@ -1588,9 +1596,6 @@ msgstr "Časť údajov zariadenia nie je k dispozícii."
 
 msgid "Connect to a KNX interface to commission the DALI bus."
 msgstr "Na uvedenie zbernice DALI do prevádzky sa pripojte k rozhraniu KNX."
-
-msgid "This gateway's commissioning protocol has not been verified against a capture; writes may misbehave. Proceed with care."
-msgstr "Protokol uvedenia tejto brány do prevádzky nebol overený voči záznamu; zápisy sa môžu správať chybne. Postupujte opatrne."
 
 msgid "DALI commissioning writes the gateway on the bus but does not update the project parameters; re-export the .knxproj after a DCA-side edit."
 msgstr "Uvedenie DALI do prevádzky zapíše bránu na zbernici, ale neaktualizuje parametre projektu; po úprave v DCA znova exportujte .knxproj."
@@ -2099,8 +2104,8 @@ msgstr "Číta sa zbernica DALI z objektu {object_index}…"
 msgid "Press 'Read DALI Bus' to list the ECGs on the gateway."
 msgstr "Stlačením „Čítať zbernicu DALI“ zobrazíte predradníky na bráne."
 
-msgid "Read-only snapshot. Writing group assignments, scenes or firmware is not available yet and remains in the manufacturer's plugin."
-msgstr "Snímka len na čítanie. Zápis priradení skupín, scén alebo firmvéru tu zatiaľ nie je k dispozícii a zostáva v plugine výrobcu."
+msgid "Press 'Read from Device' or 'Scan Bus' to list the DALI devices."
+msgstr "Stlačením „Načítať zo zariadenia“ alebo „Prehľadať zbernicu“ zobrazíte zariadenia DALI."
 
 msgid "Short Address"
 msgstr "Krátka adresa"
@@ -3310,6 +3315,7 @@ msgstr "Vyberte v zozname iný krok, ku ktorému sa má projekt vrátiť"
 
 msgid "Current state of the project"
 msgstr "Aktuálny stav projektu"
+
 msgid "Configuration Comparison"
 msgstr "Porovnanie konfigurácie"
 
@@ -3403,7 +3409,6 @@ msgstr "Zobraziť pamäť zariadenia"
 msgid "Read this segment from the device and compare it with the image. Writes nothing."
 msgstr "Prečíta tento segment zo zariadenia a porovná ho s obrazom. Nič nezapisuje."
 
-
 msgid "Compare device memory without changing the saved configuration."
 msgstr "Porovnajte pamäť zariadenia bez zmeny uloženej konfigurácie."
 
@@ -3421,6 +3426,7 @@ msgstr "Vyberte dve zariadenia na porovnanie."
 
 msgid "Loading application programs… {done}/{total}"
 msgstr "Načítavajú sa aplikačné programy… {done}/{total}"
+
 msgid "Symbol"
 msgstr "Symbol"
 
@@ -3625,12 +3631,12 @@ msgstr "Načítané"
 msgid "Catalog: {source} (latest entry: {date})."
 msgstr "Katalóg: {source} (najnovší záznam: {date})."
 
-
 msgid "Latest Compatible Version"
 msgstr "Najnovšia kompatibilná verzia"
 
 msgid "Not determined"
 msgstr "Neurčené"
+
 msgid "Compares the device's hardware/software identity with this catalog. Does not install firmware. Catalog import: MDT Firmware Update .etsapp or Firmware.zip."
 msgstr "Porovná identitu hardvéru/softvéru zariadenia s týmto katalógom. Neinštaluje firmvér. Import katalógu: MDT Firmware Update .etsapp alebo Firmware.zip."
 
@@ -3783,3 +3789,801 @@ msgstr "Rozhranie nepotvrdilo odoslanie včas ({detail})."
 
 msgid "A slow connection, such as a remote tunnel or a VPN, needs longer waits: raise the Confirmation Timeout in Settings > Connection."
 msgstr "Pomalé pripojenie, napríklad vzdialený tunel alebo VPN, potrebuje dlhšie čakanie: zvýšte Časový limit potvrdenia v Nastavenia > Pripojenie."
+
+msgid "The communication path through the coupler {coupler} could not be opened ({detail}). Check the coupler and its security settings."
+msgstr "Komunikačnú cestu cez väzobný člen {coupler} sa nepodarilo otvoriť ({detail}). Skontrolujte väzobný člen a jeho nastavenia zabezpečenia."
+
+msgid "The domain address of this secure device could not be loaded because the coupler {coupler} does not support security."
+msgstr "Adresu domény tohto zabezpečeného zariadenia sa nepodarilo nahrať, pretože väzobný člen {coupler} nepodporuje zabezpečenie."
+
+msgid "Actions"
+msgstr "Akcie"
+
+msgid "Add Command"
+msgstr "Pridať príkaz"
+
+msgid "Assigned Groups and ECGs"
+msgstr "Priradené skupiny a predradníky"
+
+msgid "Colour"
+msgstr "Farba"
+
+msgid "Control Gear and Groups"
+msgstr "Predradníky a skupiny"
+
+msgid "Delay"
+msgstr "Oneskorenie"
+
+msgid "ECG"
+msgstr "Predradník"
+
+msgid "Effects"
+msgstr "Efekty"
+
+msgid "Fade Time"
+msgstr "Čas stmievania"
+
+msgid "Flag"
+msgstr "Príznak"
+
+msgid "General Inputs"
+msgstr "Všeobecné vstupy"
+
+msgid "Input Devices"
+msgstr "Vstupné zariadenia"
+
+msgid "Instance"
+msgstr "Inštancia"
+
+msgid "KNX Scene"
+msgstr "Scéna KNX"
+
+msgid "Keep Colour"
+msgstr "Zachovať farbu"
+
+msgid "Keep Value"
+msgstr "Zachovať hodnotu"
+
+msgid "Loop"
+msgstr "Opakovať"
+
+msgid "Manual Override"
+msgstr "Ručné ovládanie"
+
+msgid "Midnight Reset"
+msgstr "Obnovenie o polnoci"
+
+msgid "Mo Tu We Th Fr Sa Su"
+msgstr "Po Ut St Št Pi So Ne"
+
+msgid "Mode"
+msgstr "Režim"
+
+msgid "Motion / Brightness"
+msgstr "Pohyb / jas"
+
+msgid "No Entries"
+msgstr "Žiadne položky"
+
+msgid "Origin"
+msgstr "Pôvod"
+
+msgid "Physical Devices Without a Unique Assignment"
+msgstr "Fyzické zariadenia bez jednoznačného priradenia"
+
+msgid "Physical Inputs"
+msgstr "Fyzické vstupy"
+
+msgid "Push-Buttons"
+msgstr "Tlačidlá"
+
+msgid "Reference"
+msgstr "Odkaz"
+
+msgid "Single ECG"
+msgstr "Samostatný predradník"
+
+msgid "Target"
+msgstr "Cieľ"
+
+msgid "Time"
+msgstr "Čas"
+
+msgid "Time Control"
+msgstr "Časové riadenie"
+
+msgid "View"
+msgstr "Zobraziť"
+
+msgid "Weekdays"
+msgstr "Dni v týždni"
+
+msgid "Add Target"
+msgstr "Pridať cieľ"
+
+msgid "Apply"
+msgstr "Použiť"
+
+msgid "Approximate Preview"
+msgstr "Orientačný náhľad"
+
+msgid "Colour Temperature"
+msgstr "Teplota farby"
+
+msgid "Groups"
+msgstr "Skupiny"
+
+msgid "Search"
+msgstr "Hľadanie"
+
+msgid "White"
+msgstr "Biela"
+
+msgid "Brightness"
+msgstr "Jas"
+
+msgid "Min. Brightness"
+msgstr "Min. jas"
+
+msgid "Max. Brightness"
+msgstr "Max. jas"
+
+msgid "Switch-on Limit"
+msgstr "Limit pri zapnutí"
+
+msgid "DCA Details"
+msgstr "Podrobnosti DCA"
+
+msgid "Import DCA XML…"
+msgstr "Importovať XML DCA…"
+
+msgid "Export DCA XML…"
+msgstr "Exportovať XML DCA…"
+
+msgid "Replace the DCA configuration of {device} with the selected XML file?"
+msgstr "Nahradiť konfiguráciu DCA zariadenia {device} vybraným súborom XML?"
+
+msgid "DCA configuration imported."
+msgstr "Konfigurácia DCA bola importovaná."
+
+msgid "DCA configuration exported."
+msgstr "Konfigurácia DCA bola exportovaná."
+
+msgid "Color Temperature"
+msgstr "Teplota farby"
+
+msgid "Keep Color"
+msgstr "Zachovať farbu"
+
+msgid "No entries"
+msgstr "Žiadne položky"
+
+msgid "Assigned Groups and ECGs…"
+msgstr "Priradené skupiny a predradníky…"
+
+msgid "Add Target…"
+msgstr "Pridať cieľ…"
+
+msgid "Approximate preview"
+msgstr "Orientačný náhľad"
+
+msgid "Manual override"
+msgstr "Ručné ovládanie"
+
+msgid "Midnight reset"
+msgstr "Obnovenie o polnoci"
+
+msgid "Import DCA Configuration"
+msgstr "Importovať konfiguráciu DCA"
+
+msgid "Edit DCA configuration"
+msgstr "Upraviť konfiguráciu DCA"
+
+msgid "Import DCA configuration"
+msgstr "Importovať konfiguráciu DCA"
+
+msgid "Invalid DCA configuration."
+msgstr "Neplatná konfigurácia DCA."
+
+msgid "Expected a complete DCA device configuration."
+msgstr "Vyžaduje sa úplná konfigurácia zariadenia DCA."
+
+msgid "DALI project data changed. Reopen the selection and try again."
+msgstr "Údaje projektu DALI sa zmenili. Znova otvorte výber a skúste to znova."
+
+msgid "The selected DCA item is unavailable. Reopen the selection."
+msgstr "Vybraná položka DCA nie je dostupná. Znova otvorte výber."
+
+msgid "Invalid value."
+msgstr "Neplatná hodnota."
+
+msgid "Invalid or unsupported color value."
+msgstr "Neplatná alebo nepodporovaná hodnota farby."
+
+msgid "This DCA operation is not supported."
+msgstr "Táto operácia DCA nie je podporovaná."
+
+msgid "Expected {minimum}-{maximum}."
+msgstr "Očakáva sa: {minimum}-{maximum}."
+
+msgid "Expected HH:MM."
+msgstr "Očakáva sa: HH:MM."
+
+msgid "Select seven weekdays."
+msgstr "Vyberte sedem dní v týždni."
+
+msgid "The target already belongs to the scene."
+msgstr "Cieľ už patrí do scény."
+
+msgid "At most 300 time control commands are supported."
+msgstr "Podporovaných je najviac 300 príkazov časového riadenia."
+
+msgid "At most 500 effect steps are supported."
+msgstr "Podporovaných je najviac 500 krokov efektov."
+
+msgid "Descriptions can contain at most {maximum} characters."
+msgstr "Popisy môžu obsahovať najviac {maximum} znakov."
+
+msgid "Mo"
+msgstr "po"
+
+msgid "Tu"
+msgstr "ut"
+
+msgid "We"
+msgstr "st"
+
+msgid "Th"
+msgstr "št"
+
+msgid "Fr"
+msgstr "pi"
+
+msgid "Sa"
+msgstr "so"
+
+msgid "Su"
+msgstr "ne"
+
+msgid "A test is pending."
+msgstr "Test čaká."
+
+msgid "Battery"
+msgstr "Batéria"
+
+msgid "Brightness sensor"
+msgstr "Snímač jasu"
+
+msgid "Converters"
+msgstr "Prevodníky"
+
+msgid "Descriptions"
+msgstr "Popisy"
+
+msgid "Diagnostic Report"
+msgstr "Diagnostická správa"
+
+msgid "Duration"
+msgstr "Trvanie"
+
+msgid "Duration test running"
+msgstr "Prebieha test výdrže"
+
+msgid "Edit several descriptions and apply them together in one undo step."
+msgstr "Upravte viacero popisov a použite ich spoločne v jednom kroku vrátenia späť."
+
+msgid "Emergency"
+msgstr "Núdzová prevádzka"
+
+msgid "Emergency Failure"
+msgstr "Porucha núdzového osvetlenia"
+
+msgid "Emergency Mode"
+msgstr "Režim núdzového osvetlenia"
+
+msgid "Emergency Status"
+msgstr "Stav núdzového osvetlenia"
+
+msgid "Errors"
+msgstr "Chyby"
+
+msgid "Event sensor"
+msgstr "Snímač udalostí"
+
+msgid "Extended emergency"
+msgstr "Predĺžená núdzová prevádzka"
+
+msgid "Failure Rate"
+msgstr "Podiel porúch"
+
+msgid "Fixed inhibit"
+msgstr "Pevné blokovanie"
+
+msgid "Function test running"
+msgstr "Prebieha funkčný test"
+
+msgid "Generic sensor"
+msgstr "Všeobecný snímač"
+
+msgid "Inhibit"
+msgstr "Blokovanie"
+
+msgid "Lamps"
+msgstr "Svetelné zdroje"
+
+msgid "Motion sensor"
+msgstr "Snímač pohybu"
+
+msgid "Normal"
+msgstr "Normálny"
+
+msgid "Push button"
+msgstr "Tlačidlo"
+
+msgid "Read Report"
+msgstr "Načítať správu"
+
+msgid "Read the diagnostic report from the gateway to display its current counters and saved test results."
+msgstr "Načítajte diagnostickú správu z brány a zobrazte aktuálne počítadlá a uložené výsledky testov."
+
+msgid "Replace the selected slot with the XML configuration? Other slots remain unchanged."
+msgstr "Nahradiť vybranú pozíciu konfiguráciou XML? Ostatné pozície zostanú nezmenené."
+
+msgid "Rest"
+msgstr "Pokoj"
+
+msgid "Result"
+msgstr "Výsledok"
+
+msgid "Test"
+msgstr "Test"
+
+msgid "The input types are not compatible."
+msgstr "Typy vstupov nie sú kompatibilné."
+
+msgid "This physical input is already assigned."
+msgstr "Tento fyzický vstup je už priradený."
+
+msgid "Total Failure Rate"
+msgstr "Celkový podiel porúch"
+
+msgid "Value input"
+msgstr "Hodnotový vstup"
+
+msgid "Call scene"
+msgstr "Vyvolať scénu"
+
+msgid "Call effect"
+msgstr "Vyvolať efekt"
+
+msgid "Start"
+msgstr "Spustiť"
+
+msgid "Controlled by effect object"
+msgstr "Riadené objektom efektu"
+
+msgid "Import Descriptions…"
+msgstr "Importovať popisy…"
+
+msgid "Export Descriptions…"
+msgstr "Exportovať popisy…"
+
+msgid "Replace the descriptions included in the file? You can undo this change."
+msgstr "Nahradiť popisy obsiahnuté v súbore? Túto zmenu možno vrátiť späť."
+
+msgid "Clear Descriptions"
+msgstr "Vymazať popisy"
+
+msgid "These descriptions cannot be preserved as TXT. Choose XML."
+msgstr "Tieto popisy nemožno zachovať vo formáte TXT. Vyberte XML."
+
+msgid "Insert Before"
+msgstr "Vložiť pred"
+
+msgid "Sort by Time"
+msgstr "Zoradiť podľa času"
+
+msgid "Sort by Function"
+msgstr "Zoradiť podľa funkcie"
+
+msgid "Clear Actions"
+msgstr "Vymazať akcie"
+
+msgid "Discover Inputs"
+msgstr "Vyhľadať vstupy"
+
+msgid "Stop Blinking"
+msgstr "Zastaviť blikanie"
+
+msgid "Function Test"
+msgstr "Funkčný test"
+
+msgid "Duration Test"
+msgstr "Test výdrže"
+
+msgid "Battery Test"
+msgstr "Test batérie"
+
+msgid "Read Calibration"
+msgstr "Načítať kalibráciu"
+
+msgid "Set Calibration Level"
+msgstr "Nastaviť úroveň kalibrácie"
+
+msgid "Save Calibration"
+msgstr "Uložiť kalibráciu"
+
+msgid "Read Memory Byte"
+msgstr "Čítať bajt pamäte"
+
+msgid "Write Memory Byte"
+msgstr "Zapísať bajt pamäte"
+
+msgid "Read Names"
+msgstr "Načítať názvy"
+
+msgid "Write Names"
+msgstr "Zapísať názvy"
+
+msgid "Read Motion Diagnostics"
+msgstr "Načítať diagnostiku pohybu"
+
+msgid "Inhibit Converters"
+msgstr "Blokovať konvertory"
+
+msgid "Replace ECGs…"
+msgstr "Vymeniť predradníky…"
+
+msgid "Service"
+msgstr "Servis"
+
+msgid "Calibration"
+msgstr "Kalibrácia"
+
+msgid "Memory Bank"
+msgstr "Pamäťová banka"
+
+msgid "Measured Illuminance (lx)"
+msgstr "Nameraná osvetlenosť (lx)"
+
+msgid "Enable memory write lock"
+msgstr "Povoliť zámok zápisu do pamäte"
+
+msgid "Start automatic ECG replacement on this gateway? This changes the DALI assignments and cannot be undone in the project."
+msgstr "Spustiť automatickú výmenu predradníkov na tejto bráne? Zmení sa priradenie DALI a v projekte to nemožno vrátiť späť."
+
+msgid "Restore Gateway…"
+msgstr "Obnoviť bránu…"
+
+msgid "Restore the saved physical inventory and configuration to this gateway and restart it? This overwrites its DALI state and cannot be undone in the project."
+msgstr "Obnoviť uložené fyzické zariadenia a konfiguráciu do tejto brány a reštartovať ju? Prepíše sa stav DALI a v projekte to nemožno vrátiť späť."
+
+msgid "Template members"
+msgstr "Členovia šablóny"
+
+msgid "Read Values"
+msgstr "Čítať hodnoty"
+
+msgid "Copy Name"
+msgstr "Kopírovať názov"
+
+msgid "Copy Path"
+msgstr "Kopírovať cestu"
+
+msgid "Show Filter Table…"
+msgstr "Zobraziť filtrovaciu tabuľku…"
+
+msgid "Filter Table"
+msgstr "Filtrovacia tabuľka"
+
+msgid "This coupler routes no group addresses."
+msgstr "Táto spojka nesmeruje žiadne skupinové adresy."
+
+msgid "The filter table needs downloading."
+msgstr "Filtrovacia tabuľka sa musí stiahnuť."
+
+msgid "DALI (Gira)"
+msgstr "DALI (Gira)"
+
+msgid "Sync to Project"
+msgstr "Synchronizovať do projektu"
+
+msgid "Sync Gira DALI configuration to project"
+msgstr "Synchronizovať konfiguráciu Gira DALI do projektu"
+
+msgid "Read Live State"
+msgstr "Čítať aktuálny stav"
+
+msgid "Bus and project are in sync."
+msgstr "Zbernica a projekt sú zosúladené."
+
+msgid "Bus differs from project."
+msgstr "Zbernica sa líši od projektu."
+
+msgid "Press 'Read DALI Bus' to compare against the saved project."
+msgstr "Stlačením 'Čítať zbernicu DALI' porovnáte s uloženým projektom."
+
+msgid "Bus Project ID"
+msgstr "ID projektu na zbernici"
+
+msgid "Saved Project ID"
+msgstr "Uložené ID projektu"
+
+msgid "Control Devices"
+msgstr "Riadiace zariadenia"
+
+msgid "Synced"
+msgstr "Synchronizované"
+
+msgid "Only on bus"
+msgstr "Iba na zbernici"
+
+msgid "Only in project"
+msgstr "Iba v projekte"
+
+msgid "Gear fault"
+msgstr "Porucha predradníka"
+
+msgid "Lamp fault"
+msgstr "Porucha lampy"
+
+msgid "Missing"
+msgstr "Chýba"
+
+msgid "Identify"
+msgstr "Identifikovať"
+
+msgid "Learn Scene"
+msgstr "Naučiť scénu"
+
+msgid "Edit Project Configuration"
+msgstr "Upraviť konfiguráciu projektu"
+
+msgid "Edit Gira DALI configuration"
+msgstr "Upraviť konfiguráciu Gira DALI"
+
+msgid "Move or Swap Short Address"
+msgstr "Presunúť alebo vymeniť krátku adresu"
+
+msgid "Target Short Address"
+msgstr "Cieľová krátka adresa"
+
+msgid "Commissioning"
+msgstr "Uvedenie do prevádzky"
+
+msgid "Search New ECGs"
+msgstr "Hľadať nové predradníky"
+
+msgid "Full Search ECGs…"
+msgstr "Úplné hľadanie predradníkov…"
+
+msgid "Program Short Addresses…"
+msgstr "Naprogramovať krátke adresy…"
+
+msgid "Delete Group Assignments…"
+msgstr "Odstrániť priradenia skupín…"
+
+msgid "Reset ECGs…"
+msgstr "Resetovať predradníky…"
+
+msgid "Search New Control Devices"
+msgstr "Hľadať nové riadiace zariadenia"
+
+msgid "Full Search Control Devices…"
+msgstr "Úplné hľadanie riadiacich zariadení…"
+
+msgid "Reset Control Devices…"
+msgstr "Resetovať riadiace zariadenia…"
+
+msgid "Re-discover all ECGs on this DALI line? Existing unreferenced addresses may be reassigned."
+msgstr "Znova vyhľadať všetky predradníky na tejto linke DALI? Existujúce neodkazované adresy môžu byť znovu priradené."
+
+msgid "Write the project group assignments to the DALI gateway?"
+msgstr "Zapísať priradenia skupín projektu do brány DALI?"
+
+msgid "Write the project short addresses and group assignments to the DALI gateway?"
+msgstr "Zapísať krátke adresy a priradenia skupín projektu do brány DALI?"
+
+msgid "Delete all group assignments on this DALI line?"
+msgstr "Odstrániť všetky priradenia skupín na tejto linke DALI?"
+
+msgid "Factory reset all ECGs on this DALI line? All short addresses and group assignments will be lost."
+msgstr "Obnoviť výrobné nastavenia všetkých predradníkov na tejto linke DALI? Všetky krátke adresy a priradenia skupín sa stratia."
+
+msgid "Re-discover all DALI-2 control devices on this line?"
+msgstr "Znova vyhľadať všetky riadiace zariadenia DALI-2 na tejto linke?"
+
+msgid "Factory reset all DALI-2 control devices on this line?"
+msgstr "Obnoviť výrobné nastavenia všetkých riadiacich zariadení DALI-2 na tejto linke?"
+
+msgid "Connect to a KNX interface to communicate with the DALI gateway."
+msgstr "Na komunikáciu s bránou DALI sa pripojte k rozhraniu KNX."
+
+msgid "The gateway's Project ID differs from the saved project. Search for new ECGs anyway?"
+msgstr "ID projektu brány sa líši od uloženého projektu. Napriek tomu vyhľadať nové predradníky?"
+
+msgid "Central addressing mode is active. Group and single-device assignments are locked."
+msgstr "Je aktívny režim centrálneho adresovania. Priradenia skupín a jednotlivých zariadení sú uzamknuté."
+
+msgid "Gateway commissioning is currently busy."
+msgstr "Uvádzanie brány do prevádzky je momentálne zaneprázdnené."
+
+msgid "Bus Project ID differs from the saved project. Confirm before overwriting."
+msgstr "ID projektu na zbernici sa líši od uloženého projektu. Pred prepísaním potvrďte."
+
+msgid "Project parameters changed. Download the application to apply changes to the gateway."
+msgstr "Parametre projektu sa zmenili. Stiahnite aplikáciu, aby sa zmeny prejavili v bráne."
+
+msgid "Allow multiple group assignments"
+msgstr "Povoliť viacnásobné priradenia do skupín"
+
+msgid "Assign"
+msgstr "Priradiť"
+
+msgid "Unassign"
+msgstr "Zrušiť priradenie"
+
+msgid "Auto-blink selected ECG"
+msgstr "Automaticky blikať vybraným predradníkom"
+
+msgid "Auto-identify selected control device"
+msgstr "Automaticky identifikovať vybrané riadiace zariadenie"
+
+msgid "Emergency Ident"
+msgstr "Núdzová identifikácia"
+
+msgid "Dim Up"
+msgstr "Stmievať nahor"
+
+msgid "Dim Down"
+msgstr "Stmievať nadol"
+
+msgid "Compatibility mode"
+msgstr "Režim kompatibility"
+
+msgid "Adapt brightness"
+msgstr "Prispôsobiť jas"
+
+msgid "Limit error"
+msgstr "Chyba limitu"
+
+msgid "Fading"
+msgstr "Prechod jasu"
+
+msgid "Reset state"
+msgstr "Stav resetu"
+
+msgid "Power cycle"
+msgstr "Výpadok napájania"
+
+msgid "SA {sa}"
+msgstr "KA {sa}"
+
+msgid "Type {code}"
+msgstr "Typ {code}"
+
+msgid "Fluorescent"
+msgstr "Žiarivka"
+
+msgid "Discharge"
+msgstr "Výbojka"
+
+msgid "Halogen"
+msgstr "Halogén"
+
+msgid "Dimmer"
+msgstr "Stmievač"
+
+msgid "0-10V"
+msgstr "0–10 V"
+
+msgid "Switch"
+msgstr "Spínač"
+
+msgid "Sequencer"
+msgstr "Sekvencer"
+
+msgid "DT0 Fluorescent"
+msgstr "DT0 Žiarivka"
+
+msgid "DT2 Discharge"
+msgstr "DT2 Výbojka"
+
+msgid "DT3 Halogen"
+msgstr "DT3 Halogén"
+
+msgid "DT4 Incandescent"
+msgstr "DT4 Žiarovka"
+
+msgid "DT6 LED"
+msgstr "DT6 LED"
+
+msgid "DT7 Switch"
+msgstr "DT7 Spínač"
+
+msgid "DT8 Tc"
+msgstr "DT8 Tc"
+
+msgid "DT8 RGB"
+msgstr "DT8 RGB"
+
+msgid "DT8 RGBW"
+msgstr "DT8 RGBW"
+
+msgid "Universal"
+msgstr "Univerzálny"
+
+msgid "Push-button"
+msgstr "Tlačidlo"
+
+msgid "Absolute input"
+msgstr "Absolútny vstup"
+
+msgid "Presence"
+msgstr "Detektor prítomnosti"
+
+msgid "Light sensor"
+msgstr "Svetelný senzor"
+
+msgid "Group must be in 1..{max_group}."
+msgstr "Skupina musí byť v rozsahu 1..{max_group}."
+
+msgid "ECG {sa} is already assigned to a single-device channel."
+msgstr "Predradník {sa} je už priradený kanálu jednotlivého zariadenia."
+
+msgid "ECG {sa} is already in group {groups}. Enable multiple group assignments to add it to another group."
+msgstr "Predradník {sa} je už v skupine {groups}. Ak ho chcete pridať do ďalšej skupiny, povoľte viacnásobné priradenie do skupín."
+
+msgid "Group {group} supports at most {max_ecgs} ECGs."
+msgstr "Skupina {group} podporuje najviac {max_ecgs} predradníkov."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (TW)."
+msgstr "Predradník {sa} ({device_type}) nepodporuje farebnú teplotu DT8 (TW)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (Tc)."
+msgstr "Predradník {sa} ({device_type}) nepodporuje farebnú teplotu DT8 (Tc)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGB colour."
+msgstr "Predradník {sa} ({device_type}) nepodporuje farbu DT8 RGB."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGBW colour."
+msgstr "Predradník {sa} ({device_type}) nepodporuje farbu DT8 RGBW."
+
+msgid "ECG {sa} is assigned to group {groups}; unassign it from groups before assigning as a single device."
+msgstr "Predradník {sa} je priradený skupine {groups}; pred priradením ako jednotlivé zariadenie ho odoberte zo skupín."
+
+msgid "ECG {sa} ({device_type}) does not match configured type {expected_type}."
+msgstr "Predradník {sa} ({device_type}) nezodpovedá nakonfigurovanému typu {expected_type}."
+
+msgid "Single device {device_no} is not configured on line {line}."
+msgstr "Jednotlivé zariadenie {device_no} nie je na linke {line} nakonfigurované."
+
+msgid "ECG {sa} is already assigned to single device {device_no}."
+msgstr "Predradník {sa} je už priradený jednotlivému zariadeniu {device_no}."
+
+msgid "ECG name exceeds maximum length of {max_bytes} bytes."
+msgstr "Názov predradníka presahuje maximálnu dĺžku {max_bytes} bajtov."
+
+msgid "Sensor name exceeds maximum length of {max_bytes} bytes."
+msgstr "Názov senzora presahuje maximálnu dĺžku {max_bytes} bajtov."
+
+msgid "Invalid DALI group number: {token}."
+msgstr "Neplatné číslo skupiny DALI: {token}."
+
+msgid "DALI group number must be in 1..{max_group}, got {group}."
+msgstr "Číslo skupiny DALI musí byť v rozsahu 1..{max_group}, zadané {group}."
+
+msgid "Device application has no ECG name parameter for line {line} short address {sa}."
+msgstr "Aplikácia zariadenia nemá parameter názvu predradníka pre linku {line}, krátku adresu {sa}."
+
+msgid "Device application has no sensor name parameter for line {line} short address {sa}."
+msgstr "Aplikácia zariadenia nemá parameter názvu senzora pre linku {line}, krátku adresu {sa}."
+
+msgid "Device application has no readable Gira IBN parameters."
+msgstr "Aplikácia zariadenia neobsahuje čitateľné parametre Gira IBN."
+
+msgid "Short address must be in 0..{max_sa}, got {sa}."
+msgstr "Krátka adresa musí byť v rozsahu 0..{max_sa}, zadané {sa}."
+
+msgid "Single device number must be in 1..{max_device}, got {device_no}."
+msgstr "Číslo jednotlivého zariadenia musí byť v rozsahu 1..{max_device}, zadané {device_no}."

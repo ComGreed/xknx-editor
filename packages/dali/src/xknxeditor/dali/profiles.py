@@ -1,22 +1,14 @@
-"""Vendor/firmware profiles for the Type-A (property-table) DALI commissioning protocol.
+"""DALI application recognition and Type-A commissioning profiles.
 
-MDT (eelectron firmware), Theben P64 (INTESIS/Dalie64) and IPAS DaliControl e64 Pro are
-the same OEM chassis under three brands and speak the same DALI-object property protocol
-(IDs 203-228, Hawk transport); they differ only in the KNX interface-object index base
-and the ETS application-id prefixes that gate the commissioning tab.
+MDT, Theben P64 and IPAS DaliControl e64 Pro use related DALI-object property protocols.
+Profiles specify their object indices, property IDs and record sizes.
 
-Devices are matched in two layers:
-
-1. **Fast path** — hardcoded ``PROFILES`` tuple with the known prefixes. Covers the three
-   OEM brands we have shipped against.
-2. **Signature path** — if ``profile_for`` is given an ``xml`` payload, we fingerprint
-   the application's LoadProcedures and match the P64-chassis signature (one
-   ``LdCtrlWriteProp`` on ``ObjIdx=7`` plus the standard 1-4 segments). Any future
-   OEM-rebrand that keeps the same signature will register automatically without needing
-   its prefix hardcoded here.
+Devices are matched by their known application prefixes. Load procedure object indices
+alone do not distinguish the different DALI property layouts.
 
 Other DALI DCAs (GIRA parameter-centric, Siemens memory-write / protobuf) use different
-protocols and are NOT Type-A — they are intentionally absent here.
+protocols and are NOT Type-A, so they have no profile here. The Siemens DALI-2 application
+check lives here too, so the editor can recognise a gateway without loading the protocol code.
 """
 
 from __future__ import annotations
@@ -37,13 +29,11 @@ class DaliProfile:
     # per element instead of MDT's 8. Keys are the raw ``PropertyType`` integer, so profiles
     # stay independent of the :mod:`xknxeditor.dali.properties` import graph.
     element_size_overrides: tuple[tuple[int, int], ...] = ()
-    # Hardware-protocol variants we have not been able to validate against a captured
-    # commissioning session — mark the profile ``unverified=True`` so the GUI can surface
-    # a warning before any write hits the bus.
-    unverified: bool = False
     # BinaryData entry base name the vendor's app stores its channel state in. MDT uses the
     # gc16 blob; the Theben/IPAS e64pro chassis uses the Dalie64 blob.
     backup_blob_base: str = "DaliGC16-Backup-Store"
+    property_id_overrides: tuple[tuple[int, int], ...] = ()
+    supports_extended_templates: bool = False
 
 
 def backup_blob_name(base: str, channel: int) -> str:
@@ -64,43 +54,23 @@ PROFILES: tuple[DaliProfile, ...] = (
         7,
         element_size_overrides=((208, 10),),  # PropertyType.GROUP_STATUS -> 10 bytes
         backup_blob_base="Dalie64-Backup-Store",
+        property_id_overrides=((212, 213),),
+        supports_extended_templates=True,
     ),
     # IPAS DaliControl e64 Pro — same OEM chassis as Theben P64 V2 (identical module
     # layout and ObjIdx set). A real IPAS project confirms the e64pro blob is byte-for-byte
     # the Theben Dalie64 structure, so project persistence is verified; the bus commissioning
-    # protocol itself has no IPAS capture yet, so it stays unverified and the GUI warns.
+    # protocol itself has no IPAS capture yet.
     DaliProfile(
         "ipas",
         ("M-00EF_A-DA11",),
         7,
         element_size_overrides=((208, 10),),
-        unverified=True,
         backup_blob_base="Dalie64-Backup-Store",
+        property_id_overrides=((212, 213),),
+        supports_extended_templates=True,
     ),
 )
-
-# Signature of the shared P64 chassis in the ``LoadProcedures``: standard LsmLoadImage
-# segments on ObjIdx 1-4 plus one vendor-specific ``LdCtrlWriteProp`` on ObjIdx 7. Any
-# knxprod whose top-level application XML carries exactly this fingerprint speaks the
-# Theben-family DALI property protocol with object_index_base=7.
-_P64_SIGNATURE: frozenset[tuple[str, int]] = frozenset(
-    {
-        ("LdCtrlLoadImageProp", 1),
-        ("LdCtrlLoadImageProp", 2),
-        ("LdCtrlLoadImageProp", 3),
-        ("LdCtrlLoadImageProp", 4),
-        ("LdCtrlWriteProp", 7),
-    }
-)
-_P64_SIGNATURE_PROFILE = DaliProfile(
-    "p64-chassis",
-    (),
-    7,
-    element_size_overrides=((208, 10),),
-    unverified=True,
-    backup_blob_base="Dalie64-Backup-Store",
-)
-_LD_CTRL_OBJIDX_RE = re.compile(r'<(Ld\w+)[^>]+ObjIdx="(\d+)"')
 
 
 def profile_for(
@@ -108,20 +78,9 @@ def profile_for(
 ) -> DaliProfile | None:
     """The Type-A profile for ``app_id``, or ``None`` if it is not a Type-A DALI app.
 
-    When ``application_xml`` is given, its ``LdCtrl*/@ObjIdx`` set is matched against
-    ``_P64_SIGNATURE`` first; a hit returns an anonymous profile (``key="p64-chassis"``)
-    with ``object_index_base=7``. The hardcoded ``PROFILES`` tuple is tried last so that
-    an unknown OEM rebrand of the same hardware is picked up without a new PR.
+    ``application_xml`` is accepted for compatibility but does not select a profile:
+    different families share the same load procedure object indices.
     """
-    if application_xml is not None:
-        xml_text = (
-            application_xml.decode("utf-8", "replace")
-            if isinstance(application_xml, bytes)
-            else application_xml
-        )
-        hits = {(elem, int(idx)) for elem, idx in _LD_CTRL_OBJIDX_RE.findall(xml_text)}
-        if _P64_SIGNATURE.issubset(hits):
-            return _P64_SIGNATURE_PROFILE
     if not app_id:
         return None
     upper = app_id.upper()
@@ -129,3 +88,32 @@ def profile_for(
         if any(upper.startswith(prefix.upper()) for prefix in profile.app_id_prefixes):
             return profile
     return None
+
+
+def is_dali_dca_app(app_id: str | None) -> bool:
+    """Whether ``app_id`` is a Type-A DALI gateway (MDT / Theben) — gates the commissioning tab."""
+    return profile_for(app_id) is not None
+
+
+_SIEMENS_DALI2_APP = re.compile(
+    r"M-0001_A-9A1([BC])-(01|02|03|30)-[0-9A-F]{4}(?:-.*)?$"
+)
+
+
+def siemens_dali2_line_count(app_id: str | None) -> int:
+    """Number of DALI lines for supported application versions, zero for others."""
+    match = _SIEMENS_DALI2_APP.fullmatch(app_id.upper()) if app_id else None
+    return (2 if match[1] == "C" else 1) if match else 0
+
+
+def uses_legacy_identification(app_id: str | None) -> bool:
+    """Whether identification is driven by direct frames and a client timer."""
+    match = _SIEMENS_DALI2_APP.fullmatch(app_id.upper()) if app_id else None
+    return bool(match and match[2] == "01")
+
+
+def supports_color_commands(app_id: str | None) -> bool:
+    """Whether the application supports the gateway's color command service."""
+    return bool(
+        siemens_dali2_line_count(app_id) and not uses_legacy_identification(app_id)
+    )

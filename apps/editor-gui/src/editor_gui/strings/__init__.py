@@ -2059,6 +2059,30 @@ class MenuStrings:
         return _("Check for Updates on Startup")
 
     @property
+    def SETTING_MEMORY_USE(self) -> str:
+        return _("Memory Use")
+
+    @property
+    def SETTING_MEMORY_USE_HINT(self) -> str:
+        return _(
+            "How much stays loaded to switch between devices quickly. Automatic sizes it "
+            "from the memory free at the start; Low suits a small computer such as a "
+            "Raspberry Pi, High a computer with plenty of memory."
+        )
+
+    @property
+    def MEMORY_USE_AUTOMATIC(self) -> str:
+        return _("Automatic")
+
+    @property
+    def MEMORY_USE_LOW(self) -> str:
+        return _("Low")
+
+    @property
+    def MEMORY_USE_HIGH(self) -> str:
+        return _("High")
+
+    @property
     def SETTING_OPEN_LAST_PROJECT(self) -> str:
         return _("Open Last Project on Startup")
 
@@ -2544,6 +2568,18 @@ class _CombinedStrings(BaseStrings, MenuStrings):
     @property
     def EDITOR_ENTRY(self) -> str:
         return _("{kind}: {project}")
+
+    @property
+    def EDITOR_ENTRY_WRITES_BLOCKED(self) -> str:
+        return _("{kind}: {project}, bus writes blocked")
+
+    @property
+    def EDITOR_WRITES_NOT_BLOCKED(self) -> str:
+        return _(
+            "Started now, this editor writes to the bus, unlike an editor above that blocks bus "
+            "writes. To block them in this one too, start it with --no-bus-writes or turn on "
+            "Block Bus Writes in Settings > Connection."
+        )
 
     @property
     def EDITOR_SWITCH(self) -> str:

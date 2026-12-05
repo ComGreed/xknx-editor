@@ -37,6 +37,13 @@ class _Connection:
         self.futures.append(Future())
         return self.futures[-1]
 
+    # why the connection refused the last operation before it started (take_refusal)
+    refusal: str | None = None
+
+    def take_refusal(self) -> str | None:
+        refusal, self.refusal = self.refusal, None
+        return refusal
+
     def restart_device(self, device: Any) -> Future[Any] | None:
         self.calls.append(("restart", device.node_id))
         return self._future() if self.xknx is not None else None
@@ -49,6 +56,13 @@ class _Connection:
         self, device: Any, op: Any, *, channel: int = 0, writes: bool = True
     ) -> Future[Any]:
         self.calls.append(("dali", device.node_id, channel))
+        self.dali_writes.append(writes)
+        return self._future()
+
+    def run_gira_dali(
+        self, device: Any, op: Any, *, writes: bool = False
+    ) -> Future[Any]:
+        self.calls.append(("gira_dali", device.node_id))
         self.dali_writes.append(writes)
         return self._future()
 
@@ -181,6 +195,18 @@ def test_one_channel_is_not_named() -> None:
     assert operation_text(item) == f"{S.EDITOR_TAB_DALI}: {S.DALI_SCAN}"
 
 
+def test_refused_dali_operation_still_notifies_its_panel(monkeypatch):
+    plugin, connection, _ = _plugin()
+    monkeypatch.setattr(connection, "run_dali", lambda *args, **kwargs: None)
+    ended = []
+    plugin._run_dali(
+        SimpleNamespace(node_id=1), None, 0, S.DALI_SCAN, lambda: ended.append(True)
+    )
+    assert ended == [True]
+    assert plugin.program_queue.current is None
+    assert plugin.program_queue.history[0].state is OperationState.FAILED
+
+
 def test_siemens_dali_runs_are_queued_too() -> None:
     plugin, connection, _ = _plugin()
     plugin._run_siemens_dali(
@@ -203,6 +229,25 @@ def test_siemens_dali_runs_are_queued_too() -> None:
     assert connection.calls[1] == ("siemens_dca", 1, b"<DaliDevice/>")
 
 
+def test_gira_dali_runs_are_queued_too() -> None:
+    plugin, connection, _ = _plugin()
+    ended: list[int] = []
+    plugin._run_gira_dali(
+        SimpleNamespace(node_id=1),
+        None,
+        S.SIEMENS_DALI_SCAN_BUS,
+        lambda: ended.append(1),
+    )
+    connection.futures[0].set_result("gira_scan")
+    item = _queue(plugin).history[0]
+    assert (
+        operation_text(item) == f"{S.EDITOR_TAB_GIRA_DALI}: {S.SIEMENS_DALI_SCAN_BUS}"
+    )
+    assert item.result == "gira_scan"
+    assert connection.calls == [("gira_dali", 1)]
+    assert ended == [1]
+
+
 def test_without_a_connection_the_history_says_so() -> None:
     plugin, connection, _ = _plugin()
     connection.xknx = None
@@ -212,6 +257,21 @@ def test_without_a_connection_the_history_says_so() -> None:
         OperationState.FAILED,
         S.SCRIPT_NOT_CONNECTED,
     )
+
+
+def test_a_refused_operation_names_the_reason() -> None:
+    """One the connection refused before it started (e.g. a device that local device access
+    can't reach) has the reason in its history."""
+    plugin, connection, _ = _plugin()
+    connection.refusal = "an older one"
+
+    def refused(device: Any) -> None:
+        connection.refusal = "not 1.1.9"
+
+    connection.restart_device = refused  # type: ignore[method-assign]
+    plugin._restart_device(SimpleNamespace(node_id=1))
+    item = _queue(plugin).history[0]
+    assert (item.state, item.message) == (OperationState.FAILED, "not 1.1.9")
 
 
 def test_a_device_not_in_the_project_is_not_queued() -> None:

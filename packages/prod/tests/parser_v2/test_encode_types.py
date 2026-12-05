@@ -442,6 +442,33 @@ def test_decode_number_outside_its_range_is_not_recovered() -> None:
     assert _decode_value(100, 16, tc, little_endian=False) == "100"
 
 
+def test_decode_signed_number_whose_range_reaches_past_its_size() -> None:
+    # -127..128 in 8 bits: 128 is written as 0x80, which is no -128 of this type.
+    tc = ParameterTypeTypeNumber(
+        size_in_bit=8,
+        type_value=ParameterTypeTypeNumberType.SIGNED_INT,
+        min_inclusive=-127,
+        max_inclusive=128,
+    )
+    raw = _encode_value("128", 8, tc)
+    assert raw == 0x80
+    assert _decode_value(raw, 8, tc, little_endian=False) == "128"
+    assert _decode_value(0x81, 8, tc, little_endian=False) == "-127"
+    assert _decode_value(0x7F, 8, tc, little_endian=False) == "127"
+
+
+def test_decode_signed_number_whose_range_holds_both_readings() -> None:
+    # -128..255 in 8 bits: 0x80 is -128 or 128, both written alike; the signed one is read.
+    tc = ParameterTypeTypeNumber(
+        size_in_bit=8,
+        type_value=ParameterTypeTypeNumberType.SIGNED_INT,
+        min_inclusive=-128,
+        max_inclusive=255,
+    )
+    assert _decode_value(0x80, 8, tc, little_endian=False) == "-128"
+    assert _decode_value(0xFF, 8, tc, little_endian=False) == "-1"
+
+
 def test_decode_float_dpt9() -> None:
     tc = _float(ParameterTypeTypeFloatEncoding.DPT_9)
     raw = _encode_value("21.0", 16, tc)
@@ -643,3 +670,32 @@ def test_read_bits_of_a_large_field() -> None:
     data = bytes(range(256)) * 512
     assert _read_bits(data, 0, 0, len(data) * 8) == int.from_bytes(data, "big")
     assert _read_bits(data, 1, 4, 12) == 0x102
+
+
+def _write_bits_bit_by_bit(
+    buf: bytearray, offset: int, bit_offset: int, size: int, value: int
+) -> None:
+    """How a field was written before it was written by the octet: bit by bit."""
+    start = offset * 8 + bit_offset
+    for i in range(size):
+        pos = start + i
+        bit_mask = 1 << (7 - pos % 8)
+        if (value >> (size - 1 - i)) & 1:
+            buf[pos // 8] |= bit_mask
+        else:
+            buf[pos // 8] &= ~bit_mask
+
+
+def test_a_field_is_written_as_bit_by_bit() -> None:
+    import random
+
+    rng = random.Random(7)
+    for _ in range(3000):
+        offset, bit_offset = rng.randrange(4), rng.randrange(8)
+        size = rng.choice([0, 1, 2, 3, 5, 7, 8, 9, 13, 16, 24, 31, 32, 40])
+        value = rng.randrange(-(1 << 40), 1 << 41)
+        seed = bytes(rng.randrange(256) for _ in range(12))
+        written, expected = bytearray(seed), bytearray(seed)
+        _write_bits(written, offset, bit_offset, size, value)
+        _write_bits_bit_by_bit(expected, offset, bit_offset, size, value)
+        assert written == expected, (offset, bit_offset, size, value)

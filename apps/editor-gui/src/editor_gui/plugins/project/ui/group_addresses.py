@@ -5,6 +5,7 @@ create / rename / delete group addresses and groups (context menus + modals, mir
 Topology panel); a secured group address, and a group whose Security is on, shows the KNX Data
 Secure shield. Address, data type and security are changed in the details."""
 
+import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -37,6 +38,7 @@ from editor_gui.plugins.project.ui.paste_special import (
     handle_row_keys,
     render_copy_group_address_item,
     render_copy_item,
+    render_copy_name_path_items,
     render_delete_item,
 )
 from editor_gui.plugins.project.ui.tree_drag import Dragged, drag_source, drop_target
@@ -50,7 +52,7 @@ from editor_gui.widgets.description import (
 )
 from editor_gui.widgets.dialog import begin_dialog, dialog_buttons, end_dialog
 from editor_gui.widgets.dpi import px
-from editor_gui.widgets.dpt_value import GroupValueBus
+from editor_gui.widgets.dpt_value import GroupValueBus, dpt_label
 from editor_gui.widgets.filter_box import filter_box
 from editor_gui.widgets.flow import button_width, same_line_if_fits
 from editor_gui.widgets.tables import begin_data_table, table_header, table_header_menu
@@ -87,6 +89,8 @@ _FREE_RANGE_CAPACITY = 1024
 # Accent colour for the last value a group address was seen carrying on the bus, as (on dark
 # themes, on light themes).
 _LIVE_COLOR = (imgui.ImVec4(0.45, 0.7, 0.9, 1.0), imgui.ImVec4(0.1, 0.38, 0.7, 1.0))
+# Most linked objects a group address's hover tooltip lists before trailing off with an ellipsis.
+_HOVER_OBJECT_LIMIT = 20
 
 
 def _address_room(group: "GroupRangeInfo") -> int:
@@ -138,6 +142,15 @@ def has_group_addresses(tree: "list[GroupRangeInfo]") -> bool:
             return True
         stack.extend(each.children)
     return False
+
+
+def range_ga_texts(node: "GroupRangeInfo") -> list[str]:
+    """Every group address under ``node`` (its own and its descendants'), as printed text,
+    in tree order."""
+    texts = [ga.text for ga in node.group_addresses]
+    for child in node.children:
+        texts.extend(range_ga_texts(child))
+    return texts
 
 
 def used_addresses(tree: "list[GroupRangeInfo]") -> set[int]:
@@ -231,6 +244,9 @@ class GroupAddressesPanel:
         paste_dialog: PasteSpecialDialog | None = None,
         on_create_free_range: Callable[[int | None, str, int, int], object]
         | None = None,
+        read_gap: float = 0.1,
+        clock: Callable[[], float] = time.monotonic,
+        get_project_generation: Callable[[], int] = lambda: 0,
     ) -> None:
         """``on_create_range`` adds a main group (parent None) or a middle group below a main
         group, with a name and a number (None: the next free one), giving its id or None;
@@ -259,6 +275,10 @@ class GroupAddressesPanel:
         # group address is selected again.
         self._selected_range_id: int | None = None
         self._get_assignments_for_ga = get_assignments_for_ga
+        # The linked objects of the group address under the pointer, cached by its id so the hover
+        # tooltip reads them once per hovered row, not every frame (the getter is a DB query).
+        self._hover_ga_id: int | None = None
+        self._hover_objects: list[str] = []
         self._get_devices = get_devices
         self._on_remove_ga = on_remove_ga
         self._on_create_range = on_create_range
@@ -291,12 +311,21 @@ class GroupAddressesPanel:
         self._group_value = (
             GroupValueActions(bus, "ga_write_value") if bus is not None else None
         )
+        # Reading a whole group sends one GroupValueRead at a time, ``read_gap`` seconds apart,
+        # so a group of dozens of addresses does not flood the bus (each read draws a response).
+        self._read_gap = read_gap
+        self._clock = clock
+        self._get_project_generation = get_project_generation
+        self._read_project_generation = 0
+        self._pending_reads: list[str] = []
+        self._next_read_at = 0.0
         # Group-range (folder) modal state.
         self._popup_range_id: int = 0
         self._open_delete_range = False
 
     def render(self) -> None:
         tree = self._get_range_tree()
+        self._pump_reads()
 
         # Adopt an externally requested selection (Health navigation) once, before drawing.
         if self._take_requested_ga is not None:
@@ -648,6 +677,7 @@ class GroupAddressesPanel:
             clicked = row_selectable(
                 f"{name}##ga{ga.id}", selected, imgui.SelectableFlags_.allow_overlap
             )[0]
+            hovered = imgui.is_item_hovered()
             if clicked or keyboard_moved_here():
                 self._selected_ga_id = ga.id
                 self._selected_range_id = None
@@ -669,12 +699,14 @@ class GroupAddressesPanel:
             left = imgui.get_item_rect_min().x - row_x
             if ga.data_secure:
                 # The KNX Data Secure shield right after the name, as after a secure device.
-                secure_icon(x=left + end + spacing)
+                if secure_icon(x=left + end + spacing):
+                    hovered = False
                 end += spacing + secure_icon_width()
             # Its description: a short one inline, a longer one behind the note icon.
             description = (ga.description or "").strip()
             if description and shows_description_icon(description):
-                description_icon(description, x=left + end + spacing)
+                if description_icon(description, x=left + end + spacing):
+                    hovered = False
                 end += spacing + description_icon_width()
             elif description:
                 with same_row():
@@ -692,9 +724,18 @@ class GroupAddressesPanel:
                     imgui.set_cursor_pos_x(end + spacing * 3.0)
                     imgui.text_colored(themed(*_LIVE_COLOR), value_text)
                 if imgui.is_item_hovered():
+                    hovered = False
                     imgui.set_tooltip(
                         f"{value_text}\n{value_time}" if value_time else value_text
                     )
+            if hovered:
+                lines: list[str] = []
+                dpt = dpt_label(ga.datapoint_type)
+                if dpt:
+                    lines.append(dpt)
+                lines.extend(self._hover_object_lines(ga.id))
+                if lines:
+                    imgui.set_tooltip("\n".join(lines))
 
     @staticmethod
     def _ga_matches(ga: object, flt: str) -> bool:
@@ -712,6 +753,29 @@ class GroupAddressesPanel:
             return True
         return any(self._range_contains_ga(child, ga_id) for child in node.children)
 
+    def _name_path(
+        self, *, ga_id: int | None = None, range_id: int | None = None
+    ) -> str:
+        """The "/"-joined names from the top group down to a group address or a group range
+        (empty names skipped); "" when not found. Walked on demand (only a context menu asks)."""
+
+        def walk(nodes: "list[GroupRangeInfo]", prefix: list[str]) -> list[str] | None:
+            for node in nodes:
+                here = [*prefix, node.name]
+                if range_id is not None and node.id == range_id:
+                    return here
+                if ga_id is not None:
+                    for ga in node.group_addresses:
+                        if ga.id == ga_id:
+                            return [*here, ga.name]
+                found = walk(node.children, here)
+                if found is not None:
+                    return found
+            return None
+
+        chain = walk(self._get_range_tree(), [])
+        return "/".join(part for part in chain if part) if chain else ""
+
     def _render_ga_context_menu(self, ga: object, group: "GroupRangeInfo") -> None:
         """The menu of a group address in ``group``: what is pasted on it goes into its
         group."""
@@ -722,6 +786,10 @@ class GroupAddressesPanel:
         # Copy / Cut / Paste and "Delete".
         self._render_move_ga_menu(ga.id)  # type: ignore[attr-defined]
         render_copy_group_address_item(getattr(ga, "text", "") or "")
+        render_copy_name_path_items(
+            getattr(ga, "name", "") or "",
+            self._name_path(ga_id=ga.id),  # type: ignore[attr-defined]
+        )
         if self._group_value is not None:
             imgui.separator()
             self._group_value.render_menu_items(
@@ -855,10 +923,21 @@ class GroupAddressesPanel:
         )
 
     def _render_range_context_menu(self, node: "GroupRangeInfo", is_root: bool) -> None:
-        if self._on_create_range is None and self._on_remove_range is None:
-            return  # folder editing disabled
+        editing = self._on_create_range is not None or self._on_remove_range is not None
+        # Open the menu when it would hold something: editing, reading the values, or a name
+        # to copy (an unnamed folder with nothing to do gets no empty popup).
+        if not (editing or self._group_value is not None or node.name):
+            return
         if not context_menu(f"##gr_ctx_{node.id}"):
             return
+        # Copy the group's name or its full path, then read its values from the bus.
+        head = render_copy_name_path_items(node.name, self._name_path(range_id=node.id))
+        head = self._render_range_read_item(node) or head
+        if not editing:
+            imgui.end_popup()
+            return
+        if head:
+            imgui.separator()
         # Group addresses live in middle groups (ThreeLevel) or main groups (TwoLevel).
         if not (is_root and self._middle_enabled()) and add_menu_item(
             S.GA_ADD_GROUP_ADDRESSES, no_room(_address_room(node))
@@ -896,6 +975,42 @@ class GroupAddressesPanel:
             if render_delete_item():
                 self._ask_delete_range(node.id)
         imgui.end_popup()
+
+    def _render_range_read_item(self, node: "GroupRangeInfo") -> bool:
+        """ "Read Values": read every group address in this group (its own and its descendants')
+        from the bus, one at a time so the group does not flood it. Shown only when a bus
+        connection is wired; returns whether it was shown."""
+        if self._group_value is None:
+            return False
+        addresses = range_ga_texts(node)
+        connected = self._group_value.connected()
+        if imgui.menu_item(S.GA_READ_VALUES, "", False, connected and bool(addresses))[
+            0
+        ]:
+            self._pending_reads = addresses
+            self._read_project_generation = self._get_project_generation()
+            self._next_read_at = 0.0  # send the first at once
+        if not connected:
+            imgui.set_item_tooltip(S.GA_NOT_CONNECTED)
+        return True
+
+    def _pump_reads(self) -> None:
+        """Send the next queued group-address read once its gap has passed (see "Read Values");
+        a lost connection or project change drops the rest."""
+        if not self._pending_reads:
+            return
+        if (
+            self._group_value is None
+            or not self._group_value.connected()
+            or self._read_project_generation != self._get_project_generation()
+        ):
+            self._pending_reads = []
+            return
+        now = self._clock()
+        if now < self._next_read_at:
+            return
+        self._group_value.read(self._pending_reads.pop(0))
+        self._next_read_at = now + self._read_gap
 
     def _style(self) -> "GroupAddressStyle":
         from xknxeditor.proj.core.addressing import GroupAddressStyle
@@ -1309,6 +1424,30 @@ class GroupAddressesPanel:
                 if imgui.is_item_hovered():
                     imgui.set_tooltip(S.GA_COL_SENDING_TOOLTIP)
         imgui.end_table()
+
+    def _hover_object_lines(self, ga_id: int) -> list[str]:
+        """The group address's linked objects as ``device — object`` lines (sending ones marked),
+        cached per hovered id so the DB-backed getter runs once per hovered row, not every frame."""
+        if ga_id == self._hover_ga_id:
+            return self._hover_objects
+        names = self._com_object_names()
+        unknown = (len(names), 0)
+        assignments = sorted(
+            self._get_assignments_for_ga(ga_id),
+            key=lambda a: (
+                names[a.com_object_id][3] if a.com_object_id in names else unknown
+            ),
+        )
+        lines: list[str] = []
+        for a in assignments[:_HOVER_OBJECT_LIMIT]:
+            entry = names.get(a.com_object_id)
+            device_label, co_name = (entry[0], entry[1]) if entry else ("?", "?")
+            marker = "» " if a.is_sending else ""
+            lines.append(f"{marker}{device_label}  —  {co_name}")
+        if len(assignments) > _HOVER_OBJECT_LIMIT:
+            lines.append("…")
+        self._hover_ga_id, self._hover_objects = ga_id, lines
+        return lines
 
     def _com_object_names(self) -> dict[int, tuple[str, str, int, tuple[int, int]]]:
         """Per com-object db id: device label, object name, device node id and the row's sort

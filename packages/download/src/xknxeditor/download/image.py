@@ -31,7 +31,7 @@ from xknxeditor.namespaces.intermediate.resource_name_t import ResourceName
 from xknxeditor.prod import Application
 from xknxeditor.prod.errors import EncodingError
 
-from .errors import ImageError
+from .errors import DownloadError, ImageError
 from .factory_image import FactoryImage, FactoryLocation
 from .merge import (
     device_mask_version,
@@ -45,6 +45,7 @@ from .project_data import (
     com_object_instance_refs_from_device,
     module_instances_from_device,
     parameter_instance_refs_from_device,
+    with_sending_links,
 )
 from .resources import (
     bcu1_association_table,
@@ -715,12 +716,15 @@ def build_image(
     if ui is None and device is not None:
         from xknxeditor.prod.parser_v2.dynamic import DynamicUI
 
+        program, tree_builder, program_pin = application.resolved(pin=True)
         ui = DynamicUI(
-            application.program,
+            program,
             parameter_instance_refs=parameter_instance_refs_from_device(device),
             module_instances=module_instances_from_device(device),
             com_object_instance_refs=com_object_instance_refs_from_device(device),
             project_code_page=project_code_page,
+            tree_builder=tree_builder,
+            program_pin=program_pin,
         )
     elif ui is None:
         ui = application.dynamic_ui()
@@ -728,8 +732,8 @@ def build_image(
             # No parameters (e.g. an interface): nothing to encode, the procedure still loads it.
             from xknxeditor.prod.parser_v2.dynamic import DynamicUI
 
-            program, tree_builder = application.resolved()
-            ui = DynamicUI(program, tree_builder=tree_builder)
+            program, tree_builder, program_pin = application.resolved(pin=True)
+            ui = DynamicUI(program, tree_builder=tree_builder, program_pin=program_pin)
         ui.project_code_page = project_code_page
 
     if parameter_values:
@@ -830,6 +834,7 @@ def build_image(
     tables: PropertyTables | None = None
     moved: MovedTables | None = None
     table_memory: list[tuple[int, int]] = []
+    first_group_object_number = 0
     if group_communication is not None:
         static = application.program.static
         # Tables in a relative segment live in their objects' relative memory, as without
@@ -844,6 +849,7 @@ def build_image(
         )
         mask_version = device_mask_version(application)
         if property_group_tables(mask_version):
+            first_group_object_number = 1
             tables = _group_communication_properties(
                 application, ui, group_communication, factory_image
             )
@@ -866,6 +872,7 @@ def build_image(
             table_memory.extend(table_ranges(group_tables.segments))
             moved = group_tables.moved
         else:
+            first_group_object_number = 1
             relative_segments.extend(
                 _group_communication_relative_segments(
                     application, ui, group_communication, factory_image
@@ -894,7 +901,9 @@ def build_image(
         group_communication.filter_table if group_communication is not None else None
     )
     security = (
-        _security_tables(application, ui, group_communication)
+        _security_tables(
+            application, ui, group_communication, first_group_object_number
+        )
         if group_communication is not None and group_communication.security is not None
         else None
     )
@@ -1171,8 +1180,47 @@ def group_table_bits(application: Application, ui: DynamicUI) -> dict[int, int]:
     }
 
 
+def written_octets(application: Application, ui: DynamicUI) -> dict[str, bytes]:
+    """The octets of each absolute code segment (by segment id, ``0xFF`` for each octet
+    written) a full download of ``ui`` writes: what its active parameters encode, the
+    segment's data where the download initializes the segment with it (not in the segment
+    of a group object table, nor past the data or outside its mask, see
+    :func:`build_image`), and the group communication tables. The device keeps what it held
+    in the others (what an earlier download wrote there). Built without links: a download
+    with links writes longer address and association tables. Empty when the image does not
+    build; user memory (an address space of its own) is left out."""
+    code = application.program.static.code
+    if code is None or not code.absolute_segment:
+        return {}
+    try:
+        image = build_image(
+            application,
+            ui=ui,
+            group_communication=GroupCommunication(device_address=0, links=()),
+        )
+    except (DownloadError, EncodingError, ValueError):
+        return {}
+    bases, sizes = ui.segment_base_addrs(), ui.segment_sizes()
+    written: dict[str, bytes] = {}
+    for segment in code.absolute_segment:
+        base = bases.get(segment.id)
+        size = sizes.get(segment.id, 0)
+        if segment.user_memory or base is None or not size:
+            continue
+        mask = bytearray(size)
+        for address, data in (
+            image.masked_writes(base, size, include_initialized=True) or []
+        ):
+            mask[address - base : address - base + len(data)] = b"\xff" * len(data)
+        written[segment.id] = bytes(mask)
+    return written
+
+
 def _security_tables(
-    application: Application, ui: DynamicUI, gc: GroupCommunication
+    application: Application,
+    ui: DynamicUI,
+    gc: GroupCommunication,
+    first_group_object_number: int,
 ) -> SecurityTables | None:
     """The security tables for the address table the download writes: the same active links,
     so a group key refers to the index its group address gets there."""
@@ -1191,6 +1239,7 @@ def _security_tables(
         group_addresses,
         [(link.group_address, number_of[link.com_object_ref_id]) for link in links],
         gc.security,
+        first_group_object_number=first_group_object_number,
     )
     if tables is not None:
         _validate_security_capacity(application, tables)
@@ -1563,20 +1612,6 @@ _GROUP_ADDRESSES = _ADDRESS_TABLE + 3
 _CHECKSUM_SEGMENT = 0x80
 
 
-def _with_sending_link(links: Sequence[GroupObjectLink]) -> list[GroupObjectLink]:
-    """``links`` with the first link of each object that has links but no sending one marked
-    as its sending link: a linked group object always sends on one of its group addresses,
-    which takes the object's own slot in the association list."""
-    sending = {link.com_object_ref_id for link in links if link.sending}
-    out: list[GroupObjectLink] = []
-    for link in links:
-        if link.com_object_ref_id not in sending:
-            sending.add(link.com_object_ref_id)
-            link = replace(link, sending=True)
-        out.append(link)
-    return out
-
-
 def _bcu_group_tables(
     application: Application,
     base_addresses: Mapping[str, int],
@@ -1612,9 +1647,7 @@ def _bcu_group_tables(
             number_of[link.com_object_ref_id],
             sending=link.sending,
         )
-        for link in _with_sending_link(
-            sorted(links, key=lambda link: number_of[link.com_object_ref_id])
-        )
+        for link in sorted(links, key=lambda link: number_of[link.com_object_ref_id])
     ]
     if system1 or not easy:
         associations = association_slots(associations, object_count)
@@ -2165,7 +2198,7 @@ def _active_links(
             enabled = link.com_object_ref_id in active
         if enabled:
             result.append(link)
-    return result
+    return with_sending_links(result)
 
 
 def _validate_table_capacity(

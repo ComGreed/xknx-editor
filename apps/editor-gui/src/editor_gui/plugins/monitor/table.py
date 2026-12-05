@@ -22,6 +22,7 @@ from editor_gui.plugins.monitor.formatting import (
     COLUMNS,
     PRINT_COLUMNS,
     PRINT_WEIGHTS,
+    Column,
     ProjectIndex,
     format_cells,
     record_cells,
@@ -41,6 +42,7 @@ from editor_gui.widgets.filter_box import filter_box
 from editor_gui.widgets.flow import button_width, same_line_if_fits, text_width
 from editor_gui.widgets.tables import (
     begin_data_table,
+    columns_width,
     data_table_headers,
     row_selectable,
 )
@@ -65,6 +67,9 @@ _FILTER_BUDGET = 0.008
 # Narrowest the filter box gets beside the Compact/Extend toggle, at 100 % scaling; else the
 # toggle goes below it.
 _NARROW_FILTER = 160.0
+# Narrowest the value of a telegram gets in the compact set, at 100 % scaling; with less room
+# the table scrolls sideways.
+_VALUE_MIN_WIDTH = 240.0
 # The rows of records that are no telegram, and of telegrams with flags.
 _EVENT_COLOR = imgui.ImVec4(0.55, 0.7, 0.95, 1.0)
 _FLAGGED_COLOR = imgui.ImVec4(0.95, 0.6, 0.15, 1.0)
@@ -355,9 +360,16 @@ class TelegramView:
             self._copy()
         if self.kind is MonitorKind.GROUP:
             replaying = self._service.replaying
-            can_replay = not replaying and self._service.is_connected() and has_records
+            # nothing is replayed through local device access: its reason as the hint
+            local = self._service.local_device_reason()
+            can_replay = (
+                not replaying
+                and not local
+                and self._service.is_connected()
+                and has_records
+            )
             if self._icon_button(
-                ICON_REPLAY, S.TOOL_REPLAY, S.TOOL_REPLAY_HINT, can_replay
+                ICON_REPLAY, S.TOOL_REPLAY, local or S.TOOL_REPLAY_HINT, can_replay
             ):
                 self._replay()
             if self._icon_button(
@@ -437,6 +449,14 @@ class TelegramView:
         error = self._connection.busmonitor_error
         if error == "routing":
             return S.BUSMON_UNSUPPORTED_CONNECTION
+        if error == "local_device":
+            from editor_gui.plugins.connection.strings import S as connection_strings
+
+            local = self._connection.local_device
+            return connection_strings.LOCAL_DEVICE_NO_BUS_MONITOR.format(
+                local=(local.address if local is not None else None)
+                or connection_strings.LOCAL_DEVICE_ADDRESS_UNKNOWN
+            )
         text = {
             "unsupported": S.BUSMON_UNSUPPORTED,
             "busy": S.BUSMON_BUSY,
@@ -444,6 +464,17 @@ class TelegramView:
         return f"{text} {S.BUSMON_RESTORED}"
 
     # --- table -----------------------------------------------------------
+
+    @staticmethod
+    def _column_width(column: Column) -> float:
+        """The width of a fixed column: its own, or as wide as the regional formats make the
+        time and date."""
+        width = px(column.width)
+        sample = sample_text(column.key)
+        if sample:
+            padding = imgui.get_style().cell_padding.x * 2
+            width = max(width, imgui.calc_text_size(sample).x + padding)
+        return width
 
     def _render_table(self, index: ProjectIndex) -> None:
         extended = self._extended
@@ -464,7 +495,21 @@ class TelegramView:
         # the rest of the width, so the columns end at the panel's edge.
         if extended:
             flags |= imgui.TableFlags_.scroll_x
-        if not begin_data_table(table_id, len(COLUMNS), flags):
+        widths = [self._column_width(column) for column in COLUMNS]
+        # In the compact set the value takes the rest of the width, at least this much; with less
+        # room the table scrolls sideways through the columns shown on the frame before.
+        needed = (
+            0.0
+            if extended
+            else columns_width(
+                [
+                    px(_VALUE_MIN_WIDTH) if COLUMNS[i].key == "info" else widths[i]
+                    for i in self._enabled_columns
+                    if i < len(COLUMNS)
+                ]
+            )
+        )
+        if not begin_data_table(table_id, len(COLUMNS), flags, needed_width=needed):
             return
         imgui.table_setup_scroll_freeze(0, 1)
         for i, column in enumerate(COLUMNS):
@@ -477,15 +522,11 @@ class TelegramView:
             hide = not extended and i not in _SIMPLE_COLUMNS[self.kind]
             if hide:
                 column_flags |= imgui.TableColumnFlags_.default_hide
-            if column_flags & imgui.TableColumnFlags_.width_stretch:
-                width = 1.0
-            else:
-                width = px(column.width)
-                # The time and date are as wide as the regional formats make them.
-                sample = sample_text(column.key)
-                if sample:
-                    padding = imgui.get_style().cell_padding.x * 2
-                    width = max(width, imgui.calc_text_size(sample).x + padding)
+            width = (
+                1.0
+                if column_flags & imgui.TableColumnFlags_.width_stretch
+                else widths[i]
+            )
             imgui.table_setup_column(column.label, column_flags, width)
         data_table_headers()
         self._enabled_columns = [
@@ -612,7 +653,9 @@ class TelegramView:
             self._service.start(self.kind)
             return
         if not self._connection.busmonitor_supported():
-            self._connection.busmonitor_error = "routing"
+            self._connection.busmonitor_error = (
+                self._connection.busmonitor_unsupported_error()
+            )
             return
         self._question = _Question(
             S.BUSMON_CONFIRM_TITLE,
@@ -715,7 +758,10 @@ class TelegramView:
                 )
             )
         if plan.refused:
-            messages.append(S.REPLAY_PROTECTED)
+            local = self._service.local_device_reason()
+            messages.append(
+                plan.refused if local and plan.refused == local else S.REPLAY_PROTECTED
+            )
         elif not plan.items:
             messages.append(S.REPLAY_NOTHING)
         self._message = (". ".join(messages), True) if messages else None

@@ -113,6 +113,21 @@ def test_the_editor_style_keeps_an_adjusted_rounding(
     assert style.tab_close_button_min_width_unselected > 1e20
 
 
+@pytest.mark.parametrize("factor", [1.0, 1.25, 1.75])
+def test_imgui_close_buttons_on_tabs_stay_hidden_when_sizes_are_scaled(
+    context: None, monkeypatch: pytest.MonkeyPatch, factor: float
+) -> None:
+    """Hello ImGui scales all sizes by the DPI factor; imgui truncates the minimum widths to
+    an int unless they are FLT_MAX, and a huge float then turns negative (always visible), so
+    a second cross showed beside the one ``dock_menus`` draws."""
+    _use_theme(monkeypatch, hello_imgui.ImGuiThemeTweaks())
+    theme.apply_style()
+    style = imgui.get_style()
+    style.scale_all_sizes(factor)
+    assert style.tab_close_button_min_width_selected > 1e20
+    assert style.tab_close_button_min_width_unselected > 1e20
+
+
 @pytest.mark.parametrize("applied", [theme.LIGHT_THEME, theme.DARK_THEME])
 def test_lines_that_resize_light_up_as_the_splitters_between_docked_windows(
     context: None, monkeypatch: pytest.MonkeyPatch, applied: hello_imgui.ImGuiTheme_
@@ -247,6 +262,44 @@ def test_other_themes_keep_their_own_choice_colors(
     _use_theme(monkeypatch, hello_imgui.ImGuiThemeTweaks(), applied)
     theme.apply_style()
     assert choice_colors() is None
+
+
+@pytest.mark.parametrize(
+    ("applied", "own"),
+    [
+        (hello_imgui.ImGuiTheme_.microsoft_style, True),
+        (hello_imgui.ImGuiTheme_.white_is_white, False),
+        (hello_imgui.ImGuiTheme_.darcula_darker, False),
+    ],
+)
+def test_microsoft_style_has_the_box_colors_of_windows_dialogs(
+    context: None,
+    monkeypatch: pytest.MonkeyPatch,
+    applied: hello_imgui.ImGuiTheme_,
+    own: bool,
+) -> None:
+    from editor_gui.widgets.hint_colors import hint_colors
+
+    hello_imgui.apply_theme(applied)
+    _use_theme(monkeypatch, hello_imgui.ImGuiThemeTweaks(), applied)
+    theme.apply_style()
+    colors = hint_colors()
+    if not own:
+        # the border's color tinting the page
+        assert colors is None
+        return
+    assert colors is not None
+    info, error = colors.info, colors.error
+    assert [_hex(c) for c in (info.border, info.fill, info.icon)] == [
+        "#3E78B3",
+        "#E9F1F7",
+        "#3794C2",
+    ]
+    assert [_hex(c) for c in (error.border, error.fill, error.icon)] == [
+        "#C75150",
+        "#F0DEDE",
+        "#CC4B32",
+    ]
 
 
 @pytest.mark.usefixtures("context")

@@ -1477,6 +1477,25 @@ async def test_authorize_runs_when_levels_positive() -> None:
     assert manager.device.authorize_keys == [0xFFFFFFFF]
 
 
+@pytest.mark.parametrize(
+    ("app_id", "mask", "swapped"),
+    [
+        ("M-0001_A-1234-10-ABCD", "MV-07B0", True),
+        ("M-0001_A-1234-10-ABCD", "MV-0705", False),
+        ("M-0002_A-1234-10-ABCD", "MV-07B0", False),
+    ],
+)
+def test_the_devices_that_may_take_the_key_swapped(
+    app_id: str, mask: str, swapped: bool
+) -> None:
+    from xknxeditor.download.procedure import swapped_access_key
+
+    application = SimpleNamespace(
+        id=app_id, program=SimpleNamespace(mask_version=mask), load_procedures=None
+    )
+    assert swapped_access_key(cast("Application", application)) is swapped
+
+
 async def test_authorize_skipped_when_levels_zero() -> None:
     runner, manager = _managed_runner(
         LdCtrlLoad(obj_type=_ADDRESS_TABLE_TYPE, occurrence=0),
@@ -2066,6 +2085,53 @@ async def test_a_parameters_download_writes_the_application_segment_of_a_memory_
     await runner.run()
 
     assert device.memory == {0x4B21: 0xBB}
+
+
+@pytest.mark.parametrize(
+    ("scope", "written"),
+    [
+        (DownloadScope.FULL, {0x4B20: 0xAA, 0x4B21: 0xBB, 0x4B22: 0xCC, 0x4B23: 0xDD}),
+        (
+            DownloadScope.PARAMETERS,
+            {0x4B20: 0xAA, 0x4B21: 0xBB, 0x4B22: 0xCC, 0x4B23: 0xDD},
+        ),
+        (DownloadScope.GROUP_COMMUNICATION, {}),
+    ],
+)
+async def test_a_group_communication_download_leaves_a_parameter_segment_allocated_again(
+    scope: DownloadScope, written: dict[int, int]
+) -> None:
+    """A product procedure that applies to partial downloads as well allocates the
+    parameters' segment again in every one (M-0234 on MV-0705: LSM 0). On a memory-mapped
+    mask the segment's code seed goes with the parameters: a download of the group
+    communication alone writes neither, the device keeps its parameters."""
+    control = _abs_segment_control()
+    control.lsm_idx = 0
+    application = _m112_application(control)
+    image = DownloadImage(
+        segments=(
+            MemorySegment(
+                address=0x4B20,
+                data=b"\xaa\xbb\xcc\xdd",
+                mask=b"\x00\xff\x00\x00",
+                initialized_mask=b"\xff\xff\xff\xff",
+            ),
+        ),
+        properties=(),
+    )
+    device = _device()
+    runner = LoadProcedureRunner(
+        application,
+        image,
+        DeviceProgrammer(device),
+        controls=[control],
+        scope=scope,
+        object_types={0: 0},
+    )
+
+    await runner.run()
+
+    assert {a: v for a, v in device.memory.items() if 0x4B20 <= a < 0x4B24} == written
 
 
 @pytest.mark.parametrize(

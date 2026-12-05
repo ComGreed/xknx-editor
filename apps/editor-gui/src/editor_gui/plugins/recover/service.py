@@ -14,7 +14,7 @@ import re
 import threading
 from concurrent.futures import Future
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from editor_gui.plugins.recover.matching import (
     CatalogCandidate,
@@ -37,6 +37,9 @@ from xknxeditor.recover import (
 from xknxeditor.recover.recover import com_object_ref_by_number, seed_dynamic_ui
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from editor_gui.device import Device
     from editor_gui.plugins.base import Logger, PluginAPI
     from xknxeditor.download.factory_image import FactoryImage
     from xknxeditor.prod import Application
@@ -225,6 +228,18 @@ class RecoverService:
             or (self._search is not None and not self._search.done())
         )
 
+    def _refused_on_local_device(self, targets: list[RecoverEntry]) -> bool:
+        """Refuse reading back devices other than the USB interface's own one while the
+        connection reaches only that (the reason is the window's error)."""
+        reason = self._api.connection.local_device_refusal(
+            *(entry.address for entry in targets)
+        )
+        if reason is None:
+            return False
+        self.error = reason
+        self._api.connection.refuse("recover", reason)
+        return True
+
     def _cancelled(self) -> bool:
         """Whether Stop was pressed: a running search ends with its result so far."""
         return self._cancel
@@ -238,6 +253,11 @@ class RecoverService:
     def start_scan(self, start: str, end: str) -> None:
         """Scan ``[start, end]`` and identify each responder against the catalog."""
         if self.busy or not self.connected():
+            return
+        # Only the own device while the connection reaches a USB interface's own device.
+        if reason := self._api.connection.local_device_range_refusal(start, end):
+            self.error = reason
+            self._api.connection.refuse("recover", reason)
             return
         # Take the single bus-operation slot so a program/test cannot run on the
         # same tunnel at the same time (and vice versa).
@@ -382,6 +402,8 @@ class RecoverService:
         targets = [e for e in self.entries if e.selected and e.recoverable]
         if not targets:
             return
+        if self._refused_on_local_device(targets):
+            return
         if not self._api.connection.begin_operation("recover", "read-back"):
             self.error = "A bus operation is already running"
             return
@@ -410,7 +432,7 @@ class RecoverService:
             self.recover_done = done
             self.recover_stage = ""
             try:
-                from editor_gui.plugin_providers import device_reader
+                from editor_gui.plugins.recover import dali
                 from editor_gui.plugins.recover.mdt import (
                     addin_reader,
                     editable_parameter_refs,
@@ -419,13 +441,13 @@ class RecoverService:
 
                 # A device configured through a manufacturer's plug-in keeps that
                 # configuration of its own: it is read as well.
-                reader = device_reader(entry.application)
                 entry.recovered = await recover_device_at(
                     xknx,
                     entry.address,
                     entry.application,
-                    native_read=reader.read_device if reader is not None else None,
-                    addin_read=addin_reader(entry.application.id),
+                    native_read=self._native_reader(entry),
+                    addin_read=dali.addin_reader(entry.application)
+                    or addin_reader(entry.application.id),
                     editable_parameter_refs=editable_parameter_refs(entry.application),
                     parameter_candidates=parameter_candidates(entry.application),
                     interface_max_apdu_length=self._api.connection.interface_max_apdu_length,
@@ -741,6 +763,8 @@ class RecoverService:
         targets = self.chosen()
         if not targets:
             return
+        if self._refused_on_local_device(targets):
+            return
         if not self._api.connection.begin_operation("recover", "verify"):
             self.error = "A bus operation is already running"
             return
@@ -801,6 +825,30 @@ class RecoverService:
             return parse_factory_image(data.image if data is not None else None)
         except FactoryImageError:
             return None
+
+    def _native_reader(
+        self, entry: RecoverEntry
+    ) -> Callable[[Any], Awaitable[object]] | None:
+        """What reads the configuration a device of ``entry``'s product keeps of a
+        manufacturer's plug-in off it; None for a product without one."""
+        from types import SimpleNamespace
+
+        from editor_gui.plugin_providers import device_reader
+
+        reader = device_reader(entry.application)
+        if reader is None:
+            return None
+        program_ref = entry.hardware2program_ref_id
+        product = cast(
+            "Device",
+            SimpleNamespace(
+                app=entry.application,
+                binary_data=(),
+                order_number="",
+                plugin_baggage=self._api.project.plugin_baggage_source(program_ref),
+            ),
+        )
+        return lambda programmer: reader.read_device(programmer, product)
 
     def import_snapshot(self, text: str, name: str) -> int:
         """Take the devices of a snapshot (see ``snapshot_text``) as read: each is matched
@@ -1303,10 +1351,40 @@ class RecoverService:
                     )
                 if device_id is None or device is None:
                     raise RuntimeError(f"{entry.address} was not added")
+                from editor_gui.plugins.recover import siemens, siemens_dali2
+                from xknxeditor.dali.profiles import profile_for as dali_profile
                 from xknxeditor.vendor.mdt import profile_for_application
 
                 mdt_refs = None
-                if recovered.addin_data or profile_for_application(application.id):
+                if (
+                    (
+                        siemens.supports(application.id)
+                        or siemens_dali2.supports(application.id)
+                    )
+                    and not recovered.addin_data
+                    and self._log is not None
+                ):
+                    self._log.warning(
+                        "recovery snapshot contains no Siemens DALI configuration",
+                        address=entry.address,
+                    )
+                if siemens.supports(application.id):
+                    siemens.apply_recovered(project, device, recovered)
+                    device = project.find_device_by_node_id(device_id) or device
+                elif siemens_dali2.supports(application.id):
+                    siemens_dali2.apply_recovered(project, device, recovered)
+                    device = project.find_device_by_node_id(device_id) or device
+                elif dali_profile(application.id) is not None:
+                    from editor_gui.plugins.recover.dali import apply_recovered
+
+                    if not recovered.addin_data and self._log is not None:
+                        self._log.warning(
+                            "recovery snapshot contains no DALI configuration",
+                            address=entry.address,
+                        )
+                    apply_recovered(project, device, recovered)
+                    device = project.find_device_by_node_id(device_id) or device
+                elif recovered.addin_data or profile_for_application(application.id):
                     mdt_refs = project.recover_mdt_dca(device_id, recovered.addin_data)
                     device = project.find_device_by_node_id(device_id) or device
                 # Prefer the device-matched map computed during recovery (module
@@ -1334,8 +1412,9 @@ class RecoverService:
                     )
                 native = self._apply_native(device, recovered, application)
                 if native is not None:
-                    # The plug-in's configuration places the objects (and holds their
-                    # flags): an association names the slot of the device's object table.
+                    # The plug-in's configuration places the objects (their flags are
+                    # set there as well): an association names the slot of the device's
+                    # object table.
                     device, number_to_ref = native
                 else:
                     self._apply_flags(device, recovered, number_to_ref)
@@ -1373,9 +1452,10 @@ class RecoverService:
     def _apply_native(
         self, device: Any, recovered: RecoveredDevice, application: Any
     ) -> tuple[Any, dict[int, str]] | None:
-        """Give ``device`` the configuration of a manufacturer's plug-in read off it (in the
-        undo step of the device), and return the device and the reference of each slot of
-        its object table; None for a device without one."""
+        """Give ``device`` the configuration of a manufacturer's plug-in read off it and the
+        object flags read off it, unless that configuration holds them (in the undo step of
+        the device), and return the device and the reference of each slot of its object
+        table; None for a device without one."""
         from editor_gui.plugin_providers import device_reader
 
         if recovered.native_image is None:
@@ -1388,19 +1468,38 @@ class RecoverService:
             device, reader.recover(device, recovered.native_image).data
         )
         device = project.find_device_by_node_id(device.node_id) or device
-        return device, reader.slot_references(device)
+        slots = reader.slot_references(device)
+        if not reader.keeps_object_flags:
+            # Such a download switches the communication of an unlinked object off.
+            self._apply_flags(device, recovered, slots, unlinked_communication=False)
+            device = project.find_device_by_node_id(device.node_id) or device
+        return device, slots
 
     def _apply_flags(
-        self, device: Any, recovered: RecoveredDevice, number_to_ref: dict[int, str]
+        self,
+        device: Any,
+        recovered: RecoveredDevice,
+        number_to_ref: dict[int, str],
+        *,
+        unlinked_communication: bool = True,
     ) -> None:
+        """Set the flags of ``recovered``'s group objects on ``device``; without
+        ``unlinked_communication`` the communication flag of a group object without a link
+        stays as it is."""
         project = self._api.project
+        linked = {link.group_object_number for link in recovered.links}
         for number, group_object in recovered.group_objects.items():
             ref_id = number_to_ref.get(number)
             com_object = device.find_com_object(ref_id) if ref_id is not None else None
             if ref_id is None or com_object is None:
                 continue
+            communication = (
+                group_object.communication
+                if unlinked_communication or number in linked
+                else None
+            )
             for flag, value in (
-                ("communication", group_object.communication),
+                ("communication", communication),
                 ("read", group_object.read),
                 ("write", group_object.write),
                 ("transmit", group_object.transmit),

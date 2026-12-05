@@ -1321,6 +1321,12 @@ msgstr "Böngészős felület ({url})"
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, busz írása tiltva"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Most elindítva ez a szerkesztő ír a buszra, ellentétben egy fenti szerkesztővel, amely tiltja a busz írását. Ha ebben is tiltani szeretné, indítsa a --no-bus-writes kapcsolóval, vagy kapcsolja be a „Busz írásának tiltása” beállítást a Beállítások > Kapcsolat alatt."
+
 msgid "Switch to It"
 msgstr "Váltás rá"
 
@@ -1646,7 +1652,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Automatikus"
 
 msgid "Importing the project's product data…"
 msgstr "A projekt termékadatainak importálása…"
@@ -1759,6 +1765,7 @@ msgstr "Keresés"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "A Minden eszköz az MI-eszköznek minden eszközt felsorol. A Keresés csak az eszközök keresését és egy őket meghívó eszközt sorol fel, olyan MI-modellekhez, amelyek kontextusa túl kicsi a teljes listához. Az Eszközkatalógus az összes eszköz tömör áttekintését is megjeleníti. Az MI-eszköz az újracsatlakozás után látja a változást."
+
 msgid "Delete"
 msgstr "Törlés"
 
@@ -1795,6 +1802,17 @@ msgstr "Ha indításkor nincs megadva projekt, megnyitja a legutóbb megnyitott 
 msgid "Tool catalog"
 msgstr "Eszközkatalógus"
 
+msgid "Memory Use"
+msgstr "Memóriahasználat"
+
+msgid "Low"
+msgstr "Alacsony"
+
+msgid "High"
+msgstr "Magas"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Mennyi marad betöltve az eszközök közötti gyors váltáshoz. Az Automatikus az indításkor szabad memória alapján méretezi; az Alacsony kis számítógéphez, például Raspberry Pi-hoz való, a Magas sok memóriával rendelkező számítógéphez."
+
 msgid "Without Password"
 msgstr "Jelszó nélkül"
-

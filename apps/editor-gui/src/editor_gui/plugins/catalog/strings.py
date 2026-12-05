@@ -111,7 +111,10 @@ class CatalogStrings:
 
     @property
     def ALTERNATIVE_ERROR_NO_ACCOUNT(self) -> str:
-        return _("Enter your username and password, or register, before downloading.")
+        return _(
+            "Register an account for the alternative catalog, or enter your username and "
+            "password, before downloading."
+        )
 
     @property
     def ALTERNATIVE_ERROR_DAILY_LIMIT(self) -> str:
@@ -337,6 +340,10 @@ class CatalogStrings:
     @property
     def CATALOG_ADD_NO_APP(self) -> str:
         return _("This product has no usable application program.")
+
+    @property
+    def ADDING_DEVICE(self) -> str:
+        return _("Adding device…")
 
     @property
     def CATALOG_ADD_OK(self) -> str:

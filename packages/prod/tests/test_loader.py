@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from xknxeditor.namespaces.intermediate.knx import Knx
-from xknxeditor.prod import parse_cache
+from xknxeditor.prod import parse_application_xml, parse_cache
 from xknxeditor.prod.archive import Archive
 from xknxeditor.prod.errors import ArchiveError
 from xknxeditor.prod.loader import load
@@ -126,8 +126,7 @@ def test_with_the_cache_the_registry_is_the_same(
     )
     assert progress == [(1, 4), (2, 4), (3, 4), (4, 4)]
     assert list(cached.applications) == list(kept.applications) == sorted(_xmls())
-    assert cached.application_facts == kept.application_facts
-    assert cached.application_facts["M-00FA_A-0001-01-0000"] == ApplicationFacts(
+    assert cached.applications["M-00FA_A-0001-01-0000"].facts == ApplicationFacts(
         application_number=1,
         application_version=1,
         mask_version="MV-07B0",
@@ -146,6 +145,8 @@ def test_with_the_cache_the_registry_is_the_same(
             original.version,
             original.manufacturer_id,
         )
+        assert app.facts == ApplicationFacts.from_program(original.program)
+        assert not app.loaded
         assert app.program == original.program
 
 
@@ -157,3 +158,76 @@ def test_a_missing_cache_entry_is_parsed_again(tmp_path: Path) -> None:
     app = registry.applications["M-00FA_A-0002-01-0000"]
     assert app.program.id == "M-00FA_A-0002-01-0000"
     assert len(list(tmp_path.glob("ir_*.pkl"))) == 1
+
+
+def _sizes() -> list[int]:
+    return [len(xml) for _app_id, xml in sorted(_xmls().items())]
+
+
+def test_the_parsed_share_follows_the_xml_parsed() -> None:
+    """In this process: the share rises while each application XML is parsed, ends at 1, and
+    the applications are counted by their size."""
+    shares: list[float] = []
+    load(_product(), parsed_share=shares.append)
+    assert shares == sorted(set(shares))
+    assert shares[-1] == 1.0
+    total = sum(_sizes())
+    ends = [sum(_sizes()[: count + 1]) / total for count in range(len(_sizes()))]
+    assert all(end in shares for end in ends)
+
+
+def test_the_parsed_share_of_a_lone_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An application parsed in a worker process is counted there and heard here."""
+    monkeypatch.setattr(parse_cache, "LONE_WORKER_MIN_BYTES", 1)
+    # The worker starts only when the free memory holds it: the test's own amount, not the
+    # machine's (a loaded machine has less than one worker's share free at times).
+    monkeypatch.setattr(parse_cache, "available_memory", lambda: 32 << 30)
+    started: list[int] = []
+    real_pool = parse_cache.ProcessPoolExecutor
+
+    def pool(**kwargs: object) -> object:
+        started.append(int(kwargs["max_workers"]))  # type: ignore[call-overload]
+        return real_pool(**kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(parse_cache, "ProcessPoolExecutor", pool)
+    shares: list[float] = []
+    registry = load(_product(), cache_dir=tmp_path, parsed_share=shares.append)
+    assert started == [1]
+    assert shares[-1] == 1.0
+    assert shares == sorted(set(shares))
+    assert list(registry.applications) == sorted(_xmls())
+    assert len(list(tmp_path.glob("ir_*.pkl"))) == len(_xmls())
+
+
+@pytest.mark.parametrize(
+    "fixture", sorted(_FIXTURES.iterdir()), ids=lambda path: path.name
+)
+def test_facts_survive_eviction(fixture: Path) -> None:
+    if fixture.suffix == ".knxprod":
+        apps = list(load(fixture).applications.values())
+    else:
+        xml = fixture.read_bytes()
+        apps = parse_application_xml(xml, _application_id(xml).split("_", 1)[0])
+    assert apps
+    for app in apps:
+        program = app.program
+        expected = ApplicationFacts(
+            program.application_number,
+            program.application_version,
+            program.mask_version,
+            program.is_secure_enabled,
+            program.additional_addresses_count,
+            tuple(program.replaces_versions),
+            program.context_help_file,
+            program.icon_file,
+        )
+
+        def unexpected_reload() -> None:
+            pytest.fail("facts must survive unloading the program")
+
+        app.set_reloader(unexpected_reload)
+        app.unload()
+        assert app.facts == expected
+        assert not app.loaded

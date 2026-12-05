@@ -1321,6 +1321,12 @@ msgstr "Vafraviðmót ({url})"
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, skrif á bus lokuð"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Ef hann er ræstur núna skrifar þessi ritill á businn, ólíkt ritli hér að ofan sem lokar á skrif á bus. Til að loka á þau líka í þessum skaltu ræsa hann með --no-bus-writes eða kveikja á „Loka á skrif á bus“ í Stillingar > Tenging."
+
 msgid "Switch to It"
 msgstr "Skipta yfir"
 
@@ -1646,7 +1652,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Sjálfvirkt"
 
 msgid "Importing the project's product data…"
 msgstr "Flytur inn vörugögn verkefnisins…"
@@ -1775,6 +1781,7 @@ msgstr "Leit"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "Öll verkfæri sýnir gervigreindartólinu hvert verkfæri. Leit sýnir aðeins leit að verkfærunum og eitt sem kallar á þau, fyrir gervigreindarlíkön með of lítið samhengi fyrir allan listann. Verkfæraskrá bætir við stuttu yfirliti yfir öll verkfæri. Gervigreindartól sér breytingu þegar það tengist aftur."
+
 msgid "Delete"
 msgstr "Eyða"
 
@@ -1811,6 +1818,17 @@ msgstr "Þegar ekkert verkefni er gefið við ræsingu er síðasta opna verkefn
 msgid "Tool catalog"
 msgstr "Verkfæraskrá"
 
+msgid "Memory Use"
+msgstr "Minnisnotkun"
+
+msgid "Low"
+msgstr "Lítil"
+
+msgid "High"
+msgstr "Mikil"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Hversu mikið helst hlaðið til að skipta hratt á milli tækja. Sjálfvirkt miðar það við laust minni við ræsingu; Lítil hentar lítilli tölvu eins og Raspberry Pi, Mikil tölvu með nægu minni."
+
 msgid "Without Password"
 msgstr "Án lykilorðs"
-

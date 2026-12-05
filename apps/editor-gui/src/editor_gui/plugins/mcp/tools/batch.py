@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, get_args
+from typing import TYPE_CHECKING, Any, cast, get_args
 
 from editor_gui.device_plugins import parameters_in_plugin
 from editor_gui.plugins.mcp.context import McpContext, make_tool, require_project
@@ -403,6 +403,91 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
             ),
         }
 
+    def _op_edit_e64pro(p: dict[str, Any]) -> dict[str, Any]:
+        from editor_gui.plugin_blob_readers.dali_backup import e64pro
+
+        device = _device(p)
+        entry = e64pro.backup(device)
+        if entry is None or e64pro.revision(entry[1]) != p["revision"]:
+            raise ValueError("DALI revision changed")
+        edits: list[e64pro.Edit] = []
+        if not isinstance(p["edits"], list):
+            raise ValueError("edits must be a list")
+        for item in cast("list[object]", p["edits"]):
+            if not isinstance(item, dict):
+                raise ValueError("Each DCA edit must be an object")
+            edit = cast("dict[str, Any]", item)
+            if any(
+                type(value) is not int if key == "row" else not isinstance(value, str)
+                for key, value in edit.items()
+            ):
+                raise ValueError("DCA edits require text fields and an integer row")
+            try:
+                edits.append(e64pro.Edit(**edit))
+            except TypeError as exc:
+                raise ValueError("Invalid DCA edit fields") from exc
+        data = project.edit_e64pro(device, entry[1], edits)
+        return {"node_id": device.node_id, "revision": e64pro.revision(data)}
+
+    def _op_import_insta_dgwd(p: dict[str, Any]) -> dict[str, Any]:
+        device = _device(p)
+        if not isinstance(p["xml"], str) or not isinstance(p["revision"], str):
+            raise ValueError("DALI exchange XML and revision must be text")
+        return {
+            "node_id": device.node_id,
+            "revision": project.import_insta_dgwd(
+                device, p["revision"], p["xml"].encode("utf-8")
+            ),
+        }
+
+    def _op_edit_gira_dali(p: dict[str, Any]) -> dict[str, Any]:
+        from editor_gui.plugins.mcp.tools.gira_dali import apply_gira_dali_edit
+
+        device = _device(p)
+        action = p["action"]
+        if not isinstance(action, str):
+            raise ValueError("action must be a string")
+        line = p.get("line", 0)
+        if type(line) is not int:
+            raise ValueError("line must be an integer")
+        for key in ("short_address", "target_short_address", "group", "device_no"):
+            value = p.get(key)
+            if value is not None and type(value) is not int:
+                raise ValueError(f"{key} must be an integer")
+        for key in ("groups", "members"):
+            value = p.get(key)
+            if value is not None and (
+                not isinstance(value, list)
+                or any(type(item) is not int for item in cast("list[object]", value))
+            ):
+                raise ValueError(f"{key} must be a list of integers")
+        name = p.get("name")
+        if name is not None and not isinstance(name, str):
+            raise ValueError("name must be a string")
+        allow_multiple_groups = p.get("allow_multiple_groups")
+        if allow_multiple_groups is not None and not isinstance(
+            allow_multiple_groups, bool
+        ):
+            raise ValueError("allow_multiple_groups must be a boolean")
+        update_project_id = p.get("update_project_id", False)
+        if not isinstance(update_project_id, bool):
+            raise ValueError("update_project_id must be a boolean")
+        return apply_gira_dali_edit(
+            project,
+            device,
+            action=action,
+            line=line,
+            short_address=p.get("short_address"),
+            target_short_address=p.get("target_short_address"),
+            group=p.get("group"),
+            groups=p.get("groups"),
+            members=p.get("members"),
+            device_no=p.get("device_no"),
+            name=name,
+            allow_multiple_groups=allow_multiple_groups,
+            update_project_id=update_project_id,
+        )
+
     handlers: dict[
         str, tuple[tuple[str, ...], Callable[[dict[str, Any]], dict[str, Any]]]
     ] = {
@@ -436,6 +521,9 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
             ("ref_id", "value"),
             lambda p: _op_plugin(p, "set_plugin_parameter"),
         ),
+        "edit_e64pro": (("revision", "edits"), _op_edit_e64pro),
+        "import_insta_dgwd": (("revision", "xml"), _op_import_insta_dgwd),
+        "edit_gira_dali": (("action",), _op_edit_gira_dali),
         "set_com_object_flag": (
             ("com_object_ref_id", "flag", "value"),
             _op_set_com_object_flag,
@@ -587,6 +675,10 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         - import_plugin_config: device, config_json. Atomic mapped-provider configuration import.
         - set_plugin_parameter: device, ref_id, value. Native field edit in the displayed unit/format
           (or a choice's value), not raw_value; returns lost_links.
+        - edit_e64pro: device, revision, edits -> {node_id, revision}. Pass the revision from
+          project_e64pro_read. Each edit takes the section, slot, action and optional row, field,
+          value, target and index from project_e64pro_edit. All edits for the device form one
+          undo step. Later edits use the row positions after earlier ones.
         - import_mdt_visucontrol: device, path (local .etsvcp). Returns lost_links.
         - set_mdt_symbol: device, slot (zero-based), grayscale_hex (4096 pixels; null removes the override).
         - restore_mdt_symbol: device, slot (zero-based). Store the default from the attached symbol library.
@@ -607,6 +699,15 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
           calculated side effects; lost_links lists links a function/mode change dropped;
           shown_parameters, hidden_parameters, shown_com_objects and hidden_com_objects (when not
           empty) are what the edit showed or hid, as for project_set_parameter.
+        - import_insta_dgwd: device, revision, xml -> {node_id, revision}. Import complete
+          DALI gateway .dgwd parameters offline, using the revision from project_insta_dgwd_read.
+          Same validation, supported applications and undo as project_insta_dgwd_import.
+        - edit_gira_dali: device, action [line=0, short_address, target_short_address, group,
+          groups, members, device_no, name, allow_multiple_groups, update_project_id=false] ->
+          updated line data as project_gira_dali_edit. Offline edit of saved ``IBN.*`` and
+          single-device Gira/Insta DALI parameters (actions: ``set_ecg_groups``,
+          ``set_group_members``, ``move_or_swap_ecg``, ``remove_ecg``, ``assign_single_device``,
+          ``rename_ecg``, ``rename_sensor``).
         - set_com_object_flag: device, com_object_ref_id, flag, value -> {node_id, com_object_ref_id}.
         - set_com_object_acknowledgement: device, com_object_ref_id, ga, enabled ->
           {node_id, group_address_id, acknowledges}. Powerline links only, one undo step.
@@ -620,7 +721,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         - remove_group_address: ga -> {group_address_id}.
         - link_com_object: device, com_object_ref_id, ga [is_sending] ->
           {link_id, node_id, com_object_ref_id, com_object_db_id, group_address_id, is_sending,
-          already_linked, dpt_mismatch?, other_sending_group_address_ids?, hidden?} (same feedback
+          already_linked, dpt_mismatch?, replaced_sending_group_address_ids?, hidden?} (same feedback
           as the standalone tool; idempotent).
         - unlink_com_object: assignment_id, or device, com_object_ref_id, ga (the linked pair) ->
           {assignment_id}.

@@ -142,7 +142,10 @@ def _download_progress(
 
 def not_started(service: ConnectionService, what: str) -> ToolError:
     """Why the connection service did not start an operation: another one holds the bus, or
-    there is no connection."""
+    there is no connection, or the connection refused it (e.g. a device it can't reach)."""
+    refusal = service.take_refusal()
+    if refusal is not None:
+        return ToolError(f"{what} could not start: {refusal}")
     busy = service.busy_operation
     if busy is not None:
         kind, address = busy
@@ -413,11 +416,24 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         (``keeps_address`` false for an interface that forgets its individual address when
         unplugged: the editor sets it again on connect), and while connected also has
         {individual_address, max_apdu_length, bus_connected, emi_type, supported_emi_types,
-        mask_version} (``individual_address`` null when the interface's could not be read, see
+        mask_version, medium} and for a KNX RF interface ``rf_domain_address`` ("0001:23456789"
+        as lines show it, null when it could not be read; see
+        connection_set_usb_interface_domain_address) (``individual_address`` null when the
+        interface's could not be read, see
         connection_set_usb_interface_address to set it; while ``bus_connected`` is false nothing
         can be sent; ``emi_type`` the message format used with it: "cEMI", "EMI2" or "EMI1";
         ``supported_emi_types`` those it supports, preferred first; ``mask_version`` four
-        hexadecimal digits like "07B0", null when unknown)."""
+        hexadecimal digits like "07B0", null when unknown; ``medium`` "TP", "PL", "RF" or "IP",
+        as lines name their medium, null when unknown: the interface is then used like a TP
+        one). ``usb_interface.local_device`` is the choice of local device access
+        (see connection_set_usb_local_device); while connected ``local_device_access`` tells
+        whether the connection reaches only the interface's own device (the KNX device the
+        interface is part of, at ``individual_address``) through its cEMI Transport Layer:
+        operations on any other device, group telegrams, broadcasts and the bus monitor are
+        refused then. ``local_device`` (top level) is that device's individual address while
+        so connected ("" when it is unknown), else null."""
+        from xknx.knxip.knxip_enum import KNXMedium
+
         from editor_gui.plugins.connection.plugin import (
             connection_type_name,
             gateway_services,
@@ -425,6 +441,8 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         from editor_gui.plugins.connection.usb import (
             emi_type_name,
             mask_version_text,
+            medium_name,
+            rf_domain_address_text,
             supported_emi_type_names,
         )
 
@@ -436,6 +454,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
             "routing": conn.is_routing,
             "connection_type": conn.connection_type,
             "busmonitor": ctx.api.connection.busmonitor_state.value,
+            "local_device": None,
         }
         gateway = conn.gateway_info if conn.connected else None
         if gateway is not None:
@@ -457,6 +476,7 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
                 "vendor_id": target.vendor_id,
                 "product_id": target.product_id,
                 "keeps_address": target.keeps_address,
+                "local_device": conn.usb_local_device,
             }
             info = conn.usb_info if conn.connected else None
             if info is not None:
@@ -472,6 +492,14 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
                     info.supported_emi_types
                 )
                 usb["mask_version"] = mask_version_text(info.mask_version) or None
+                usb["medium"] = medium_name(info.medium) or None
+                usb["local_device_access"] = info.transport_layer
+                if info.transport_layer:
+                    status["local_device"] = usb["individual_address"] or ""
+                if info.medium is KNXMedium.RF:
+                    usb["rf_domain_address"] = (
+                        rf_domain_address_text(info.rf_domain_address) or None
+                    )
             status["usb_interface"] = usb
         return status
 
@@ -587,12 +615,28 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
 
     @tool("write", open_world=True)
     def connection_connect_usb(
-        serial_number: str = "", timeout: float = 15.0
+        serial_number: str = "",
+        timeout: float = 15.0,
+        local_device: bool | None = None,
     ) -> dict[str, Any]:
         """Connect through a KNX USB interface plugged into this computer (run connection_scan
         first): the one with ``serial_number``, the first one found when empty. Waits for the
-        result; the interface is then also the one connected at the next start."""
-        if not conn.connect_to_usb_by_serial(serial_number.strip()):
+        result; the interface is then also the one connected at the next start.
+
+        ``local_device`` true connects to the interface's own device (the KNX device the
+        interface is part of, e.g. an actuator with a USB port of its own) through its cEMI
+        Transport Layer instead of to the bus (local device access, needs a cEMI interface):
+        only that device can then be downloaded and read, at the ``individual_address`` that
+        connection_status reports. false connects to the bus; null (default) as chosen in
+        Settings > Connection. A value given is kept as that choice, as the Gateway menu's
+        checkbox does."""
+        serial = serial_number.strip()
+        connected = (
+            conn.connect_to_usb_by_serial(serial)
+            if local_device is None
+            else conn.connect_to_usb_by_serial(serial, local_device=local_device)
+        )
+        if not connected:
             raise ToolError(
                 "no scanned KNX USB interface"
                 + (f" with serial number {serial_number!r}" if serial_number else "")
@@ -609,9 +653,10 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         on the interface, which keeps it (an interface that forgets it when unplugged gets it
         again on every connect). Nothing is written when the interface has that address already.
         Waits for the result and returns ``{individual_address, usb_interface}``, the latter as
-        in connection_status. Fails with the reason when it is no individual address, no USB
-        interface is connected, or the interface did not take it (then it is connected again
-        with its address as it was)."""
+        in connection_status. Fails with the reason when it is no individual address, is a
+        coupler's (device address 0) or the default 15.15.255, no USB interface is connected,
+        or the interface did not take it (then it is connected again with its address as it
+        was, or with the one the error names when only part of it was written)."""
         try:
             future = conn.set_usb_interface_address(individual_address)
         except ValueError as err:
@@ -627,6 +672,38 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         return {
             "individual_address": individual_address.strip(),
             "usb_interface": connection_status().get("usb_interface"),
+        }
+
+    @tool("write", open_world=True)
+    def connection_set_usb_interface_domain_address(
+        domain_address: str, timeout: float = 30.0
+    ) -> dict[str, Any]:
+        """Set the domain address of the connected KNX RF USB interface, as the Domain Address
+        row of Gateway menu > USB Interface… does. ``domain_address`` is written as lines show
+        it, 4 and 8 hexadecimal digits like "0001:23456789" (project_topology lists the RF
+        lines' ones). The connection is opened again and sets it on the interface, which keeps
+        it; the interface then sends with it and receives only the telegrams of devices with
+        it. Nothing is written when the interface has that address already. Waits for the
+        result and returns ``{rf_domain_address, usb_interface}``, the latter as in
+        connection_status. Fails with the reason when it is no domain address, no USB interface
+        or one that is not a KNX RF interface is connected, or the interface did not take it
+        (then it is connected again with its domain address as it was)."""
+        try:
+            future = conn.set_usb_interface_domain_address(domain_address)
+        except ValueError as err:
+            raise ToolError(str(err)) from err
+        try:
+            future.result(timeout)
+        except TimeoutError as err:
+            raise ToolError(
+                f"the domain address was not set within {timeout:g} s"
+            ) from err
+        except ConnectionError as err:
+            raise ToolError(str(err)) from err
+        usb: dict[str, Any] = connection_status().get("usb_interface") or {}
+        return {
+            "rf_domain_address": usb.get("rf_domain_address"),
+            "usb_interface": usb or None,
         }
 
     @tool("read", open_world=True)
@@ -649,6 +726,128 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
         except Exception as err:
             raise ToolError(f"the check failed: {err}") from err
         return {"individual_address": individual_address.strip(), "free": not occupied}
+
+    @tool("write", open_world=True)
+    def connection_set_usb_local_device(
+        local_device: bool, timeout: float = 30.0
+    ) -> dict[str, Any]:
+        """Choose local device access for USB connections, as the checkbox of Gateway menu >
+        USB Interface… (and the Local Device Access setting) does: true connects to the
+        interface's own device (the KNX device the interface is part of) through its cEMI
+        Transport Layer instead of to the bus, false to the bus. While a USB interface is
+        connected the connection is opened again that way; when that fails it is opened again
+        as it was and the choice stays. Waits for the result and returns ``{local_device,
+        usb_interface}``, the latter as in connection_status. Fails with the reason (e.g. the
+        interface does not support the cEMI transport layer)."""
+        try:
+            future = conn.set_usb_local_device(local_device)
+        except ValueError as err:
+            raise ToolError(str(err)) from err
+        try:
+            future.result(timeout)
+        except TimeoutError as err:
+            raise ToolError(
+                f"the connection was not switched within {timeout:g} s"
+            ) from err
+        except ConnectionError as err:
+            raise ToolError(str(err)) from err
+        return {
+            "local_device": conn.usb_local_device,
+            "usb_interface": connection_status().get("usb_interface"),
+        }
+
+    def _ip_server_state() -> dict[str, Any]:
+        settings = conn.ip_server_settings
+        return {
+            "settings": {
+                "enabled": settings.enabled,
+                "port": settings.port,
+                "listen": settings.listen,
+                "discovery": settings.discovery,
+                "tcp": settings.tcp,
+                "tunnel_addresses": list(settings.tunnel_addresses),
+                "name": settings.name,
+            },
+            "running": conn.ip_server_running,
+            "port": conn.ip_server_port,
+            "error": conn.ip_server_error,
+            "refusal": conn.ip_server_refusal(),
+            "tunnels": [
+                {
+                    "channel": tunnel.channel,
+                    "client": tunnel.client,
+                    "protocol": tunnel.protocol,
+                    "individual_address": tunnel.address,
+                }
+                for tunnel in conn.ip_server_tunnels()
+            ],
+            "suggested_tunnel_addresses": conn.suggest_ip_server_addresses(),
+        }
+
+    @tool("read")
+    def connection_ip_server() -> dict[str, Any]:
+        """The KNXnet/IP server ("USB to IP bridge") as the "KNXnet/IP Server" section of
+        Gateway menu > USB Interface… shows it: other tools use the KNX USB interface the
+        editor is connected through as a KNXnet/IP interface. Returns {settings {enabled, port,
+        listen ("all": every network interface, "localhost": this computer only), discovery
+        (answers searches), tcp (offers TCP besides UDP), tunnel_addresses, name}, running,
+        port (while it runs), error (why it, turned on, does not run, else null), refusal (why it
+        can't run with the connection chosen: not a USB interface, or local device access;
+        else null), tunnels [{channel, client ("ip:port"), protocol ("UDP"/"TCP"),
+        individual_address}], suggested_tunnel_addresses (free addresses of the interface's
+        line)}."""
+        return _ip_server_state()
+
+    @tool("write", open_world=True)
+    def connection_set_ip_server(
+        enabled: bool | None = None,
+        port: int | None = None,
+        listen: Literal["all", "localhost"] | None = None,
+        discovery: bool | None = None,
+        tcp: bool | None = None,
+        tunnel_addresses: list[str] | None = None,
+        name: str | None = None,
+        timeout: float = 15.0,
+    ) -> dict[str, Any]:
+        """Change the KNXnet/IP server's settings, as Apply in the "KNXnet/IP Server" section of
+        Gateway menu > USB Interface… does; parameters left out keep their value. ``enabled``
+        turns it on or off: on, it opens a network listener on ``port`` (3671 by default) of
+        every network interface (``listen`` "all") or of this computer only ("localhost"), and
+        runs while the editor is connected to the bus through a KNX USB interface (not with
+        local device access); it starts at once when connected, and again on every connect.
+        ``tunnel_addresses`` are the individual addresses of its tunnels, one per tunnel: free
+        addresses of the interface's line, no device of the project (see
+        suggested_tunnel_addresses of connection_ip_server). The settings are kept. Waits until
+        it runs or stopped and returns the state as connection_ip_server. Fails with the reason
+        for settings that can't be used, or when it does not start (e.g. the port is in use)."""
+        from dataclasses import replace
+
+        current = conn.ip_server_settings
+        settings = replace(
+            current,
+            enabled=current.enabled if enabled is None else enabled,
+            port=current.port if port is None else port,
+            listen=current.listen if listen is None else listen,
+            discovery=current.discovery if discovery is None else discovery,
+            tcp=current.tcp if tcp is None else tcp,
+            tunnel_addresses=current.tunnel_addresses
+            if tunnel_addresses is None
+            else tuple(address.strip() for address in tunnel_addresses),
+            name=current.name if name is None or not name.strip() else name.strip(),
+        )
+        try:
+            future = conn.configure_ip_server(settings)
+        except ValueError as err:
+            raise ToolError(str(err)) from err
+        try:
+            future.result(timeout)
+        except TimeoutError as err:
+            raise ToolError(
+                f"the KNXnet/IP server did not start or stop within {timeout:g} s"
+            ) from err
+        except ConnectionError as err:
+            raise ToolError(str(err)) from err
+        return _ip_server_state()
 
     @tool("write", open_world=True)
     def connection_switch_type(
@@ -737,7 +936,15 @@ def register(mcp: FastMCP, ctx: McpContext) -> None:
 
         ``use_serial_number`` addresses the device by its project serial (project_set_serial_number)
         instead of programming mode — for INDIVIDUAL_ADDRESS, or a FULL commissioning download of a
-        device that does not answer at its address yet. A device whose hardware is
+        device that does not answer at its address yet. A device on a KNX RF line gets the line's
+        domain address with its individual address (also when its own is unknown; by serial number
+        and with Data Secure keys secured), and a KNX RF USB interface gets that domain address
+        before the download; a new KNX IP device addressed by serial number gets the routing
+        multicast address (with the backbone key when it is secured). The project's couplers on
+        the way are opened for that time: a TP/RF media coupler passes the commissioning on (in
+        KNX RF Multi towards RF Multi devices), a KNXnet/IP router routes its system broadcasts,
+        and a coupler that blocks traffic as Security Proxy lets it through (a coupler that can't
+        be reached fails it). A device whose hardware is
         NoDownloadWithoutPlugin is refused unless ``without_plugin=true``, set only after the user
         explicitly confirmed programming it without the manufacturer's plugin.
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import logging
+from array import array
 from collections.abc import (
     Callable,
     Collection,
@@ -12,6 +13,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
+from functools import lru_cache
 from typing import TYPE_CHECKING, cast
 
 from xknxeditor.namespaces.intermediate import (
@@ -47,9 +49,10 @@ from xknxeditor.namespaces.intermediate.parameter_type_t_type_float import (
 )
 from xknxeditor.namespaces.intermediate.property_union_t import PropertyUnion
 
+from ..application import EvaluationPin, pin_program
 from ..errors import EncodingError
 from ..script.errors import ParameterValidationError
-from ..script.values import check_value
+from ..script.values import check_value, has_value
 from .allocator import AllocatorOverflow
 from .application_indexer import ApplicationIndexer
 from .calculation import (
@@ -64,6 +67,7 @@ from .calculation import (
 from .context import (
     EvalCapture,
     EvalContext,
+    EvalMemo,
     Explorer,
     GateChecks,
     ObjectTreeCapture,
@@ -83,6 +87,7 @@ from .encode import (
     build_property_param_map,
     collect_writes,
     decode_memory_parameters,
+    decode_memory_values,
     decode_module_parameters,
     decode_property_parameters,
     decode_writes,
@@ -131,6 +136,10 @@ from .state import (
 )
 from .text_encoding import text_parameter_encoding
 from .ui import UiNode
+
+if TYPE_CHECKING:
+    from .ui import UiParameter
+    from .ui.parameter import Widget
 
 if TYPE_CHECKING:
     from ..script.compat.runtime import JScriptEnv
@@ -184,6 +193,8 @@ logger = logging.getLogger(__name__)
 class _AppNode(DynamicNode):
     """Top wrapper that seeds global param-ref defaults before the app tree evaluates."""
 
+    __slots__ = ("_param_ref_defaults", "_subtree")
+
     def __init__(
         self, subtree: DynamicNode, param_ref_defaults: dict[str, str]
     ) -> None:
@@ -195,21 +206,74 @@ class _AppNode(DynamicNode):
         return self._subtree.eval(ctx)
 
 
-class _UnionCompetitors:
-    """``parameter_ref_id -> competing parameter-ref ids``, computed when first asked for.
+_EMPTY_GATES = frozenset[str]()
 
-    Only the parameters of Choose elements are ever looked up - a small fraction of all union
-    members - so the competitor sets are not built for every member up front.
-    """
+
+class _GateIndex:
+    """Distinct gate rows, with selectors numbered in the tree's shared ID table."""
+
+    __slots__ = ("_ids", "_members", "_offsets", "_rows")
+
+    def __init__(
+        self,
+        placements: dict[str, set[str]],
+        ids: list[str],
+        numbers: dict[str, int],
+    ) -> None:
+        self._ids = ids
+        self._rows: dict[str, int] = {}
+        self._offsets = array("I", [0])
+        self._members = array("I")
+        rows: dict[frozenset[str], int] = {}
+        for key, gates in placements.items():
+            selectors = frozenset(gates)
+            row = rows.get(selectors)
+            if row is None:
+                row = rows[selectors] = len(rows)
+                for ref in gates:
+                    number = numbers.setdefault(ref, len(ids))
+                    if number == len(ids):
+                        ids.append(ref)
+                    self._members.append(number)
+                self._offsets.append(len(self._members))
+            self._rows[key] = row
+
+    def read_row(self, row: int) -> frozenset[str]:
+        start, end = self._offsets[row], self._offsets[row + 1]
+        if start == end:
+            return _EMPTY_GATES
+        ids = self._ids
+        return frozenset(ids[number] for number in self._members[start:end])
+
+    def as_dict(self) -> dict[str, frozenset[str]]:
+        read_row = lru_cache(maxsize=256)(self.read_row)
+        return {key: read_row(row) for key, row in self._rows.items()}
+
+    def get(
+        self, key: str, read_row: Callable[[_GateIndex, int], frozenset[str]]
+    ) -> frozenset[str]:
+        row = self._rows.get(key)
+        return _EMPTY_GATES if row is None else read_row(self, row)
+
+
+# Entries of the later() memo of _UnionCompetitors before it starts over.
+_LATER_MEMO_SIZE = 4096
+
+
+class _UnionCompetitors:
+    """Union members grouped by union, with each member's aliases contiguous in the ID table."""
 
     __slots__ = (
-        "_by_union",
-        "_cache",
+        "_groups",
+        "_ids",
         "_later",
         "_member_of",
-        "_member_refs",
-        "_members",
+        "_member_offsets",
+        "_numbers",
         "_ref_ranks",
+        "_sizes",
+        "_starts",
+        "_union_offsets",
     )
 
     def __init__(
@@ -217,22 +281,46 @@ class _UnionCompetitors:
         members: dict[str, tuple[int, int, int | None]],
         member_refs: dict[str, set[str]],
         ref_ranks: dict[str, tuple[int, int]],
+        ids: list[str],
     ) -> None:
-        self._members = members
-        self._member_refs = member_refs
-        # Each param-ref's place in the order a download writes the refs (parameter_ref_order).
-        self._ref_ranks = ref_ranks
-        self._member_of = {r: mid for mid, refs in member_refs.items() for r in refs}
-        self._by_union: dict[int, list[str]] = {}
-        for mid, (key, _s, _z) in members.items():
-            self._by_union.setdefault(key, []).append(mid)
-        self._cache: dict[str, set[str] | None] = {}
-        # later() of each param-ref asked for: a search asks for the same refs in every UI.
-        self._later: dict[str, frozenset[str]] = {}
+        by_union: dict[int, list[str]] = {}
+        for member in member_refs:
+            by_union.setdefault(members[member][0], []).append(member)
 
-    def _overlap(self, a: str, b: str) -> bool:
-        _k1, s1, z1 = self._members[a]
-        _k2, s2, z2 = self._members[b]
+        # Positions in ``ids`` index ``_member_of`` and ``_ref_ranks``, so the table starts empty.
+        assert not ids
+        self._ids = ids
+        # later() of each param-ref asked for: a recovery search asks for the same refs in every UI.
+        self._later: dict[str, frozenset[str]] = {}
+        self._member_of = array("I")
+        self._member_offsets = array("I", [0])
+        self._union_offsets = array("I", [0])
+        self._groups = array("I")
+        # Compress write-order tuples to ordinals, keeping equal ranks equal.
+        ranks = {rank: i for i, rank in enumerate(sorted(set(ref_ranks.values())), 1)}
+        self._ref_ranks = array("I")
+        starts: list[int] = []
+        sizes: list[int | None] = []
+        for group, union_members in enumerate(by_union.values()):
+            for member in union_members:
+                _, start, size = members[member]
+                self._groups.append(group)
+                for ref in member_refs[member]:
+                    ids.append(ref)
+                    self._member_of.append(len(starts))
+                    rank = ref_ranks.get(ref)
+                    self._ref_ranks.append(ranks[rank] if rank is not None else 0)
+                starts.append(start)
+                sizes.append(size)
+                self._member_offsets.append(len(ids))
+            self._union_offsets.append(len(starts))
+        self._starts = tuple(starts)
+        self._sizes = tuple(sizes)
+        self._numbers = {ref: i for i, ref in enumerate(ids)}
+
+    def _overlap(self, a: int, b: int) -> bool:
+        s1, z1 = self._starts[a], self._sizes[a]
+        s2, z2 = self._starts[b], self._sizes[b]
         # Unknown size (e.g. a value type whose width is implicit/encoding-derived, like a
         # float): compete only when the start bit is identical. Conservative on purpose — this
         # can miss a genuine overlap (two overlapping members both render = duplicate content),
@@ -242,20 +330,24 @@ class _UnionCompetitors:
             return s1 == s2
         return s1 < s2 + z2 and s2 < s1 + z1
 
-    def get(self, ref_id: str | None) -> set[str] | None:
+    def _competing_refs(self, member: int) -> Iterator[int]:
+        group = self._groups[member]
+        for other in range(self._union_offsets[group], self._union_offsets[group + 1]):
+            if other != member and self._overlap(member, other):
+                yield from range(
+                    self._member_offsets[other], self._member_offsets[other + 1]
+                )
+
+    def get(self, ref_id: str, cache: dict[int, set[str] | None]) -> set[str] | None:
         """The parameter-refs competing with ``ref_id``'s union member, or None if none do."""
-        mid = self._member_of.get(ref_id) if ref_id is not None else None
-        if mid is None:
+        number = self._numbers.get(ref_id)
+        if number is None:
             return None
-        if mid not in self._cache:
-            competitors = {
-                r
-                for m2 in self._by_union[self._members[mid][0]]
-                if m2 != mid and m2 in self._member_refs and self._overlap(mid, m2)
-                for r in self._member_refs[m2]
-            }
-            self._cache[mid] = competitors or None
-        return self._cache[mid]
+        member = self._member_of[number]
+        # The builder drops this cache once it has built the Chooses and selector closures.
+        if member not in cache:
+            cache[member] = {self._ids[r] for r in self._competing_refs(member)} or None
+        return cache[member]
 
     def later(self, ref_id: str) -> frozenset[str]:
         """The parameter-refs of the other members of ``ref_id``'s union whose bits overlap its
@@ -264,18 +356,17 @@ class _UnionCompetitors:
         found = self._later.get(ref_id)
         if found is not None:
             return found
-        mid = self._member_of.get(ref_id)
-        if mid is None:
-            found = frozenset[str]()
-        else:
-            own = self._ref_ranks.get(ref_id, (-1, -1))
-            found = frozenset(
-                r
-                for m2 in self._by_union[self._members[mid][0]]
-                if m2 != mid and m2 in self._member_refs and self._overlap(mid, m2)
-                for r in self._member_refs[m2]
-                if self._ref_ranks.get(r, (-1, -1)) > own
-            )
+        number = self._numbers.get(ref_id)
+        if number is None:
+            return _EMPTY_GATES
+        own = self._ref_ranks[number]
+        found = frozenset(
+            self._ids[r]
+            for r in self._competing_refs(self._member_of[number])
+            if self._ref_ranks[r] > own
+        )
+        if len(self._later) >= _LATER_MEMO_SIZE:
+            self._later.clear()
         self._later[ref_id] = found
         return found
 
@@ -283,18 +374,21 @@ class _UnionCompetitors:
         """Whether the members of the param-refs ``by`` together cover every bit of
         ``ref_id``'s member (one of unknown width: when one starts at the same bit, as
         :meth:`_overlap` counts it)."""
-        mid = self._member_of.get(ref_id)
-        if mid is None:
+        number = self._numbers.get(ref_id)
+        if number is None:
             return False
-        key, start, size = self._members[mid]
+        member = self._member_of[number]
+        group = self._groups[member]
+        start, size = self._starts[member], self._sizes[member]
         spans: list[tuple[int, int]] = []
         for other in by:
-            m2 = self._member_of.get(other)
-            if m2 is None or m2 == mid:
+            other_number = self._numbers.get(other)
+            if other_number is None:
                 continue
-            k2, s2, z2 = self._members[m2]
-            if k2 != key:
+            m2 = self._member_of[other_number]
+            if m2 == member or self._groups[m2] != group:
                 continue
+            s2, z2 = self._starts[m2], self._sizes[m2]
             if size is None or z2 is None:
                 if s2 == start:
                     return True
@@ -308,6 +402,23 @@ class _UnionCompetitors:
                 break
             reached = max(reached, end)
         return reached >= start + size
+
+
+class _Tested:
+    """A test of a choose's when, on the stack of a walk through the tree (see _depth_first)."""
+
+    __slots__ = ("param_ref_id", "test")
+
+    def __init__(self, param_ref_id: str, test: str) -> None:
+        self.param_ref_id = param_ref_id
+        self.test = test
+
+
+# _depth_first: the walks through a tree here take what they visit from a stack, children pushed
+# in reverse, which visits them as a function calling itself for each child would, in the same
+# order. Such a nested function would be a reference cycle (it refers to itself) that keeps all
+# it refers to until the garbage collector runs, and the long-lived objects of an application
+# are left out of the collections (see xknxeditor.prod.gc_pause).
 
 
 def _modules(elems: Iterable[object]) -> Iterator[Module]:
@@ -337,18 +448,28 @@ class DynamicTreeBuilder:
         # active, so it must not gate the capture chain (would wrongly disqualify every object under it).
         # This set is shared by reference into the Choose/Repeat nodes and is complete once _build ends.
         self._widget_param_refs: set[str] = set()
+        # The param-refs the application's own tree (outside its modules) marks active where it
+        # shows or assigns them, collected during _build (see DynamicUI.never_active); and how
+        # deep in module definitions _build is.
+        self.application_marked_refs: set[str] = set()
+        self._module_depth = 0
+        # Resolve widgets on first use, after translations have been applied to the IR. All
+        # placements of a ParameterType in this tree share its immutable widget.
+        self._widgets: dict[str, Widget] = {}
         self._plugin_warned: set[str] = set()
         # A module definition's subtree, built once and shared by all its instances: nodes hold no
         # per-instance state (the instance comes from the evaluation context).
-        self._module_subtrees: dict[str, list[DynamicNode | None]] = {}
+        self._module_subtrees: dict[str, GenericCollectionNode] = {}
+        # Canonical tuples for the repeated test values and DPT codes of this tree.
+        self._shared_values: dict[tuple[str, ...], tuple[str, ...]] = {}
         # Union members share the same memory offset; only one is the "active" overlay at a time.
         # Map each of a union member's parameter-refs to its union siblings' parameter-refs, so a
         # Choose on an inactive union member renders nothing (see ChooseWhenNode). Without this we
         # render every union member's Choose branch, duplicating content (issue: MDT Glas push
         # button "Display mode" — two ViewMode union members both rendered).
-        self._union_sibling_refs = self._build_union_sibling_refs(app)
-        # The same, for DynamicUI.later_union_members.
-        self.union_competitors = self._union_sibling_refs
+        ref_ids: list[str] = []
+        self.union_competitors = self._build_union_sibling_refs(app, ref_ids)
+        self._union_sibling_cache: dict[int, set[str] | None] = {}
         # Whether the tree holds an Assign anywhere (set by _build).
         self.has_assigns = False
         # Some applications (e.g. simple power supplies / couplers) carry no <Dynamic> section, or
@@ -376,9 +497,6 @@ class DynamicTreeBuilder:
         # per group object reference those on the way to where it is placed.
         self.allocation_param_refs: frozenset[str]
         self.object_param_refs: frozenset[str]
-        self.parameter_gates: dict[str, frozenset[str]]
-        self.object_gates: dict[str, frozenset[str]]
-        self.module_gates: dict[str, frozenset[str]]
         self.selector_param_refs: frozenset[str] = frozenset()
         # The param-refs (local) whose values an explore pass reads to know where it goes: the
         # counts of repeats and the sources of the assigns that write them (see
@@ -392,16 +510,21 @@ class DynamicTreeBuilder:
             self.parameter_gates,
             self.object_gates,
             self.module_gates,
-        ) = self._build_selector_refs(app)
+        ) = self._build_selector_refs(app, ref_ids)
+        del self._union_sibling_cache
+        del self._shared_values
+
+    def _shared(self, value: tuple[str, ...]) -> tuple[str, ...]:
+        return self._shared_values.setdefault(value, value)
 
     def _build_selector_refs(
-        self, app: ApplicationProgram
+        self, app: ApplicationProgram, ref_ids: list[str]
     ) -> tuple[
         frozenset[str],
         frozenset[str],
-        dict[str, frozenset[str]],
-        dict[str, frozenset[str]],
-        dict[str, frozenset[str]],
+        _GateIndex,
+        _GateIndex,
+        _GateIndex,
     ]:
         """The selectors (choose parameters, repeat counts) on the way to a module that
         allocates (an argument with an Allocator, or such a module inside it), and those on the
@@ -415,21 +538,6 @@ class DynamicTreeBuilder:
         defs = self.idx.module_defs
         allocates: dict[str, bool] = {}
 
-        def module_allocates(module: Module) -> bool:
-            if any(getattr(arg, "allocator_ref_id", None) for arg in module.choice):
-                return True
-            def_id = module.ref_id
-            if def_id not in allocates:
-                allocates[def_id] = (
-                    False  # a definition that contains itself allocates nothing
-                )
-                definition = defs.get(def_id)
-                allocates[def_id] = definition is not None and any(
-                    module_allocates(m)
-                    for m in _modules(getattr(definition.dynamic, "choice", None) or [])
-                )
-            return allocates[def_id]
-
         seeds: set[str] = set()
         object_seeds: set[str] = set()
         placements: dict[str, set[str]] = {}
@@ -439,39 +547,47 @@ class DynamicTreeBuilder:
         tests: dict[str, list[str]] = {}
         explored: set[str] = set()
 
-        def walk(elem: object, gates: tuple[str, ...]) -> None:
+        # Depth first in document order, the application's tree and then each definition's (see
+        # _depth_first): a choose's tests in the order of its whens, each before what it holds.
+        walking: list[tuple[object, tuple[str, ...]]] = [
+            (definition.dynamic, ()) for definition in reversed(defs.values())
+        ]
+        walking.append((app.dynamic, ()))
+        while walking:
+            elem, gates = walking.pop()
+            if isinstance(elem, _Tested):
+                tests.setdefault(elem.param_ref_id, []).append(elem.test)
+                continue
             if isinstance(
                 elem, (DependentChannelChoose, ChannelChoose, ComObjectParameterChoose)
             ):
                 inner = (*gates, elem.param_ref_id)
-                for when in elem.when:
+                for when in reversed(elem.when):
+                    walking.extend((child, inner) for child in reversed(when.choice))
                     if when.test is not None:
-                        tests.setdefault(elem.param_ref_id, []).append(when.test)
-                    for child in when.choice:
-                        walk(child, inner)
-                return
+                        walking.append((_Tested(elem.param_ref_id, when.test), ()))
+                continue
             if isinstance(elem, Repeat):
                 inner = (
                     (*gates, elem.parameter_ref_id) if elem.parameter_ref_id else gates
                 )
                 if elem.parameter_ref_id:
                     explored.add(elem.parameter_ref_id)
-                for child in elem.choice:
-                    walk(child, inner)
-                return
+                walking.extend((child, inner) for child in reversed(elem.choice))
+                continue
             if isinstance(elem, Module):
                 object_seeds.update(gates)
                 module_placements.setdefault(elem.id, set()).update(gates)
-                if module_allocates(elem):
+                if self._module_allocates(elem, allocates):
                     seeds.update(gates)
-                return
+                continue
             if isinstance(elem, ComObjectRefRef):
                 object_seeds.update(gates)
                 object_placements.setdefault(elem.ref_id, set()).update(gates)
-                return
+                continue
             if isinstance(elem, ParameterRefRef):
                 placements.setdefault(elem.ref_id, set()).update(gates)
-                return
+                continue
             if isinstance(elem, Assign):
                 target = elem.target_param_ref_ref
                 placements.setdefault(target, set()).update(gates)
@@ -480,14 +596,9 @@ class DynamicTreeBuilder:
                         gates
                     )
                     sources.setdefault(target, set()).add(elem.source_param_ref_ref)
-                return
-            children: Iterable[object] = getattr(elem, "choice", None) or []
-            for child in children:
-                walk(child, gates)
-
-        walk(app.dynamic, ())
-        for definition in defs.values():
-            walk(definition.dynamic, ())
+                continue
+            children: Sequence[object] = getattr(elem, "choice", None) or []
+            walking.extend((child, gates) for child in reversed(children))
 
         def closed(start: set[str]) -> frozenset[str]:
             relevant: set[str] = set()
@@ -499,16 +610,11 @@ class DynamicTreeBuilder:
                 relevant.add(ref)
                 pending.extend(placements.get(ref, ()))
                 pending.extend(sources.get(ref, ()))
-                pending.extend(self._union_sibling_refs.get(ref) or ())
+                pending.extend(
+                    self.union_competitors.get(ref, self._union_sibling_cache) or ()
+                )
             return frozenset(relevant)
 
-        gates_by_ref = {ref: frozenset(gates) for ref, gates in placements.items()}
-        gates_by_object = {
-            ref: frozenset(gates) for ref, gates in object_placements.items()
-        }
-        gates_by_module = {
-            ref: frozenset(gates) for ref, gates in module_placements.items()
-        }
         # Every selector, and the sources its Assigns copy into it: no other value can change
         # what the tree shows.
         selectors = set[str]().union(
@@ -532,16 +638,38 @@ class DynamicTreeBuilder:
                     pending.append(source)
         self.explore_param_refs = frozenset(explored)
         self.selector_tested_values = {
-            ref: tuple(dict.fromkeys(v for test in found for v in tested_values(test)))
+            ref: self._shared(
+                tuple(dict.fromkeys(v for test in found for v in tested_values(test)))
+            )
             for ref, found in tests.items()
         }
+        # The union members already occupy the first IDs. Only the gate selectors
+        # can extend the table, and the reverse lookup for those is build-only.
+        numbers = {ref: i for i, ref in enumerate(ref_ids)}
         return (
             closed(seeds),
             closed(object_seeds),
-            gates_by_ref,
-            gates_by_object,
-            gates_by_module,
+            _GateIndex(placements, ref_ids, numbers),
+            _GateIndex(object_placements, ref_ids, numbers),
+            _GateIndex(module_placements, ref_ids, numbers),
         )
+
+    def _module_allocates(self, module: Module, allocates: dict[str, bool]) -> bool:
+        """Whether ``module`` allocates: an argument of it with an Allocator, or such a module
+        inside its definition (``allocates``: what is known per definition)."""
+        if any(getattr(arg, "allocator_ref_id", None) for arg in module.choice):
+            return True
+        def_id = module.ref_id
+        if def_id not in allocates:
+            allocates[def_id] = (
+                False  # a definition that contains itself allocates nothing
+            )
+            definition = self.idx.module_defs.get(def_id)
+            allocates[def_id] = definition is not None and any(
+                self._module_allocates(m, allocates)
+                for m in _modules(getattr(definition.dynamic, "choice", None) or [])
+            )
+        return allocates[def_id]
 
     def _build_page_maps(
         self, app: ApplicationProgram
@@ -550,8 +678,12 @@ class DynamicTreeBuilder:
         assignment (see :meth:`page_param_for`)."""
         page_params: set[str] = set()
         placement: dict[str, str] = {}
-
-        def walk(elem: object, selector: str | None) -> None:
+        # Depth first in document order (see _depth_first).
+        pending: list[tuple[object, str | None]] = (
+            [(app.dynamic, None)] if app.dynamic is not None else []
+        )
+        while pending:
+            elem, selector = pending.pop()
             if isinstance(elem, ComObjectParameterBlock):
                 ctx = selector
                 if elem.param_ref_id:
@@ -563,8 +695,7 @@ class DynamicTreeBuilder:
                     # that gates the block from outside. So descend with the block as the context;
                     # a deeper choose inside the block still overrides it for its own children.
                     ctx = elem.param_ref_id
-                for child in elem.choice:
-                    walk(child, ctx)
+                pending.extend((child, ctx) for child in reversed(elem.choice))
             elif isinstance(
                 elem, (DependentChannelChoose, ChannelChoose, ComObjectParameterChoose)
             ):
@@ -572,9 +703,8 @@ class DynamicTreeBuilder:
                 # selector (that comes from where the selector's own widget is placed), so nothing
                 # is recorded here - only the descent carries the new selector downward.
                 inner = elem.param_ref_id or selector
-                for when in elem.when:
-                    for child in when.choice:
-                        walk(child, inner)
+                for when in reversed(elem.when):
+                    pending.extend((child, inner) for child in reversed(when.choice))
             elif isinstance(elem, ParameterRefRef):
                 if selector is not None:
                     placement.setdefault(elem.ref_id, selector)
@@ -587,13 +717,9 @@ class DynamicTreeBuilder:
                     Repeat,
                 ),
             ):
-                for child in elem.choice:
-                    walk(child, selector)
+                pending.extend((child, selector) for child in reversed(elem.choice))
             # Modules are instanced at runtime (their ref ids become qualified), so their internal
             # page assignment stays with the XML nesting; we do not descend into them here.
-
-        if app.dynamic is not None:
-            walk(app.dynamic, None)
         return page_params, placement
 
     def page_param_for(self, ref_id: str) -> str | None:
@@ -610,7 +736,9 @@ class DynamicTreeBuilder:
             selector = self._nearest_placement.get(selector)
         return None
 
-    def _build_union_sibling_refs(self, app: ApplicationProgram) -> _UnionCompetitors:
+    def _build_union_sibling_refs(
+        self, app: ApplicationProgram, ref_ids: list[str]
+    ) -> _UnionCompetitors:
         """``parameter_ref_id -> the parameter-ref ids that compete with it for the same union memory``.
 
         Union members overlay shared memory; only the *active* overlay's Choose should render (else
@@ -666,7 +794,7 @@ class DynamicTreeBuilder:
             if pr.ref_id in members:  # pr.ref_id is the underlying member id
                 member_refs.setdefault(pr.ref_id, set()).add(pr.id)
                 ref_ranks[pr.id] = parameter_ref_order(pr.id, pr.tag)
-        return _UnionCompetitors(members, member_refs, ref_ranks)
+        return _UnionCompetitors(members, member_refs, ref_ranks, ref_ids)
 
     def _build(self, elem: object) -> DynamicNode | None:
         if isinstance(elem, ApplicationProgramDynamic):
@@ -682,8 +810,7 @@ class DynamicTreeBuilder:
             return ChannelNode(
                 [self._build(child) for child in elem.choice],
                 id=elem.id,
-                name=elem.name,
-                text=elem.text,
+                elem=elem,
                 number=elem.number,
                 icon=elem.icon,
                 text_parameter_ref_id=elem.text_parameter_ref_id,
@@ -691,17 +818,18 @@ class DynamicTreeBuilder:
         elif isinstance(elem, ComObjectParameterBlock):
             # The importer labels a block with its heading parameter's (ParamRefId) Text when it has one — e.g.
             # a channel-prefixed "A: Drive" — in preference to the block's generic Name ("Jalousie X: …").
-            heading_text: str | None = None
-            if elem.param_ref_id:
-                pr = self.idx.parameter_refs.get(elem.param_ref_id)
-                param = self.idx.parameters.get(pr.ref_id) if pr else None
-                heading_text = (getattr(pr, "text", None) or None) or (
-                    param.text if param else None
-                )
+            pr = (
+                self.idx.parameter_refs.get(elem.param_ref_id)
+                if elem.param_ref_id
+                else None
+            )
+            param = self.idx.parameters.get(pr.ref_id) if pr else None
+            if elem.param_ref_id and not self._module_depth:
+                self.application_marked_refs.add(elem.param_ref_id)
             return ComObjectParameterBlockNode(
                 elem,
                 [self._build(child) for child in elem.choice],
-                heading_text,
+                (pr, param) if pr is not None or param is not None else None,
             )
         elif isinstance(
             elem, (DependentChannelChoose, ChannelChoose, ComObjectParameterChoose)
@@ -724,7 +852,10 @@ class DynamicTreeBuilder:
                 condition_to_nodes,
                 default_nodes,
                 self._widget_param_refs,
-                self._union_sibling_refs.get(elem.param_ref_id),
+                self.union_competitors.get(
+                    elem.param_ref_id, self._union_sibling_cache
+                ),
+                share=self._shared,
             )
         elif isinstance(elem, Repeat):
             # TODO: index substitution for non-Module children still missing
@@ -738,14 +869,20 @@ class DynamicTreeBuilder:
             mod_def = self.idx.module_defs.get(ref_id)
             if mod_def is None:
                 return None
-            children = self._module_subtrees.get(ref_id)
-            if children is None:
+            subtree = self._module_subtrees.get(ref_id)
+            if subtree is None:
                 # A definition without a Dynamic section (a placeholder that only reserves
                 # its arguments' Allocates) still takes its allocator ranges, so the modules
                 # after it keep their addresses.
                 choice = mod_def.dynamic.choice if mod_def.dynamic is not None else []
-                children = [self._build(child) for child in choice]
-                self._module_subtrees[ref_id] = children
+                self._module_depth += 1
+                try:
+                    subtree = GenericCollectionNode(
+                        [self._build(child) for child in choice]
+                    )
+                finally:
+                    self._module_depth -= 1
+                self._module_subtrees[ref_id] = subtree
             arguments: dict[str, ModuleArg] = {arg.ref_id: arg for arg in elem.choice}
             param_ref_defaults = compute_param_ref_defaults(
                 mod_def.static.parameter_refs if mod_def.static else None, self.idx
@@ -758,7 +895,7 @@ class DynamicTreeBuilder:
             )
             return ModuleNode(
                 elem.id,
-                GenericCollectionNode(children),
+                subtree,
                 ref_id,
                 arguments,
                 param_ref_defaults,
@@ -787,11 +924,13 @@ class DynamicTreeBuilder:
                 )
             # Record this ref as widget-rendered so Choose/Repeat gates on it count toward activeness.
             self._widget_param_refs.add(elem.ref_id)
-            return ParameterRefRefNode(elem, pr, param, pt)
+            if not self._module_depth:
+                self.application_marked_refs.add(elem.ref_id)
+            return ParameterRefRefNode(elem, pr, param, pt, widgets=self._widgets)
         elif isinstance(elem, ComObjectRefRef):
             cor = self.idx.com_object_refs.get(elem.ref_id)
             co = self.idx.com_objects.get(cor.ref_id) if cor else None
-            return ComObjectRefRefNode(elem, cor, co)
+            return ComObjectRefRefNode(elem, cor, co, share=self._shared)
         elif isinstance(elem, ParameterSeparator):
             # Leaf: label or divider between parameters
             return ParameterSeparatorNode(elem)
@@ -804,6 +943,10 @@ class DynamicTreeBuilder:
         elif isinstance(elem, Assign):
             # Leaf: pins a parameter to a fixed value; state-only, no UI
             self.has_assigns = True
+            if not self._module_depth:
+                self.application_marked_refs.add(elem.target_param_ref_ref)
+                if elem.source_param_ref_ref is not None:
+                    self.application_marked_refs.add(elem.source_param_ref_ref)
             return AssignNode(elem)
         elif isinstance(elem, Rename):
             # Leaf: renames a channel or element inside a choose branch
@@ -825,6 +968,41 @@ def _local_ids_of(
     elif len(found) >= 1 << 17:
         found.clear()
     return found
+
+
+class _Placed:
+    """The scopes of an evaluated state in their order (the application's first, then the
+    module instances level by level), with what UIs of the application with the same module
+    scopes (``key``, see :meth:`ParameterState.scopes`) found in theirs, kept with the indexer
+    (of the last few kinds of scopes): the position of the scope of each ref looked up and its
+    local id, and the refs grouped by their scopes (see :meth:`DynamicUI._group_by_scope`)."""
+
+    __slots__ = ("_positions", "key", "places", "scopes")
+
+    def __init__(self, idx: ApplicationIndexer, state: ParameterState) -> None:
+        self.key = state.scopes()
+        scopes: list[ParameterState] = [state]
+        n = 0
+        while n < len(scopes):
+            scopes.extend(scopes[n].module_children())
+            n += 1
+        self.scopes = scopes
+        self._positions: dict[int, int] | None = None
+        places = idx.scope_places.get(self.key)
+        if places is None:
+            if len(idx.scope_places) >= 64:
+                idx.scope_places.clear()
+            places = idx.scope_places[self.key] = {}
+        self.places = places
+
+    def position(self, scope: ParameterState) -> int | None:
+        """Where ``scope`` is among the scopes; None for another one."""
+        positions = self._positions
+        if positions is None:
+            positions = self._positions = {
+                id(found): n for n, found in enumerate(self.scopes)
+            }
+        return positions.get(id(scope))
 
 
 def _com_object_number(ref_id: str) -> str:
@@ -999,8 +1177,6 @@ def _rehome_to_pages(
     * a parameter under a hidden block is left where it is (a hidden page's own relocation stands);
     * moved parameters merge into the destination by display order without disturbing the block's
       existing children."""
-    import dataclasses
-
     from .ui import UiParameter, UiParameterBlock, UiTab
 
     # The single eligible destination block per ParamRefId: a block is eligible only when it is a
@@ -1009,48 +1185,49 @@ def _rehome_to_pages(
     # on this exact block instance, so an inline/hidden namesake sharing the ParamRefId never
     # receives a copy.
     eligible_block: dict[str, UiParameterBlock | None] = {}
-
-    def scan(ns: Iterable[UiNode], hidden_anc: bool) -> None:
-        for n in ns:
-            if isinstance(n, UiParameterBlock):
-                hidden = hidden_anc or n.hidden
-                if n.param_ref_id and not n.inline and not hidden:
-                    eligible_block[n.param_ref_id] = (
-                        None if n.param_ref_id in eligible_block else n
-                    )
-                scan(n.children, hidden)
-            elif isinstance(n, UiTab):
-                scan(n.children, hidden_anc)
-
-    scan(nodes, False)
+    # Depth first in document order (see _depth_first).
+    found: list[tuple[UiNode, bool]] = [(n, False) for n in reversed(nodes)]
+    while found:
+        n, hidden_anc = found.pop()
+        if isinstance(n, UiParameterBlock):
+            hidden = hidden_anc or n.hidden
+            if n.param_ref_id and not n.inline and not hidden:
+                eligible_block[n.param_ref_id] = (
+                    None if n.param_ref_id in eligible_block else n
+                )
+            found.extend((c, hidden) for c in reversed(n.children))
+        elif isinstance(n, UiTab):
+            found.extend((c, hidden_anc) for c in reversed(n.children))
     eligible = {ref for ref, block in eligible_block.items() if block is not None}
     if not eligible:
         return nodes
 
     moved_ids: set[int] = set()
     moved_by_target: dict[str, list[UiParameter]] = {}
-
-    def plan(ns: Iterable[UiNode], page: str | None, hidden_anc: bool) -> None:
-        for n in ns:
-            if isinstance(n, UiParameter):
-                target = page_for(n.ref_id)
-                if (
-                    not hidden_anc
-                    and target is not None
-                    and target in eligible
-                    and target != page
-                ):
-                    moved_ids.add(id(n))
-                    moved_by_target.setdefault(target, []).append(n)
-            elif isinstance(n, UiParameterBlock):
-                # A non-inline block is the page for its contents; an inline group keeps the
-                # enclosing page so its members are not lifted out of it.
-                inner = n.param_ref_id if (n.param_ref_id and not n.inline) else page
-                plan(n.children, inner, hidden_anc or n.hidden)
-            elif isinstance(n, UiTab):
-                plan(n.children, page, hidden_anc)
-
-    plan(nodes, None, False)
+    planned: list[tuple[UiNode, str | None, bool]] = [
+        (n, None, False) for n in reversed(nodes)
+    ]
+    while planned:
+        n, page, hidden_anc = planned.pop()
+        if isinstance(n, UiParameter):
+            target = page_for(n.ref_id)
+            if (
+                not hidden_anc
+                and target is not None
+                and target in eligible
+                and target != page
+            ):
+                moved_ids.add(id(n))
+                moved_by_target.setdefault(target, []).append(n)
+        elif isinstance(n, UiParameterBlock):
+            # A non-inline block is the page for its contents; an inline group keeps the
+            # enclosing page so its members are not lifted out of it.
+            inner = n.param_ref_id if (n.param_ref_id and not n.inline) else page
+            planned.extend(
+                (c, inner, hidden_anc or n.hidden) for c in reversed(n.children)
+            )
+        elif isinstance(n, UiTab):
+            planned.extend((c, page, hidden_anc) for c in reversed(n.children))
     if not moved_ids:
         return nodes
 
@@ -1070,22 +1247,44 @@ def _rehome_to_pages(
         out.extend(extra[i:])
         return tuple(out)
 
-    def rebuild(n: UiNode) -> UiNode:
-        if isinstance(n, UiParameterBlock):
-            kept = tuple(rebuild(c) for c in n.children if id(c) not in moved_ids)
-            # Insert only into the one eligible block instance for this ParamRefId - not every
-            # block that happens to share it (an inline/hidden namesake would otherwise duplicate).
-            if n.param_ref_id and eligible_block.get(n.param_ref_id) is n:
-                extra = moved_by_target.get(n.param_ref_id, [])
-                if extra:
-                    kept = merge(kept, extra)
-            return dataclasses.replace(n, children=kept)
-        if isinstance(n, UiTab):
-            kept = tuple(rebuild(c) for c in n.children if id(c) not in moved_ids)
-            return dataclasses.replace(n, children=kept)
-        return n
+    return [
+        _rebuild_rehomed(n, moved_ids, eligible_block, moved_by_target, merge)
+        for n in nodes
+        if id(n) not in moved_ids
+    ]
 
-    return [rebuild(n) for n in nodes if id(n) not in moved_ids]
+
+def _rebuild_rehomed(
+    n: UiNode,
+    moved_ids: set[int],
+    eligible_block: Mapping[str, object],
+    moved_by_target: Mapping[str, list[UiParameter]],
+    merge: Callable[[tuple[UiNode, ...], list[UiParameter]], tuple[UiNode, ...]],
+) -> UiNode:
+    """``n`` without the moved parameters (``moved_ids``), and with those moved to it when it is
+    their page's one eligible block (see _rehome_to_pages)."""
+    import dataclasses
+
+    from .ui import UiParameterBlock, UiTab
+
+    if isinstance(n, UiParameterBlock | UiTab):
+        kept = tuple(
+            _rebuild_rehomed(c, moved_ids, eligible_block, moved_by_target, merge)
+            for c in n.children
+            if id(c) not in moved_ids
+        )
+        # Insert only into the one eligible block instance for this ParamRefId - not every
+        # block that happens to share it (an inline/hidden namesake would otherwise duplicate).
+        if (
+            isinstance(n, UiParameterBlock)
+            and n.param_ref_id
+            and eligible_block.get(n.param_ref_id) is n
+        ):
+            extra = moved_by_target.get(n.param_ref_id, [])
+            if extra:
+                kept = merge(kept, extra)
+        return dataclasses.replace(n, children=kept)
+    return n
 
 
 class DynamicUI:
@@ -1094,7 +1293,9 @@ class DynamicUI:
         "_active_snapshot",
         "_allocation_param_refs",
         "_app",
+        "_application_marked_refs",
         "_explore_param_refs",
+        "_gate_row",
         "_has_assigns",
         "_idx",
         "_local_ids",
@@ -1104,12 +1305,16 @@ class DynamicUI:
         "_object_param_refs",
         "_page_for",
         "_parameter_gates",
+        "_program_pin",
+        "_scope_ids",
+        "_scope_places",
         "_selector_param_refs",
         "_selector_tested_values",
         "_state",
         "_tree",
         "_ui",
         "_union_competitors",
+        "eval_memo",
         "project_code_page",
         "script_abort",
         "script_env",
@@ -1126,9 +1331,11 @@ class DynamicUI:
         parameter_values: Mapping[str, str] | None = None,
         *,
         keep_assigned: bool = False,
+        program_pin: EvaluationPin | None = None,
     ) -> None:
         """``parameter_values``: values by ref id, as ``parameter_instance_refs`` give them
-        (after them; see :meth:`GlobalState.from_project`).
+        (after them; see :meth:`GlobalState.from_project`). When resolving an application,
+        pass the ``program_pin`` returned with its program and tree by ``resolved(pin=True)``.
 
         An Assign writes its target when it starts applying and whenever its source changes;
         in between the target keeps its value, also one set directly. The first evaluation
@@ -1140,18 +1347,21 @@ class DynamicUI:
         # The builder (indexer + node tree) is a pure function of the app program and is read-only
         # during eval, so callers share one across all devices of the same app (see
         # Application.tree_builder) instead of rebuilding it per device.
-        builder = tree_builder if tree_builder is not None else DynamicTreeBuilder(app)
         self._app = app
+        self._program_pin = program_pin if program_pin is not None else pin_program(app)
+        builder = tree_builder if tree_builder is not None else DynamicTreeBuilder(app)
         # The device's project ``CodePage`` (None: the system language); some applications encode
         # their text parameters with it (see :attr:`text_encoding`).
         self.project_code_page = project_code_page
         self._tree = builder.tree
         self._idx = builder.idx
         self._allocation_param_refs = builder.allocation_param_refs
+        self._application_marked_refs = builder.application_marked_refs
         self._object_param_refs = builder.object_param_refs
         self._parameter_gates = builder.parameter_gates
         self._object_gates = builder.object_gates
         self._module_gates = builder.module_gates
+        self._gate_row: Callable[[_GateIndex, int], frozenset[str]] | None = None
         self._selector_param_refs = builder.selector_param_refs
         self._has_assigns = builder.has_assigns
         self._explore_param_refs = builder.explore_param_refs
@@ -1180,11 +1390,20 @@ class DynamicUI:
         # The scope and local id of each ref looked up in the evaluated state (see _locate);
         # cleared with ``_ui``.
         self._located: dict[str, tuple[ParameterState, str]] = {}
+        # The module instances of the evaluated state by their ids (see _locate); cleared
+        # with ``_located``.
+        self._scope_ids: dict[str, list[ModuleState]] | None = None
         # The local ids of the refs looked up, shared by the UIs with the same module scopes
         # (see local_ref_id); cleared with ``_ui``.
         self._local_ids: dict[str, str] | None = None
+        # The scopes of the evaluated state in their order, with where the UIs with the same
+        # module scopes found refs (see _placed); cleared with ``_ui``.
+        self._scope_places: _Placed | None = None
         self.script_env: JScriptEnv | None = None
         self.script_abort: AbortToken | None = None
+        # What the nodes gave in evaluations of other UIs of the program alike (see
+        # EvalMemo), set by whoever evaluates many of them; None: each evaluated anew.
+        self.eval_memo: EvalMemo | None = None
 
     def _invalidate(self) -> None:
         """Drop the cached UI and the active-set snapshot after a state change."""
@@ -1192,7 +1411,9 @@ class DynamicUI:
         self._active_snapshot = None
         self._active_refs = None
         self._located = {}
+        self._scope_ids = None
         self._local_ids = None
+        self._scope_places = None
 
     def _discover_union_activity(self) -> list[UiNode] | None:
         """Discovery pass ahead of a render eval: evaluate the tree WITHOUT union suppression so every
@@ -1210,7 +1431,14 @@ class DynamicUI:
         Returns the tree of the last pass when a render pass would evaluate it the same way:
         the discovery settled, and no Choose on a union member it reached is suppressed by the
         snapshot (the only difference between the two kinds of pass). The render pass would then
-        repeat that last pass: from the same values, gated by the same parameters."""
+        repeat that last pass: from the same values, gated by the same parameters. Settled, the
+        snapshot holds the parameters the gates hold: a Choose it suppresses is on a parameter
+        that is not active, which selected nothing in the last pass and selects nothing in the
+        render pass either way. So the render pass repeats the last pass with such Chooses too
+        when no write of that pass changed a value at any point and nothing is left to give back
+        (see :meth:`ParameterState.pass_kept_values`): its Assigns, which write where their
+        source has another value than in that pass, write nothing then, and each read gives what
+        it gave."""
         self._state.clear_gate()
         chooses: list[tuple[ParameterState, str, Collection[str]]] = []
 
@@ -1222,14 +1450,18 @@ class DynamicUI:
                 union_suppress=False,
                 union_chooses=chooses,
                 handed=set(),
+                memo=self.eval_memo,
             )
 
         tree, settled = self._settle(make_ctx)
         self._state.snapshot_discovered_active()
-        if not settled or any(
-            not scope.is_discovered_active(param)
-            and any(scope.is_discovered_active(sibling) for sibling in siblings)
-            for scope, param, siblings in chooses
+        if not settled or (
+            any(
+                not scope.is_discovered_active(param)
+                and any(scope.is_discovered_active(sibling) for sibling in siblings)
+                for scope, param, siblings in chooses
+            )
+            and not self._state.pass_kept_values()
         ):
             return None
         return tree
@@ -1256,7 +1488,10 @@ class DynamicUI:
             ctx = make_ctx()
             checks: GateChecks = []
             ctx.record_gate_checks(checks)
-            tree = self._tree.eval(ctx)
+            try:
+                tree = self._tree.eval(ctx)
+            finally:
+                ctx.end_pass()
             self._state.undo_ungated_assigns()
             self._state.give_back_lapsed_assigns()
             gate_changed = self._state.update_gate_active()
@@ -1288,7 +1523,13 @@ class DynamicUI:
         def make_ctx() -> EvalContext:
             nonlocal result
             result = capture() if capture is not None else None
-            return EvalContext(self._state, idx=self._idx, capture=result, handed=set())
+            return EvalContext(
+                self._state,
+                idx=self._idx,
+                capture=result,
+                handed=set(),
+                memo=self.eval_memo,
+            )
 
         tree, _settled = self._settle(make_ctx)
         return tree, result
@@ -1301,7 +1542,9 @@ class DynamicUI:
         capture = (lambda: EvalCapture(None)) if capture_active else None
         self._active_refs = None
         self._located = {}
+        self._scope_ids = None
         self._local_ids = None
+        self._scope_places = None
         self._ui, result = self._eval_settled(capture)
         self._state.trim_to_active()
         if capture_active:
@@ -1432,16 +1675,15 @@ class DynamicUI:
         for ref_id in idx.parameter_refs:
             by_owner.setdefault(idx.ref_owner.get(ref_id), []).append(ref_id)
         result = list(by_owner.get(None, ()))
-
-        def walk(scope: ParameterState) -> None:
-            for child in scope.module_children():
-                if child.ref_id is not None:
-                    result.extend(
-                        child.qualify(ref) for ref in by_owner.get(child.ref_id, ())
-                    )
-                walk(child)
-
-        walk(self._state)
+        # Each instance before the instances in it (see _depth_first).
+        pending = list(reversed(list(self._state.module_children())))
+        while pending:
+            child = pending.pop()
+            if child.ref_id is not None:
+                result.extend(
+                    child.qualify(ref) for ref in by_owner.get(child.ref_id, ())
+                )
+            pending.extend(reversed(list(child.module_children())))
         return result
 
     def get_module_instance_arguments(self) -> dict[str, list[tuple[str, str]]]:
@@ -1634,6 +1876,30 @@ class DynamicUI:
             )
         return decoded
 
+    def decode_memory_values(
+        self, segments: Mapping[str, bytes], parameter_ids: Collection[str]
+    ) -> dict[str, str | None]:
+        """What :meth:`decode_memory_parameters` gives the parameters ``parameter_ids`` (those
+        it decodes): of the application's own read at their fields alone where that tells
+        (see :func:`~xknxeditor.prod.parser_v2.encode.decode_memory_values`)."""
+        self.ui()
+        found = decode_memory_values(
+            self._app,
+            self._idx,
+            segments,
+            self._state,
+            parameter_ids,
+            self.text_encoding,
+        )
+        if found is None:
+            decoded = self.decode_memory_parameters(segments)
+            found = {
+                parameter: decoded[parameter]
+                for parameter in parameter_ids
+                if parameter in decoded
+            }
+        return found
+
     def decode_module_parameters(
         self,
         segments: Mapping[str, bytes],
@@ -1818,9 +2084,67 @@ class DynamicUI:
         if self._ui is not None:
             located = self._located.get(ref_id)
             if located is None:
-                located = self._located[ref_id] = self._find_scope(ref_id)
+                located = self._located[ref_id] = self._find_placed(ref_id)
             return located
         return self._find_scope(ref_id)
+
+    def _placed(self) -> _Placed:
+        """The scopes of the evaluated state, with where the UIs with the same module scopes
+        found refs (see :class:`_Placed`)."""
+        placed = self._scope_places
+        if placed is None:
+            placed = self._scope_places = _Placed(self._idx, self._state)
+        return placed
+
+    def _find_placed(self, ref_id: str) -> tuple[ParameterState, str]:
+        """:meth:`_find_evaluated_scope`, where UIs with the same module scopes found it before
+        (it depends on the module scopes alone: their ids, in their order)."""
+        placed = self._placed()
+        place = placed.places.get(ref_id)
+        if place is not None:
+            return placed.scopes[place[0]], place[1]
+        scope, local = self._find_evaluated_scope(ref_id)
+        n = placed.position(scope)
+        if n is not None:
+            if len(placed.places) >= 1 << 17:
+                placed.places.clear()
+            placed.places[ref_id] = (n, local)
+        return scope, local
+
+    def _find_evaluated_scope(self, ref_id: str) -> tuple[ParameterState, str]:
+        """:meth:`_find_scope` in the evaluated state, told by the ids of its module instances
+        (collected once per evaluation; a search looks up thousands of refs in states with
+        hundreds of instances): an instance is the scope of ``ref_id`` only where its id
+        followed by "_" starts it (see
+        :meth:`~xknxeditor.prod.parser_v2.state.ParameterState.find_scope_for_qualified`),
+        so where one instance alone is, it is the one, and where none is, the application's
+        scope is."""
+        scopes = self._scope_ids
+        if scopes is None:
+            scopes = self._scope_ids = {}
+            pending = self._state.module_children()
+            while pending:
+                scope = pending.pop()
+                scopes.setdefault(scope.module_instance_id, []).append(scope)
+                pending.extend(scope.module_children())
+        if not scopes:
+            return (self._state, ref_id)
+        found: list[ModuleState] | None = None
+        end = ref_id.find("_")
+        while end != -1:
+            named = scopes.get(ref_id[:end])
+            if named is not None:
+                if found is not None:
+                    # Several: as the instances nest.
+                    return self._find_scope(ref_id)
+                found = named
+            end = ref_id.find("_", end + 1)
+        if found is None:
+            return (self._state, ref_id)
+        if len(found) > 1:
+            return self._find_scope(ref_id)
+        own = found[0].own_scope_for_qualified(ref_id)
+        return own if own is not None else (self._state, ref_id)
 
     def _find_scope(self, ref_id: str) -> tuple[ParameterState, str]:
         found = self._state.find_scope_for_qualified(ref_id)
@@ -2158,17 +2482,22 @@ class DynamicUI:
         # nothing about the settings it is computed from.
         active = self.active_parameter_ref_ids() if stored else frozenset[str]()
         journal = self._journal()
+        idx = self._idx
         for scope, locals_ in self._group_by_scope(ref_ids):
             run_calculations_many(
-                self._idx,
+                idx,
                 locals_,
                 self._calc_scope(scope),
                 journal,
                 self.script_env,
                 raise_errors=False,
                 abort=self.script_abort,
+                # Only asked for the refs on the right side of a calculation.
                 stored={
-                    local for local in locals_ if scope.qualify_local(local) in active
+                    local
+                    for local in locals_
+                    if idx.calculations_for_r(local)
+                    and scope.qualify_local(local) in active
                 }
                 if stored
                 else None,
@@ -2181,6 +2510,38 @@ class DynamicUI:
     def _group_by_scope(
         self, ref_ids: Iterable[str]
     ) -> list[tuple[ParameterState, list[str]]]:
+        """The local ids of the param-refs of ``ref_ids`` by their scopes, in the order the
+        scopes and the ids first come. Evaluated, each ref is placed where UIs with the same
+        module scopes found it (see :meth:`_find_placed`): a search recalculates thousands of
+        values in many."""
+        if self._ui is None:
+            return self._grouped(ref_ids)
+        ref_ids = list(ref_ids)
+        placed = self._placed()
+        places = placed.places
+        parameter_refs = self._idx.parameter_refs
+        groups: dict[int, list[str]] = {}
+        for ref_id in ref_ids:
+            place = places.get(ref_id)
+            if place is None:
+                self._locate(ref_id)
+                place = places.get(ref_id)
+                if place is None:
+                    # Not in a scope of the state: as it is found.
+                    return self._grouped(ref_ids)
+            n, local = place
+            if local in parameter_refs:
+                found = groups.get(n)
+                if found is None:
+                    found = groups[n] = []
+                found.append(local)
+        scopes = placed.scopes
+        return [(scopes[n], locals_) for n, locals_ in groups.items()]
+
+    def _grouped(
+        self, ref_ids: Iterable[str]
+    ) -> list[tuple[ParameterState, list[str]]]:
+        """:meth:`_group_by_scope`, worked out."""
         groups: dict[int, tuple[ParameterState, list[str]]] = {}
         for ref_id in ref_ids:
             scope, local = self._locate(ref_id)
@@ -2397,6 +2758,12 @@ class DynamicUI:
         found = self._state.find_scope_for_qualified(ref_id)
         return found is not None and found[1] in idx.parameter_refs
 
+    def holds_no_value(self, ref_id: str) -> bool:
+        """Whether the type of the (possibly module-qualified) parameter ref ``ref_id`` holds no
+        value at all (a picture, ``TypeNone``); ``False`` for an unknown ref."""
+        tc = self._idx.type_of(self.local_ref_id(ref_id))
+        return tc is not None and not has_value(tc)
+
     def argument_value(self, ref_id: str) -> str | None:
         """The value of the module argument the module-qualified parameter ``ref_id`` takes its
         value from (its Parameter's ``BaseValue``); ``None`` for a parameter without one, or
@@ -2495,11 +2862,31 @@ class DynamicUI:
             self._active_snapshot = snapshot
             self._active_refs = active_refs
             self._located = {}
+            self._scope_ids = None
             self._local_ids = None
+            self._scope_places = None
 
     @property
     def indexer(self) -> ApplicationIndexer:
         return self._idx
+
+    @property
+    def allocation_param_refs(self) -> frozenset[str]:
+        """Param-refs (local to their application or module definition) whose value can change
+        which allocating module instances the tree makes: no other value can make an allocator
+        overflow."""
+        return self._allocation_param_refs
+
+    def never_active(self, ref_ids: Iterable[str]) -> bool:
+        """Whether no evaluation of this state, also after its values change, makes any of
+        ``ref_ids`` active: none names a module instance (``_MI-``) or is a ref the
+        application's own tree (outside its modules) shows or assigns, and the id of each
+        module instance the state holds names one. The refs active in a module instance start
+        with its id, and an evaluation makes an instance only with an id that names one."""
+        marked = self._application_marked_refs
+        if any("_MI-" in ref_id or ref_id in marked for ref_id in ref_ids):
+            return False
+        return self._state.instance_ids_name_instances()
 
     @property
     def object_param_refs(self) -> frozenset[str]:
@@ -2523,7 +2910,14 @@ class DynamicUI:
     def parameter_gates(self, local_ref_id: str) -> frozenset[str]:
         """The selectors (local param-refs) right on the way to the placements of a param-ref
         (local to its application or module definition)."""
-        return self._parameter_gates.get(local_ref_id, frozenset())
+        return self._gates(self._parameter_gates, local_ref_id)
+
+    def _gates(self, index: _GateIndex, key: str) -> frozenset[str]:
+        if self._gate_row is None:
+            # Recovery repeatedly reads the same gate rows. Keep the memo with the evaluator
+            # so warming it cannot increase the size of the shared or pickled tree.
+            self._gate_row = lru_cache(maxsize=256)(_GateIndex.read_row)
+        return index.get(key, self._gate_row)
 
     def assigned_from(self) -> dict[str, str]:
         """The param-refs the Assigns of the evaluated tree write from another one: target ->
@@ -2562,18 +2956,18 @@ class DynamicUI:
     def object_gates(self, com_object_ref_id: str) -> frozenset[str]:
         """The selectors (local param-refs) right on the way to the placements of a group object
         reference (local to its application or module definition)."""
-        return self._object_gates.get(com_object_ref_id, frozenset())
+        return self._gates(self._object_gates, com_object_ref_id)
 
     def module_gates(self, module_id: str) -> frozenset[str]:
         """The selectors (local param-refs) right on the way to a module (its id, local to its
         application or module definition)."""
-        return self._module_gates.get(module_id, frozenset())
+        return self._gates(self._module_gates, module_id)
 
     def gated_modules(self) -> dict[str, frozenset[str]]:
         """Every module (its id, local to its application or module definition) with the
         selectors (local param-refs) right on the way to it, also the modules the evaluated
         tree does not make."""
-        return dict(self._module_gates)
+        return self._module_gates.as_dict()
 
     @property
     def application_name(self) -> str:
@@ -2587,7 +2981,7 @@ class DynamicUI:
         # seeds many) look up each ref once.
         local_ids = self._local_ids
         if local_ids is None:
-            local_ids = self._local_ids = _local_ids_of(self._idx, self._state.scopes())
+            local_ids = self._local_ids = _local_ids_of(self._idx, self._placed().key)
         local = local_ids.get(ref_id)
         if local is None:
             local = local_ids[ref_id] = self._locate(ref_id)[1]

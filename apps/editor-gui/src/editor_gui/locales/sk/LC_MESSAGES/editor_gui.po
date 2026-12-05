@@ -1321,6 +1321,12 @@ msgstr "Rozhranie v prehliadači ({url})"
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, zápisy na zbernicu blokované"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Spustený teraz tento editor zapisuje na zbernicu, na rozdiel od editora vyššie, ktorý zápisy na zbernicu blokuje. Ak ich chcete blokovať aj v tomto, spustite ho s --no-bus-writes alebo zapnite „Blokovať zápisy na zbernicu“ v Nastavenia > Pripojenie."
+
 msgid "Switch to It"
 msgstr "Prepnúť naň"
 
@@ -1646,7 +1652,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Automaticky"
 
 msgid "Importing the project's product data…"
 msgstr "Importujú sa produktové údaje projektu…"
@@ -1791,6 +1797,7 @@ msgstr "Hľadanie"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "Všetky nástroje: nástroj AI dostane zoznam všetkých nástrojov. Hľadanie: dostane len vyhľadávanie nástrojov a nástroj, ktorý ich volá – pre modely AI, ktorých kontext je na celý zoznam príliš malý. Katalóg nástrojov pridáva stručný prehľad všetkých nástrojov. Nástroj AI uvidí zmenu po opätovnom pripojení."
+
 msgid "Delete"
 msgstr "Odstrániť"
 
@@ -1827,6 +1834,17 @@ msgstr "Ak pri spustení nie je zadaný žiadny projekt, otvorí naposledy otvor
 msgid "Tool catalog"
 msgstr "Katalóg nástrojov"
 
+msgid "Memory Use"
+msgstr "Využitie pamäte"
+
+msgid "Low"
+msgstr "Nízke"
+
+msgid "High"
+msgstr "Vysoké"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Koľko zostane načítané na rýchle prepínanie medzi zariadeniami. Automaticky to určí podľa voľnej pamäte pri spustení; Nízke sa hodí pre malý počítač, ako je Raspberry Pi, Vysoké pre počítač s dostatkom pamäte."
+
 msgid "Without Password"
 msgstr "Bez hesla"
-

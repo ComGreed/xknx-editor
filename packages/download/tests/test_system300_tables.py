@@ -18,6 +18,7 @@ from xknxeditor.download.procedure import LoadProcedureRunner
 from xknxeditor.download.programmer import DeviceProgrammer
 from xknxeditor.download.project_data import GroupObjectLink
 from xknxeditor.download.scope import DownloadScope
+from xknxeditor.download.secure_config import GroupSecurity
 from xknxeditor.namespaces.intermediate.ld_ctrl_write_prop_t import LdCtrlWriteProp
 from xknxeditor.prod import Application
 from xknxeditor.prod.application import parse_application_xml
@@ -171,14 +172,32 @@ def test_the_tables_are_built_from_the_links() -> None:
     tables = _image(_application()).property_tables
     assert tables is not None
     assert tables.address_data == bytes.fromhex("0802 0901")
-    # Sending first, then by object number; each link names its address by its element.
-    assert tables.association_data(2) == bytes.fromhex("0201 0101 0103")
-    assert tables.association_data(4) == bytes.fromhex("00020001 00010001 00010003")
+    # Sending first, then by object number; each link names its address by its element. Object
+    # 3's only link sends: a linked group object always sends on one of its group addresses.
+    assert tables.association_data(2) == bytes.fromhex("0201 0103 0101")
+    assert tables.association_data(4) == bytes.fromhex("00020001 00010003 00010001")
     # Objects 1..3, with object 2 a hole; bit 5 (read on init) is left out.
     assert len(tables.object_flags) == 3
     assert tables.object_flags[0] & 0x20 == 0
     assert tables.object_flags[0] & 0x5C == 0x54  # communication, write, transmit
     assert tables.object_flags[1] == 0x03
+
+
+def test_the_security_flags_follow_the_group_object_numbers() -> None:
+    app = _application()
+    links = [
+        GroupObjectLink(f"{_APP}_O-1_R-1", _GA_HIGH, sending=True),
+        GroupObjectLink(f"{_APP}_O-3_R-3", _GA_LOW, sending=True),
+    ]
+    image = build_image(
+        app,
+        group_communication=GroupCommunication(
+            0x1105, links, security=GroupSecurity(keys={_GA_LOW: bytes(16)})
+        ),
+    )
+    assert image.security_tables is not None
+    # Objects are numbered from 1, as is PID 61: object 3 is its third element.
+    assert image.security_tables.go_flags == bytes([0, 0, 3])
 
 
 def test_each_table_write_gets_its_number_of_elements() -> None:
@@ -208,7 +227,7 @@ async def test_a_full_download_writes_the_tables() -> None:
     writes = await _download(DownloadScope.FULL)
     assert writes[(1, 23)].data == bytes.fromhex("0802 0901")
     assert writes[(1, 23)].count == 2
-    assert writes[(2, 23)].data == bytes.fromhex("0201 0101 0103")
+    assert writes[(2, 23)].data == bytes.fromhex("0201 0103 0101")
     objects = writes[(3, 51)]
     assert objects.count == 3
     # Object 1: its flags, and its type from the parameter (65537 = 0x00010001).
@@ -220,7 +239,7 @@ async def test_a_full_download_writes_the_tables() -> None:
 
 async def test_four_octet_associations_follow_the_device() -> None:
     writes = await _download(DownloadScope.FULL, association_width=4)
-    assert writes[(2, 23)].data == bytes.fromhex("00020001 00010001 00010003")
+    assert writes[(2, 23)].data == bytes.fromhex("00020001 00010003 00010001")
 
 
 async def test_a_group_communication_download_keeps_the_device_bytes() -> None:
@@ -232,6 +251,17 @@ async def test_a_group_communication_download_keeps_the_device_bytes() -> None:
     assert objects[2:6] == b"\xee" * 4
     assert objects[7] == 0x03
     assert (3, 52) not in writes
+
+
+async def test_a_parameters_download_writes_no_group_object_element() -> None:
+    # The product's writes of PID 51 and 52 have no elements of their own: a download of the
+    # parameters alone writes neither, not even the octets its parameters are stored at. They
+    # are written by a download with the group communication.
+    writes = await _download(DownloadScope.PARAMETERS)
+    assert (3, 51) not in writes
+    assert (3, 52) not in writes
+    assert (1, 23) not in writes
+    assert (2, 23) not in writes
 
 
 def test_the_descriptor_completes_a_plain_system_300_mask() -> None:

@@ -1249,6 +1249,12 @@ msgstr "Περιβάλλον Browser ({url})"
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, οι εγγραφές στο bus αποκλείστηκαν"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Αν ξεκινήσει τώρα, αυτός ο επεξεργαστής γράφει στο bus, σε αντίθεση με έναν επεξεργαστή παραπάνω που αποκλείει τις εγγραφές στο bus. Για να τις αποκλείσετε και σε αυτόν, ξεκινήστε τον με --no-bus-writes ή ενεργοποιήστε το «Αποκλεισμός Εγγραφών στο Bus» στις Ρυθμίσεις > Σύνδεση."
+
 msgid "Switch to It"
 msgstr "Μετάβαση σε Αυτό"
 
@@ -1574,7 +1580,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Αυτόματα"
 
 msgid "Importing the project's product data…"
 msgstr "Εισαγωγή των δεδομένων προϊόντων του έργου…"
@@ -1703,6 +1709,7 @@ msgstr "Αναζήτηση"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "Με «Όλα τα εργαλεία» το εργαλείο AI βλέπει κάθε εργαλείο. Με «Αναζήτηση» βλέπει μόνο μια αναζήτηση εργαλείων και ένα εργαλείο που τα καλεί, για μοντέλα AI με πολύ μικρό πλαίσιο για ολόκληρη τη λίστα. Ο κατάλογος εργαλείων προσθέτει μια συνοπτική επισκόπηση όλων των εργαλείων. Ένα εργαλείο AI βλέπει την αλλαγή μόλις επανασυνδεθεί."
+
 msgid "Delete"
 msgstr "Διαγραφή"
 
@@ -1739,6 +1746,17 @@ msgstr "Όταν δεν δίνεται έργο κατά την εκκίνηση
 msgid "Tool catalog"
 msgstr "Κατάλογος εργαλείων"
 
+msgid "Memory Use"
+msgstr "Χρήση μνήμης"
+
+msgid "Low"
+msgstr "Χαμηλή"
+
+msgid "High"
+msgstr "Υψηλή"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Πόσα παραμένουν φορτωμένα για γρήγορη εναλλαγή μεταξύ συσκευών. Η επιλογή Αυτόματα το προσαρμόζει στη μνήμη που είναι ελεύθερη κατά την εκκίνηση· η Χαμηλή ταιριάζει σε μικρό υπολογιστή όπως ένα Raspberry Pi, η Υψηλή σε υπολογιστή με άφθονη μνήμη."
+
 msgid "Without Password"
 msgstr "Χωρίς κωδικό πρόσβασης"
-

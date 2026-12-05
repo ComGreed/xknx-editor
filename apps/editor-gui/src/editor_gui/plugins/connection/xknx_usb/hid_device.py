@@ -10,12 +10,14 @@ driver on Windows, Linux and macOS. It is an optional dependency: `pip install x
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib
 import logging
 import sys
 import threading
+import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Final
@@ -23,16 +25,20 @@ from typing import Any, Final
 from xknx.exceptions import CommunicationError
 
 from .const import HID_REPORT_LENGTH
+from .control_pipe import ControlPipe, WriteTimeout, open_control_pipe
 
 logger = logging.getLogger("xknx.log")
 raw_socket_logger = logging.getLogger("xknx.raw_socket")
+# A write taking this long (seconds) is logged: one takes a few milliseconds.
+SLOW_WRITE: Final = 0.25
 
 # Known KNX USB interfaces by USB vendor and product id, with the manufacturer selling
 # them. Unless noted otherwise the entries are the list `KNOWN_DEVICES` of the KNX USB
 # proof of concept for xknx by kistlin (https://github.com/kistlin/xknx, branch
 # usb-interface-support, xknx/usb/util.py, MIT licence), which names calimero's
-# knxUsbVendorProductIds of 2020-06-20 as its source. An interface missing here is
-# found by giving its vendor id (and product id) or its path.
+# knxUsbVendorProductIds of 2020-06-20 as its source; the later entries are from the
+# KNX Association's list of KNX USB interfaces. An interface missing here is found by
+# giving its vendor id (and product id) or its path.
 KNX_USB_DEVICE_IDS: Final = frozenset(
     {
         (0x0111, 0x1022),  # Makel Elektrik
@@ -47,10 +53,22 @@ KNX_USB_DEVICE_IDS: Final = frozenset(
         (0x0E77, 0x0104),  # Weinzierl Engineering, GEWISS, Somfy
         (0x0E77, 0x0111),  # Siemens
         (0x0E77, 0x0112),  # Siemens
+        (0x0E77, 0x0113),  # Interra
+        (0x0E77, 0x0114),  # HDL
         (0x0E77, 0x0115),  # CONTROLtronic
+        (0x0E77, 0x0116),  # GEWISS
+        (0x0E77, 0x0117),  # tecget
+        (0x0E77, 0x0118),  # B.E.G.
+        (0x0E77, 0x0119),  # B.E.G.
+        (0x0E77, 0x011A),  # Eelectron
+        (0x0E77, 0x011B),  # Bes - Ingenium
+        (0x0E77, 0x011C),  # Panasonic
+        (0x0E77, 0x011D),  # Schenker Storen
+        (0x0E77, 0x011E),  # Ekinex
         (0x0E77, 0x0121),  # Gustav Hensel
         (0x0E77, 0x0141),  # Schneider Electric (MG)
         (0x0E77, 0x2001),  # Weinzierl Engineering
+        (0x0E77, 0x2002),  # Gira Giersiepen
         (0x0E77, 0x6910),  # Busch-Jaeger Elektro
         (0x135E, 0x0020),  # Insta
         (0x135E, 0x0021),  # Berker
@@ -66,8 +84,11 @@ KNX_USB_DEVICE_IDS: Final = frozenset(
         (0x135E, 0x0320),  # Insta
         (0x135E, 0x0322),  # Gira Giersiepen
         (0x135E, 0x0323),  # Albrecht Jung
+        (0x135E, 0x0325),  # Hager Electro
         (0x135E, 0x0326),  # Feller
         (0x135E, 0x0329),  # B.E.G.
+        (0x135E, 0x032A),  # Blumotix
+        (0x135E, 0x032B),  # STEINEL professional
         (0x145C, 0x1330),  # Busch-Jaeger Elektro
         (0x145C, 0x1490),  # Busch-Jaeger Elektro
         (0x147B, 0x2200),  # ABB
@@ -98,10 +119,55 @@ KNX_USB_DEVICE_IDS: Final = frozenset(
         (0x28C2, 0x0015),  # Bes - Ingenium
         (0x28C2, 0x0017),  # Interra
         (0x28C2, 0x001A),  # VIMAR
+        (0x28C2, 0x001C),  # OSix
+        (0x28C2, 0x001D),  # Panasonic
+        (0x28C2, 0x001E),  # Shenzhen HeGuang
+        (0x28C2, 0x001F),  # Module Electronic
+        (0x28C2, 0x0020),  # GreenControls Technology
         (0x2A07, 0x0001),  # ise
         (0x2A07, 0x0002),  # Elsner Elektronik
+        (0x2A07, 0x0003),  # ise
+        (0x2A07, 0x0004),  # Gira Giersiepen
         (0x2D72, 0x0002),  # PEAKnx
+        (0x36CE, 0x0001),  # Video-Star
+        (0x36CE, 0x0002),  # Legrand
+        (0x36CE, 0x0005),  # Arlight
+        (0x36CE, 0x0006),  # Zhongshan Illus Lighting
+        (0x36CE, 0x0007),  # Gaimex
+        (0x36CE, 0x0008),  # Hyundai
         (0x7660, 0x0002),  # KNX Association
+    }
+)
+# Seconds to wait after opening these interfaces before the first Device Feature Get, and
+# after setting their active EMI type: the "Timing" of the KNX Association's list of KNX USB
+# interfaces (milliseconds there).
+KNX_USB_INTERFACE_TIMING: Final = {
+    (0x0E77, 0x0111): (1.0, 0.1),  # Siemens
+    (0x145C, 0x1330): (1.0, 0.1),  # Busch-Jaeger Elektro
+}
+# Interfaces that may not answer after the host suspended them: the KNX Association's list
+# marks them "RequiresKnxUsbFix", the switching off of the USB selective suspend (USB power
+# management) for them.
+KNX_USB_INTERFACES_WITHOUT_SUSPEND: Final = frozenset(
+    {
+        (0x0E77, 0x0102),
+        (0x0E77, 0x0103),
+        (0x0E77, 0x0104),
+        (0x0E77, 0x0111),
+        (0x0E77, 0x0112),
+        (0x0E77, 0x0121),
+        (0x0E77, 0x0141),
+        (0x135E, 0x0020),
+        (0x135E, 0x0021),
+        (0x135E, 0x0022),
+        (0x135E, 0x0023),
+        (0x135E, 0x0024),
+        (0x135E, 0x0025),
+        (0x135E, 0x0026),
+        (0x135E, 0x0027),
+        (0x145C, 0x1330),
+        (0x145C, 0x1490),
+        (0x147B, 0x5120),
     }
 )
 # usage pages below this are standard HID devices (keyboards, mice, ...)
@@ -120,23 +186,63 @@ _MISSING_HIDAPI: Final = (
 )
 
 
-def _backend(name: str) -> Any:
-    """Import a hidapi backend module."""
-    try:
+# Serializes the first import of a hidapi backend on macOS (see _import).
+_IMPORT_LOCK: Final = threading.Lock()
+
+
+def _import(name: str) -> Any:
+    """
+    Import a hidapi backend module. Raise ImportError when it is missing.
+
+    hidapi initializes itself when it is imported (`hid_init()`), and on macOS it
+    has to be shut down (`hid_exit()`, at interpreter exit) while the thread that
+    initialized it is still running, else the interpreter crashes at exit
+    (https://github.com/libusb/hidapi/issues/666). A thread of an executor or of
+    `ConnectionConfig(threaded=True)` has ended by then, so on macOS the first
+    import runs on a daemon thread that is kept until the interpreter exits; later
+    imports, from any thread, find the module imported already.
+    """
+    if not _on_macos() or name in sys.modules:
         return importlib.import_module(name)
+    with _IMPORT_LOCK:
+        if name in sys.modules:
+            return importlib.import_module(name)
+        return _import_on_parked_thread(name)
+
+
+def _on_macos() -> bool:
+    """
+    Return whether this runs on macOS.
+
+    A function, so type checkers on other platforms don't take the macOS branch
+    for unreachable.
+    """
+    return sys.platform == "darwin"
+
+
+def _import_on_parked_thread(name: str) -> Any:
+    """Import `name` on a new daemon thread that is kept until the interpreter exits."""
+    result: Future[Any] = Future()
+
+    def run() -> None:
+        try:
+            result.set_result(importlib.import_module(name))
+        except BaseException as err:  # pylint: disable=broad-exception-caught
+            # handed to the importing thread, which raises it
+            result.set_exception(err)
+            return
+        threading.Event().wait()  # kept: hidapi is shut down with this thread alive
+
+    threading.Thread(target=run, name=f"xknx-{name}-import", daemon=True).start()
+    return result.result()
+
+
+def _backend(name: str) -> Any:
+    """Import a hidapi backend module. Raise CommunicationError without hidapi."""
+    try:
+        return _import(name)
     except ImportError as err:
         raise CommunicationError(_MISSING_HIDAPI) from err
-
-
-def import_hidapi_backends() -> None:
-    """
-    Import the hidapi backends on the calling thread. Raise CommunicationError without hidapi.
-
-    Call it before `find_usb_interfaces()` runs in an executor: on macOS hidapi
-    crashes the interpreter at exit when it was first imported on a thread that
-    has ended by then. `USBTunnel` calls it on the event loop's thread.
-    """
-    _backends()
 
 
 def _backends(names: tuple[str, ...] | None = None) -> list[tuple[str, Any]]:
@@ -144,7 +250,7 @@ def _backends(names: tuple[str, ...] | None = None) -> list[tuple[str, Any]]:
     modules: list[tuple[str, Any]] = []
     for name in names or _BACKENDS:
         try:
-            modules.append((name, importlib.import_module(name)))
+            modules.append((name, _import(name)))
         except ImportError:
             continue
     if not modules:
@@ -237,8 +343,7 @@ def find_usb_interfaces(
     used too. The interfaces come from the first hidapi backend that finds any.
 
     This blocks while the operating system enumerates the USB devices - call it
-    through `loop.run_in_executor()` from an event loop, after
-    `import_hidapi_backends()` on the event loop's thread.
+    through `loop.run_in_executor()` from an event loop.
     """
     return _find(_backends(), vendor_id, product_id, serial_number, path)
 
@@ -284,6 +389,7 @@ class HIDDevice:
 
     __slots__ = (
         "_closing",
+        "_control_pipe",
         "_device",
         "_loop",
         "_reader",
@@ -305,6 +411,8 @@ class HIDDevice:
         self.connection_lost = connection_lost
         self._closing = threading.Event()
         self._device: Any = None
+        # set when the interface takes reports over its control pipe only
+        self._control_pipe: ControlPipe | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._reader: threading.Thread | None = None
         self._writer: ThreadPoolExecutor | None = None
@@ -318,8 +426,6 @@ class HIDDevice:
         the next backend (libusb); `info` is then the one opened.
         """
         self._loop = asyncio.get_running_loop()
-        # on this thread, not in the executor - see import_hidapi_backends()
-        import_hidapi_backends()
         try:
             device = await self._loop.run_in_executor(None, _open_device, self.info)
         except CommunicationError as err:
@@ -377,10 +483,76 @@ class HIDDevice:
             logger.debug("Event loop closed - stopped reading from %s", self.info)
 
     def _write_report(self, report: bytes) -> None:
-        """Write one HID report. Runs in the writer thread."""
-        written = self._device.write(report)
-        if written < 0:
-            raise OSError(f"hidapi write returned {written}")
+        """
+        Write one HID report. Runs in the writer thread.
+
+        A report the interface doesn't take over its interrupt OUT endpoint (the
+        write fails or times out) is sent over the control pipe; when that works,
+        all later reports go that way. A report the interface doesn't take in time
+        over the control pipe (WriteTimeout, see control_pipe) is no error: it often
+        sent the frame anyway, and what waits for its L_Data.con repeats it otherwise.
+        """
+        started = time.monotonic()
+        try:
+            self._send_report(report)
+        except WriteTimeout as err:
+            logger.info(
+                "KNX USB interface %s took no report over the control pipe in %.1f s "
+                "(%s): writing the next one",
+                self.info,
+                time.monotonic() - started,
+                err,
+            )
+            return
+        elapsed = time.monotonic() - started
+        if elapsed >= SLOW_WRITE:
+            logger.info(
+                "Writing a report to KNX USB interface %s took %.1f s",
+                self.info,
+                elapsed,
+            )
+
+    def _send_report(self, report: bytes) -> None:
+        """Write one HID report, over the control pipe when it is in use."""
+        if self._control_pipe is not None:
+            self._control_pipe.send(report)
+            return
+        try:
+            written = self._device.write(report)
+        except (OSError, ValueError) as err:
+            interrupt_error = str(err)
+        else:
+            if written >= 0:
+                return
+            interrupt_error = f"hidapi write returned {written}"
+        pipe: ControlPipe | None = None
+        try:
+            pipe = open_control_pipe(self._device, self.info.backend, self.info.path)
+            if pipe is not None:
+                pipe.send(report)
+        except WriteTimeout:
+            # it takes them, slowly as such an interface does at times
+            assert pipe is not None
+            self._use_control_pipe(pipe, interrupt_error)
+            raise
+        except OSError as err:
+            if pipe is not None:
+                with contextlib.suppress(OSError):
+                    pipe.close()
+            raise OSError(f"{interrupt_error}; over the control pipe: {err}") from err
+        if pipe is None:
+            raise OSError(interrupt_error)
+        self._use_control_pipe(pipe, interrupt_error)
+
+    def _use_control_pipe(self, pipe: ControlPipe, interrupt_error: str) -> None:
+        """Send all later reports over `pipe`."""
+        logger.info(
+            "KNX USB interface %s took no report over its interrupt OUT endpoint "
+            "(%s): sending them over the control pipe",
+            self.info,
+            interrupt_error,
+        )
+        self._control_pipe = pipe
 
     async def write(self, report: bytes) -> None:
         """Write one HID report. Raise CommunicationError on failure."""
@@ -407,6 +579,14 @@ class HIDDevice:
             await loop.run_in_executor(
                 None, partial(writer.shutdown, wait=True, cancel_futures=True)
             )
+        if self._control_pipe is not None:
+            pipe, self._control_pipe = self._control_pipe, None
+            try:
+                await loop.run_in_executor(None, pipe.close)
+            except OSError as err:
+                logger.debug(
+                    "Closing the control pipe of %s failed: %s", self.info, err
+                )
         if self._device is not None:
             device, self._device = self._device, None
             try:

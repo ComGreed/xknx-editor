@@ -28,6 +28,7 @@ from editor_gui import main
 from editor_gui import settings as app_settings
 from editor_gui.plugins.connection import plugin as plugin_module
 from editor_gui.plugins.connection.interface import ObservableKNXIPInterface
+from editor_gui.plugins.connection.ip_server import IpServer, IpServerSettings
 from editor_gui.plugins.connection.plugin import (
     _DEFAULT_CONTROLLER_IP,  # pyright: ignore[reportPrivateUsage]
     ConnectionPlugin,
@@ -166,6 +167,15 @@ def _plugin() -> Any:
     plugin = cast(Any, object.__new__(ConnectionPlugin))
     plugin._usb_target = None
     plugin._usb_addresses = {}
+    plugin._usb_local_device = False
+    plugin._ip_settings = IpServerSettings()
+    plugin._ip_server = IpServer()
+    plugin._ip_busy = False
+    plugin._ip_port_text = ""
+    plugin._ip_addresses_text = ""
+    plugin._ip_name_text = ""
+    plugin._ip_draft = None
+    plugin._ip_error = None
     plugin._controller_ip = _DEFAULT_CONTROLLER_IP
     plugin._multicast_group = "224.0.23.12"
     plugin._connection_type = ConnectionType.TUNNELING
@@ -322,6 +332,9 @@ def test_operations_that_write_are_refused_before_they_start() -> None:
         "restart_device": lambda s: s.restart_device(device),
         "master_reset_device": lambda s: s.master_reset_device(device, 0),
         "dali_commissioning": lambda s: s.run_dali(device, lambda _c: None),
+        "siemens_dali_commissioning": lambda s: s.run_siemens_dali(
+            device, lambda _c: None, writes=True
+        ),
         "siemens_dca_program": lambda s: s.run_siemens_dca_program(device, b"<x/>"),
     }
     for op, start in starts.items():
@@ -338,6 +351,7 @@ def test_a_dali_scan_is_not_refused() -> None:
     device = cast(Any, SimpleNamespace(individual_address="1.1.5", name="Gateway"))
     # Not connected here, so it does not start either, but not for Block Bus Writes.
     service.run_dali(device, lambda _c: None, writes=False)
+    service.run_siemens_dali(device, lambda _c: None, writes=False)
     assert not any("Block Bus Writes" in error for error in log.errors)
 
 

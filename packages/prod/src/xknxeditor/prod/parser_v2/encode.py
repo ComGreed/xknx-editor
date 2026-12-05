@@ -8,7 +8,16 @@ import logging
 import math
 import re
 import struct
-from collections.abc import Callable, Container, Iterable, Iterator, Mapping
+from bisect import bisect_left
+from collections.abc import (
+    Callable,
+    Collection,
+    Container,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from functools import lru_cache
 from typing import NamedTuple
 
@@ -77,6 +86,9 @@ from xknxeditor.namespaces.intermediate.parameter_type_t_type_text import (
 )
 from xknxeditor.namespaces.intermediate.parameter_type_t_type_time import (
     ParameterTypeTypeTime,
+)
+from xknxeditor.namespaces.intermediate.parameter_type_t_type_time_unit import (
+    ParameterTypeTypeTimeUnit,
 )
 from xknxeditor.namespaces.intermediate.property_parameter_t import PropertyParameter
 from xknxeditor.namespaces.intermediate.property_union_t import PropertyUnion
@@ -162,6 +174,15 @@ _COLOR_SIZE_IN_BIT = {
     ParameterTypeTypeColorSpace.RGBW: 24,
     ParameterTypeTypeColorSpace.HSV: 24,
 }
+# The types that carry their size themselves (none of the others above).
+_SIZED_TYPES: frozenset[type] = frozenset(
+    {
+        ParameterTypeTypeNumber,
+        ParameterTypeTypeRestriction,
+        ParameterTypeTypeText,
+        ParameterTypeTypeTime,
+    }
+)
 
 
 def type_size_in_bit(tc: object, *, for_property: bool = False) -> int | None:
@@ -177,6 +198,9 @@ def type_size_in_bit(tc: object, *, for_property: bool = False) -> int | None:
     writers gated on a plain ``getattr(tc, "size_in_bit", None)`` and silently skipped all
     five sizeless types, leaving their cells at the segment seed.
     """
+    if type(tc) in _SIZED_TYPES:
+        # Most of the types, asked for millions of times in a search.
+        return tc.size_in_bit  # type: ignore[union-attr]
     if isinstance(tc, ParameterTypeTypeFloat):
         return _FLOAT_ENCODING_SIZE_IN_BIT.get(tc.encoding)
     if isinstance(tc, ParameterTypeTypeDate):
@@ -204,15 +228,19 @@ def segment_seed(seg: SegmentBase) -> bytearray:
 def _write_bits(
     buf: bytearray, offset: int, bit_offset: int, size_in_bit: int, value: int
 ) -> None:
-    """Pack value big-endian into buf at offset+bit_offset (bit 0 = byte MSB)."""
+    """Pack value big-endian into buf at offset+bit_offset (bit 0 = byte MSB): its lowest
+    ``size_in_bit`` bits (of a negative value its two's complement)."""
+    if size_in_bit <= 0:
+        return
     start = offset * 8 + bit_offset
-    for i in range(size_in_bit):
-        pos = start + i
-        bit_mask = 1 << (7 - pos % 8)
-        if (value >> (size_in_bit - 1 - i)) & 1:
-            buf[pos // 8] |= bit_mask
-        else:
-            buf[pos // 8] &= ~bit_mask
+    first = start // 8
+    last = (start + size_in_bit - 1) // 8
+    # The bits after the value in its last byte.
+    shift = (last + 1) * 8 - start - size_in_bit
+    mask = ((1 << size_in_bit) - 1) << shift
+    held = int.from_bytes(buf[first : last + 1], "big")
+    held = (held & ~mask) | ((value << shift) & mask)
+    buf[first : last + 1] = held.to_bytes(last - first + 1, "big")
 
 
 def _write_param(buf: bytearray, w: MemWrite, size_in_bit: int, value: int) -> bool:
@@ -281,6 +309,12 @@ def _encode_value(
                     size_in_bit,
                     bits,
                 )
+    if _is_packed_dhms(tc, size_in_bit):
+        # A packed duration is not a plain integer (see _pack_dhms).
+        return _pack_dhms(str_value)
+    if _is_packed_sms(tc, size_in_bit):
+        # A packed duration is not a plain integer (see _pack_sms).
+        return _pack_sms(str_value)
     if isinstance(tc, (ParameterTypeTypeNumber, ParameterTypeTypeTime)):
         # A time value is stored as a plain integer in the type's unit.
         return _apply_byte_order(
@@ -388,6 +422,89 @@ def _encode_number(str_value: str, size_in_bit: int) -> int | None:
     except (ValueError, TypeError):
         return None
     return v & ((1 << size_in_bit) - 1)
+
+
+def _is_packed_dhms(tc: object, size_in_bit: int) -> bool:
+    """Whether ``tc`` is a 24-bit ``TypeTime`` with ``Unit="PackedDaysHoursMinutesAndSeconds"``."""
+    return (
+        isinstance(tc, ParameterTypeTypeTime)
+        and getattr(tc, "unit", None)
+        == ParameterTypeTypeTimeUnit.PACKED_DAYS_HOURS_MINUTES_AND_SECONDS
+        and size_in_bit == 24
+    )
+
+
+def _is_packed_sms(tc: object, size_in_bit: int) -> bool:
+    """Whether ``tc`` is a 16-bit ``TypeTime`` with ``Unit="PackedSecondsAndMilliseconds"``."""
+    return (
+        isinstance(tc, ParameterTypeTypeTime)
+        and getattr(tc, "unit", None)
+        == ParameterTypeTypeTimeUnit.PACKED_SECONDS_AND_MILLISECONDS
+        and size_in_bit == 16
+    )
+
+
+def _parse_int(str_value: str) -> int | None:
+    try:
+        return int(str_value, 0) if str_value[:2].lower() == "0x" else int(str_value)
+    except (ValueError, TypeError):
+        return None
+
+
+def _pack_dhms(str_value: str) -> int | None:
+    """Pack a duration in seconds into the three octets of ``PackedDaysHoursMinutesAndSeconds``.
+
+    Octet 1 holds the seconds (0-59), octet 2 the minutes (0-59), octet 3 the days in its
+    top three bits and the hours (0-23) in its low five bits:
+    ``[s, m, ((days & 7) << 5) | (hours & 0x1F)]``. Values beyond that range are masked.
+    Examples: 30 s -> ``1E 00 00``, 300 s -> ``00 05 00``, 3600 s -> ``00 00 01``,
+    86400 s -> ``00 00 20``.
+    """
+    seconds = _parse_int(str_value)
+    if seconds is None or seconds < 0:
+        return None
+    days, rest = divmod(seconds, 86400)
+    hours, rest = divmod(rest, 3600)
+    minutes, secs = divmod(rest, 60)
+    third = ((days & 0x07) << 5) | (hours & 0x1F)
+    return (secs << 16) | (minutes << 8) | third
+
+
+def _unpack_dhms(raw: int) -> str | None:
+    """Inverse of :func:`_pack_dhms`: the duration in seconds; ``None`` for octets whose
+    seconds or minutes exceed 59 or whose hours exceed 23."""
+    secs, minutes, third = (raw >> 16) & 0xFF, (raw >> 8) & 0xFF, raw & 0xFF
+    days, hours = third >> 5, third & 0x1F
+    if secs > 59 or minutes > 59 or hours > 23:
+        return None
+    return str(days * 86400 + hours * 3600 + minutes * 60 + secs)
+
+
+def _pack_sms(str_value: str) -> int | None:
+    """Pack a duration in milliseconds into the two octets of ``PackedSecondsAndMilliseconds``.
+
+    With ``ms = value % 1000`` and ``s = value // 1000``: octet 1 holds the low eight bits
+    of ``ms``, octet 2 the two high bits of ``ms`` in its top two bits and the seconds in
+    its low six bits: ``[ms & 0xFF, ((ms & 0x300) >> 2) | (s & 0x3F)]``.
+    Examples: 1500 ms -> ``F4 41``, 59999 ms -> ``E7 FB``.
+    """
+    value = _parse_int(str_value)
+    if value is None or value < 0:
+        return None
+    secs, ms = divmod(value, 1000)
+    first = ms & 0xFF
+    second = ((ms & 0x300) >> 2) | (secs & 0x3F)
+    return (first << 8) | second
+
+
+def _unpack_sms(raw: int) -> str | None:
+    """Inverse of :func:`_pack_sms`: the duration in milliseconds; ``None`` for octets whose
+    milliseconds exceed 999."""
+    first, second = (raw >> 8) & 0xFF, raw & 0xFF
+    ms = first | ((second & 0xC0) << 2)
+    if ms > 999:
+        return None
+    return str((second & 0x3F) * 1000 + ms)
 
 
 def _number_bits_in_range(number: int, tc: ParameterTypeTypeNumber) -> bool:
@@ -698,6 +815,91 @@ def parameter_ref_order(ref_id: str, tag: str | None) -> tuple[int, int]:
     return 0, int(number.group(1)) if number else 0
 
 
+def _ref_orders(idx: ApplicationIndexer) -> dict[str, tuple[str, tuple[int, int], int]]:
+    """For each ParameterRef of the application of ``idx``: its parameter, where a download
+    applies it (:func:`parameter_ref_order`) and its place among the refs (made once per
+    indexer: every encoding asks for those of its active refs)."""
+    refs = idx.parameter_refs
+    found = getattr(idx, "ref_orders", None)
+    if found is None or len(found) != len(refs):
+        found = idx.ref_orders = {
+            ref_id: (ref.ref_id, parameter_ref_order(ref_id, ref.tag), place)
+            for place, (ref_id, ref) in enumerate(refs.items())
+        }
+    return found
+
+
+def _active_ref_ranks(
+    idx: ApplicationIndexer, active: Collection[str]
+) -> dict[str, tuple[int, int]]:
+    """:func:`last_active_ref_ranks` of the application's ParameterRefs, from the ``active``
+    ones alone."""
+    orders = _ref_orders(idx)
+    ranks: dict[str, tuple[int, int]] = {}
+    for ref_id in active:
+        entry = orders.get(ref_id)
+        if entry is None:
+            continue
+        parameter, rank, _place = entry
+        if parameter not in ranks or rank > ranks[parameter]:
+            ranks[parameter] = rank
+    return ranks
+
+
+class _RefLookups:
+    """What each encoding and decoding asks of an application's ParameterRefs (``orders``,
+    see _ref_orders) again and again, made from them once: their ids in order, and the
+    place of each ref of a module definition among its refs (by its id; None for refs with
+    an id twice). It holds no part of the application itself."""
+
+    __slots__ = ("orders", "places", "sorted_ids")
+
+    def __init__(self, orders: dict[str, tuple[str, tuple[int, int], int]]) -> None:
+        self.orders = orders
+        self.sorted_ids = sorted(orders)
+        self.places: dict[str, dict[str, int] | None] = {}
+
+
+# The lookups of the last few applications, by the identity of their orders.
+_REF_LOOKUPS: dict[int, _RefLookups] = {}
+
+
+def _ref_lookups(idx: ApplicationIndexer) -> _RefLookups:
+    """The :class:`_RefLookups` of the application of ``idx``."""
+    orders = _ref_orders(idx)
+    kept = _REF_LOOKUPS.get(id(orders))
+    if kept is None or kept.orders is not orders:
+        if len(_REF_LOOKUPS) >= 4:
+            _REF_LOOKUPS.clear()
+        kept = _REF_LOOKUPS[id(orders)] = _RefLookups(orders)
+    return kept
+
+
+def _active_refs_in_order(
+    idx: ApplicationIndexer,
+    md_id: str,
+    refs: Sequence[ParameterRef],
+    active: Collection[str],
+) -> Sequence[ParameterRef]:
+    """The refs of ``refs`` (those of the module definition ``md_id`` of ``idx``'s
+    application) whose id is in ``active``, in their order: found from the active ones where
+    they are few (a module definition has hundreds of refs, each encoding and decoding asks
+    for those of each of its instances)."""
+    if 4 * len(active) > len(refs):
+        return [ref for ref in refs if ref.id in active]
+    lookups = _ref_lookups(idx)
+    if md_id in lookups.places:
+        places = lookups.places[md_id]
+    else:
+        places = {ref.id: place for place, ref in enumerate(refs)}
+        if len(places) != len(refs):
+            places = None
+        lookups.places[md_id] = places
+    if places is None:
+        return [ref for ref in refs if ref.id in active]
+    return [refs[place] for place in sorted(places[i] for i in active if i in places)]
+
+
 def last_active_ref_ranks(
     refs: Iterable[ParameterRef], active: Container[str]
 ) -> dict[str, tuple[int, int]]:
@@ -711,6 +913,31 @@ def last_active_ref_ranks(
             if ref.ref_id not in ranks or rank >= ranks[ref.ref_id]:
                 ranks[ref.ref_id] = rank
     return ranks
+
+
+def _application_active_refs(idx: ApplicationIndexer, state: GlobalState) -> set[str]:
+    """The active refs of ``state`` (see ParameterState.active_param_refs) that are
+    ParameterRefs of ``idx``'s application: the application's own and, where one of them
+    starts with its id, those of a module instance (each qualified with it, see
+    ModuleState.qualify). A state of hundreds of module instances is asked for them at each
+    encoding."""
+    lookups = _ref_lookups(idx)
+    refs = lookups.orders
+    ordered = lookups.sorted_ids
+    found = {ref for ref in state.local_active_param_refs() if ref in refs}
+    scopes = list(state.module_children())
+    while scopes:
+        scope = scopes.pop()
+        mid = scope.module_instance_id
+        at = bisect_left(ordered, mid)
+        if at < len(ordered) and ordered[at].startswith(mid):
+            found.update(
+                qualified
+                for qualified in map(scope.qualify, scope.local_active_param_refs())
+                if qualified in refs
+            )
+        scopes.extend(scope.module_children())
+    return found
 
 
 def resolve_param_values(idx: ApplicationIndexer, state: GlobalState) -> dict[str, str]:
@@ -729,19 +956,32 @@ def resolve_param_values(idx: ApplicationIndexer, state: GlobalState) -> dict[st
     # When several active refs target the same parameter (one shown on a page, one in a
     # hidden block), the download writes each in turn: the last in parameter_ref_order sets
     # the value (definition order between equal tags).
-    active = state.active_param_refs()
-    overrides: dict[str, str] = {}
-    order: dict[str, tuple[int, int]] = {}
-    for ref_id, pr in idx.parameter_refs.items():
-        if ref_id not in active:
+    # Of the active refs with a value: per parameter the last in that order (the latest
+    # place among equal ones), each parameter where its first such ref is.
+    orders = _ref_orders(idx)
+    chosen: dict[str, tuple[tuple[int, int], int, str]] = {}
+    first: dict[str, int] = {}
+    # Those of the application's ParameterRefs (the others have no entry).
+    for ref_id in _application_active_refs(idx, state):
+        entry = orders.get(ref_id)
+        if entry is None:
             continue
         value = state.get(ref_id)
         if value is None:
             continue
-        rank = parameter_ref_order(ref_id, pr.tag)
-        if pr.ref_id not in order or rank >= order[pr.ref_id]:
-            order[pr.ref_id] = rank
-            overrides[pr.ref_id] = value
+        parameter, rank, place = entry
+        known = chosen.get(parameter)
+        if known is None:
+            chosen[parameter] = (rank, place, value)
+            first[parameter] = place
+            continue
+        if (rank, place) > known[:2]:
+            chosen[parameter] = (rank, place, value)
+        first[parameter] = min(first[parameter], place)
+    overrides: dict[str, str] = {
+        parameter: chosen[parameter][2]
+        for parameter in sorted(chosen, key=first.__getitem__)
+    }
     # Explicitly configured union alternatives drive the union selection even if
     # the evaluator did not mark their ref active; carry them too.
     for ref_id, _ in state.relative_param_values():
@@ -1055,8 +1295,13 @@ def _collect_scope_writes(
     md = idx.module_defs.get(ms.ref_id)
     if md is None or md.static.parameters is None:
         return (), ()
-    refs = md.static.parameter_refs.parameter_ref if md.static.parameter_refs else []
+    all_refs = (
+        md.static.parameter_refs.parameter_ref if md.static.parameter_refs else []
+    )
     active = ms.local_active_param_refs()
+    # Of the module definition's refs those that are active, in their order: what each loop
+    # over the refs below takes.
+    refs = _active_refs_in_order(idx, ms.ref_id, all_refs, active)
     ranks = last_active_ref_ranks(refs, active)
     arguments = tuple(
         (name, arg.value if isinstance(arg, ModuleNumericArg) else None)
@@ -1065,7 +1310,7 @@ def _collect_scope_writes(
     if behavior is None:
         instance_overrides = _build_instance_overrides(ms, idx)
         if active_unions and md.static.parameter_refs is not None:
-            for ref in md.static.parameter_refs.parameter_ref:
+            for ref in refs:
                 if (
                     ref.id in active
                     and ref.ref_id not in instance_overrides
@@ -1234,13 +1479,13 @@ def collect_writes(
     behavior = download_behavior(app)
     keep = inactive_ranges and behavior is DownloadBehavior.BACKGROUND
     referenced = _referenced_parameters(idx)
-    active_refs = state.active_param_refs() if state is not None else set[str]()
-    # Active union members over the same bits are written in ParameterRef order.
-    ranks = (
-        last_active_ref_ranks(idx.parameter_refs.values(), active_refs)
-        if state is not None
-        else None
+    # Of the active refs those of the application's ParameterRefs (all the ones below ask
+    # for).
+    active_refs = (
+        _application_active_refs(idx, state) if state is not None else set[str]()
     )
+    # Active union members over the same bits are written in ParameterRef order.
+    ranks = _active_ref_ranks(idx, active_refs) if state is not None else None
     # With a resolved state, gate top-level parameters to the active set (regular
     # parameters present in overrides); inactive cells stay at the segment seed.
     # Without a state (direct callers), no gating: every static parameter encodes
@@ -1261,7 +1506,9 @@ def collect_writes(
                 _collect_param(item, overrides, None, target)
                 return
             assert isinstance(item, ApplicationProgramStaticParametersUnion)
-            members = [up for up in item.parameter if up.id in referenced]
+            members = (
+                [up for up in item.parameter if up.id in referenced] if keep else []
+            )
             if (
                 keep
                 and active_ids is not None
@@ -1295,8 +1542,17 @@ def collect_writes(
             for item in first:
                 collect(item, active)
             _extend_in_ref_order(out, active, ranks)
-            for item in rest:
-                collect(item, out)
+            if keep or active_ids is None or not active_ids <= active_params:
+                for item in rest:
+                    collect(item, out)
+            else:
+                # A parameter of none of the active refs writes nothing then (most of a
+                # large application's): only the unions are collected.
+                for item in rest:
+                    if not isinstance(
+                        item, ApplicationProgramStaticParametersParameter
+                    ):
+                        collect(item, out)
     if state is not None:
         for ms in state.module_children():
             _collect_module_writes(ms, idx, out, behavior, keep)
@@ -1444,26 +1700,42 @@ def encode_to_memory(
     bufs: dict[str, bytearray] = {
         seg_id: segment_seed(seg) for seg_id, seg in idx.code_segments.items()
     }
+    # A type writes a value the same way each time (a search encodes thousands of states
+    # that differ in a few values).
+    plans = idx.memory_plans
+    if len(plans) >= _MEMORY_PLANS:
+        plans.clear()
     for w in writes.mem:
         buf = bufs.get(w.seg_id)
         if buf is None:
             continue
-        pt = idx.parameter_types.get(w.parameter_type)
-        if pt is None:
-            continue
-        plan = _plan_memory_write(
-            pt.choice,
-            w.value,
-            w.param_id,
-            w.parameter_type,
-            little_endian=little_endian,
-            text_encoding=text_encoding,
-        )
+        key = (w.parameter_type, w.value, little_endian, text_encoding)
+        if key in plans:
+            plan = plans[key]
+        else:
+            pt = idx.parameter_types.get(w.parameter_type)
+            if pt is None:
+                continue
+            # A value that cannot be encoded raises, with the parameter of the write, and is
+            # not kept.
+            plan = _plan_memory_write(
+                pt.choice,
+                w.value,
+                w.param_id,
+                w.parameter_type,
+                little_endian=little_endian,
+                text_encoding=text_encoding,
+            )
+            plans[key] = plan
         if plan is None:
             continue
         encoded, write_bits = plan
         _write_param(buf, w, write_bits, encoded)
     return {seg_id: bytes(buf) for seg_id, buf in bufs.items()}
+
+
+# The plans of memory writes kept at most per application (see encode_to_memory).
+_MEMORY_PLANS = 65536
 
 
 def encode_to_memory_masked(
@@ -2008,7 +2280,17 @@ def _decode_value(
         return value
     if isinstance(tc, ParameterTypeTypeNumber):
         logical = _apply_byte_order(raw, size_in_bit, little_endian) or 0
-        if _is_signed_number(tc) and logical >= (1 << (size_in_bit - 1)):
+        if (
+            _is_signed_number(tc)
+            and logical >= (1 << (size_in_bit - 1))
+            and (
+                tc.min_inclusive <= logical - (1 << size_in_bit)
+                or not logical <= tc.max_inclusive
+            )
+        ):
+            # A signed type whose range reaches past the signed values of its size
+            # (-127..128 in 8 bits) writes its top values as the same bits: 0x80 is
+            # 128 there, not -128.
             logical -= 1 << size_in_bit
         if not tc.min_inclusive <= logical <= tc.max_inclusive:
             # Not a value of this type (the bytes of another member of a union, or a
@@ -2017,6 +2299,10 @@ def _decode_value(
             return None
         return str(logical)
     if isinstance(tc, ParameterTypeTypeTime):
+        if _is_packed_dhms(tc, size_in_bit):
+            return _unpack_dhms(raw)
+        if _is_packed_sms(tc, size_in_bit):
+            return _unpack_sms(raw)
         return str(_apply_byte_order(raw, size_in_bit, little_endian) or 0)
     if isinstance(tc, ParameterTypeTypeFloat):
         # Mirror the encoder: a little-endian program reverses the float octets, so undo
@@ -2135,6 +2421,127 @@ def decode_memory_parameters(
             text_encoding=text_encoding,
         )
     return result
+
+
+def decode_memory_values(
+    app: ApplicationProgram,
+    idx: ApplicationIndexer,
+    segments: Mapping[str, bytes],
+    state: GlobalState,
+    parameter_ids: Collection[str],
+    text_encoding: str | None = None,
+) -> dict[str, str | None] | None:
+    """What :func:`decode_memory_parameters` gives the parameters ``parameter_ids`` (those it
+    decodes), without laying out the fields of the others: a parameter of the application's
+    own is decoded where the resolved values (see :func:`resolve_param_values`) hold it, at
+    the field it has whatever the state. ``None`` when that does not tell: with module
+    instances, for an id that is no memory parameter or union member of the application, or
+    when a field the decode reads raises (as it does there)."""
+    if state.module_children():
+        return None
+    fields = _memory_fields(app, idx)
+    if not all(parameter in fields for parameter in parameter_ids):
+        return None
+    little_endian = _program_little_endian(app)
+    text_encoding = text_encoding or text_parameter_encoding(app)
+    overrides = resolve_param_values(idx, state)
+    if not overrides.keys().isdisjoint(
+        _raising_fields(idx, fields, segments, little_endian, text_encoding)
+    ):
+        return None
+    result: dict[str, str | None] = {}
+    for parameter in parameter_ids:
+        if parameter not in overrides:
+            continue
+        found = _decoded_field(
+            fields[parameter], segments, idx, little_endian, text_encoding
+        )
+        if found is not _NOT_DECODED:
+            result[parameter] = found  # type: ignore[assignment]
+    return result
+
+
+# What _decoded_field gives a field decode_memory_parameters leaves out.
+_NOT_DECODED = object()
+
+
+def _decoded_field(
+    w: MemWrite,
+    segments: Mapping[str, bytes],
+    idx: ApplicationIndexer,
+    little_endian: bool,
+    text_encoding: str,
+) -> object:
+    """The value :func:`decode_memory_parameters` decodes from the field of the write ``w``,
+    ``_NOT_DECODED`` where it decodes none."""
+    data = segments.get(w.seg_id)
+    if data is None:
+        return _NOT_DECODED
+    pt = idx.parameter_types.get(w.parameter_type)
+    if pt is None:
+        return _NOT_DECODED
+    size_in_bit = type_size_in_bit(pt.choice)
+    if not size_in_bit:
+        return _NOT_DECODED
+    if w.offset * 8 + w.bit_offset + size_in_bit > len(data) * 8:
+        return _NOT_DECODED
+    raw = _read_bits(data, w.offset, w.bit_offset, size_in_bit)
+    return _decode_value(
+        raw,
+        size_in_bit,
+        pt.choice,
+        little_endian=little_endian,
+        text_encoding=text_encoding,
+    )
+
+
+def _memory_fields(
+    app: ApplicationProgram, idx: ApplicationIndexer
+) -> dict[str, MemWrite]:
+    """The field of each memory parameter and memory union member of the application's own
+    (as the write :func:`collect_writes` makes of it, without a value), made once per
+    indexer."""
+    found = idx.memory_fields
+    if found is None:
+        found = idx.memory_fields = {}
+        parameters = app.static.parameters
+        for item in parameters.choice if parameters is not None else []:
+            writes = Writes()
+            if isinstance(item, ApplicationProgramStaticParametersParameter):
+                _collect_param(item, {}, None, writes)
+            else:
+                _collect_union(
+                    item, {member.id: "" for member in item.parameter}, None, writes
+                )
+            for w in writes.mem:
+                found[w.param_id] = w._replace(value="")
+    return found
+
+
+def _raising_fields(
+    idx: ApplicationIndexer,
+    fields: Mapping[str, MemWrite],
+    segments: Mapping[str, bytes],
+    little_endian: bool,
+    text_encoding: str,
+) -> frozenset[str]:
+    """The parameters of ``fields`` whose decode from ``segments`` raises (see
+    :func:`_decode_value`), for the last segments asked for (held, so their identity stays
+    theirs)."""
+    kept = idx.raising_fields
+    key = (little_endian, text_encoding)
+    if kept is not None and kept[0] is segments and kept[1] == key:
+        return kept[2]
+    raising: set[str] = set()
+    for parameter, w in fields.items():
+        try:
+            _decoded_field(w, segments, idx, little_endian, text_encoding)
+        except Exception:
+            # Raised again by the decode that reads it.
+            raising.add(parameter)
+    found = frozenset(raising)
+    idx.raising_fields = (segments, key, found)
+    return found
 
 
 def property_data(

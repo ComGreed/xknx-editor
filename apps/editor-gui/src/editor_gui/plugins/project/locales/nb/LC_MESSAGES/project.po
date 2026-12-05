@@ -1117,7 +1117,6 @@ msgstr "Sammenlign enheter"
 msgid "Open a project with at least two devices to compare."
 msgstr "Åpne et prosjekt med minst to enheter for å sammenligne."
 
-
 msgid "Filter devices by address, name or description…"
 msgstr "Filtrer enheter etter adresse, navn eller beskrivelse…"
 
@@ -1453,6 +1452,15 @@ msgstr "Venter på bekreftelse"
 
 msgid "The application program currently loaded in the device is different from the projected application program"
 msgstr "Applikasjonsprogrammet som for tiden er lastet inn i enheten, er forskjellig fra det prosjekterte applikasjonsprogrammet"
+
+msgid "The device in programming mode has the serial number {found}, the project has {stored} for this device."
+msgstr "Enheten i programmeringsmodus har serienummeret {found}, prosjektet har {stored} for denne enheten."
+
+msgid "Do you want to take over its serial number? The download then starts again with it and asks for its device certificate if the project does not have it."
+msgstr "Vil du overta serienummeret? Programmeringen starter da på nytt med det og ber om enhetssertifikatet hvis prosjektet ikke har det."
+
+msgid "Serial number {serial} taken over: the download starts again with it."
+msgstr "Serienummer {serial} overtatt: programmeringen starter på nytt med det."
 
 msgid "Do you want to overwrite the application program (this may take several minutes)?"
 msgstr "Vil du overskrive applikasjonsprogrammet (dette kan ta flere minutter)?"
@@ -2099,14 +2107,14 @@ msgstr "Plugin-konfigurasjon"
 msgid "Press 'Read DALI Bus' to list the ECGs on the gateway."
 msgstr "Trykk på «Les DALI-buss» for å vise ECG-ene på gatewayen."
 
+msgid "Press 'Read from Device' or 'Scan Bus' to list the DALI devices."
+msgstr "Trykk på «Les fra enhet» eller «Skann bussen» for å vise DALI-enhetene."
+
 msgid "Random Address"
 msgstr "Tilfeldig adresse"
 
 msgid "Read DALI Bus"
 msgstr "Les DALI-buss"
-
-msgid "Read-only snapshot. Writing group assignments, scenes or firmware is not available yet and remains in the manufacturer's plugin."
-msgstr "Skrivebeskyttet øyeblikksbilde. Skriving av gruppetildelinger, scener eller fastvare er ikke tilgjengelig ennå og ligger fortsatt i produsentens plugin."
 
 msgid "Read-only view. The hierarchy is a best-effort reconstruction from parameter name prefixes; names and groupings may be rough. Writing values is not available yet."
 msgstr "Skrivebeskyttet visning. Hierarkiet er en best mulig rekonstruksjon fra prefikser til parameternavn; navn og grupperinger kan være omtrentlige. Skriving av verdier er ikke tilgjengelig ennå."
@@ -2122,9 +2130,6 @@ msgstr "Spor"
 
 msgid "The application has no static parameters."
 msgstr "Applikasjonen har ingen statiske parametere."
-
-msgid "This gateway's commissioning protocol has not been verified against a capture; writes may misbehave. Proceed with care."
-msgstr "Denne gatewayens idriftsettingsprotokoll er ikke verifisert mot et opptak; skrivinger kan oppføre seg feil. Fortsett forsiktig."
 
 msgid "Program DCA State"
 msgstr "Programmer DCA-tilstand"
@@ -3231,6 +3236,7 @@ msgstr "Velg et annet trinn i listen for å føre prosjektet tilbake til det"
 
 msgid "Current state of the project"
 msgstr "Prosjektets nåværende tilstand"
+
 msgid "Configuration Comparison"
 msgstr "Sammenligning av konfigurasjon"
 
@@ -3324,7 +3330,6 @@ msgstr "Vis enhetens minne"
 msgid "Read this segment from the device and compare it with the image. Writes nothing."
 msgstr "Les dette segmentet fra enheten og sammenlign det med minnebildet. Skriver ingenting."
 
-
 msgid "Compare device memory without changing the saved configuration."
 msgstr "Sammenlign enhetens minne uten å endre den lagrede konfigurasjonen."
 
@@ -3342,6 +3347,7 @@ msgstr "Velg de to enhetene som skal sammenlignes."
 
 msgid "Loading application programs… {done}/{total}"
 msgstr "Laster applikasjonsprogrammer… {done}/{total}"
+
 msgid "Symbol"
 msgstr "Symbol"
 
@@ -3546,12 +3552,12 @@ msgstr "Lest den"
 msgid "Catalog: {source} (latest entry: {date})."
 msgstr "Katalog: {source} (nyeste oppføring: {date})."
 
-
 msgid "Latest Compatible Version"
 msgstr "Nyeste kompatible versjon"
 
 msgid "Not determined"
 msgstr "Ikke fastslått"
+
 msgid "Compares the device's hardware/software identity with this catalog. Does not install firmware. Catalog import: MDT Firmware Update .etsapp or Firmware.zip."
 msgstr "Sammenligner enhetens maskinvare-/programvareidentitet med denne katalogen. Installerer ikke fastvare. Katalogimport: MDT Firmware Update .etsapp eller Firmware.zip."
 
@@ -3704,3 +3710,801 @@ msgstr "Grensesnittet bekreftet ikke sendingen i tide ({detail})."
 
 msgid "A slow connection, such as a remote tunnel or a VPN, needs longer waits: raise the Confirmation Timeout in Settings > Connection."
 msgstr "En treg tilkobling, f.eks. en fjerntunnel eller et VPN, trenger lengre ventetid: øk Tidsavbrudd for bekreftelse under Innstillinger > Tilkobling."
+
+msgid "The communication path through the coupler {coupler} could not be opened ({detail}). Check the coupler and its security settings."
+msgstr "Kommunikasjonsveien gjennom kobleren {coupler} kunne ikke åpnes ({detail}). Kontroller kobleren og sikkerhetsinnstillingene for den."
+
+msgid "The domain address of this secure device could not be loaded because the coupler {coupler} does not support security."
+msgstr "Domeneadressen til denne sikre enheten kunne ikke lastes inn fordi kobleren {coupler} ikke støtter sikkerhet."
+
+msgid "Actions"
+msgstr "Handlinger"
+
+msgid "Add Command"
+msgstr "Legg til kommando"
+
+msgid "Assigned Groups and ECGs"
+msgstr "Tilordnede grupper og forkoblinger"
+
+msgid "Colour"
+msgstr "Farge"
+
+msgid "Control Gear and Groups"
+msgstr "Forkoblinger og grupper"
+
+msgid "Delay"
+msgstr "Forsinkelse"
+
+msgid "ECG"
+msgstr "Forkobling"
+
+msgid "Effects"
+msgstr "Effekter"
+
+msgid "Fade Time"
+msgstr "Dimmetid"
+
+msgid "Flag"
+msgstr "Flagg"
+
+msgid "General Inputs"
+msgstr "Generelle innganger"
+
+msgid "Input Devices"
+msgstr "Inngangsenheter"
+
+msgid "Instance"
+msgstr "Instans"
+
+msgid "KNX Scene"
+msgstr "KNX-scene"
+
+msgid "Keep Colour"
+msgstr "Behold farge"
+
+msgid "Keep Value"
+msgstr "Behold verdi"
+
+msgid "Loop"
+msgstr "Gjenta"
+
+msgid "Manual Override"
+msgstr "Manuell overstyring"
+
+msgid "Midnight Reset"
+msgstr "Tilbakestill ved midnatt"
+
+msgid "Mo Tu We Th Fr Sa Su"
+msgstr "Ma Ti On To Fr Lø Sø"
+
+msgid "Mode"
+msgstr "Modus"
+
+msgid "Motion / Brightness"
+msgstr "Bevegelse / lysstyrke"
+
+msgid "No Entries"
+msgstr "Ingen oppføringer"
+
+msgid "Origin"
+msgstr "Opprinnelse"
+
+msgid "Physical Devices Without a Unique Assignment"
+msgstr "Fysiske enheter uten entydig tilordning"
+
+msgid "Physical Inputs"
+msgstr "Fysiske innganger"
+
+msgid "Push-Buttons"
+msgstr "Trykknapper"
+
+msgid "Reference"
+msgstr "Referanse"
+
+msgid "Single ECG"
+msgstr "Enkelt forkobling"
+
+msgid "Target"
+msgstr "Mål"
+
+msgid "Time"
+msgstr "Tid"
+
+msgid "Time Control"
+msgstr "Tidsstyring"
+
+msgid "View"
+msgstr "Vis"
+
+msgid "Weekdays"
+msgstr "Ukedager"
+
+msgid "Add Target"
+msgstr "Legg til mål"
+
+msgid "Apply"
+msgstr "Bruk"
+
+msgid "Approximate Preview"
+msgstr "Omtrentlig forhåndsvisning"
+
+msgid "Colour Temperature"
+msgstr "Fargetemperatur"
+
+msgid "Groups"
+msgstr "Grupper"
+
+msgid "Search"
+msgstr "Søk"
+
+msgid "White"
+msgstr "Hvit"
+
+msgid "Brightness"
+msgstr "Lysstyrke"
+
+msgid "Min. Brightness"
+msgstr "Min. lysstyrke"
+
+msgid "Max. Brightness"
+msgstr "Maks. lysstyrke"
+
+msgid "Switch-on Limit"
+msgstr "Innkoplingsgrense"
+
+msgid "DCA Details"
+msgstr "DCA-detaljer"
+
+msgid "Import DCA XML…"
+msgstr "Importer DCA-XML…"
+
+msgid "Export DCA XML…"
+msgstr "Eksporter DCA-XML…"
+
+msgid "Replace the DCA configuration of {device} with the selected XML file?"
+msgstr "Erstatt DCA-konfigurasjonen for {device} med den valgte XML-filen?"
+
+msgid "DCA configuration imported."
+msgstr "DCA-konfigurasjonen er importert."
+
+msgid "DCA configuration exported."
+msgstr "DCA-konfigurasjonen er eksportert."
+
+msgid "Color Temperature"
+msgstr "Fargetemperatur"
+
+msgid "Keep Color"
+msgstr "Behold farge"
+
+msgid "No entries"
+msgstr "Ingen oppføringer"
+
+msgid "Assigned Groups and ECGs…"
+msgstr "Tilordnede grupper og forkoblinger…"
+
+msgid "Add Target…"
+msgstr "Legg til mål…"
+
+msgid "Approximate preview"
+msgstr "Omtrentlig forhåndsvisning"
+
+msgid "Manual override"
+msgstr "Manuell overstyring"
+
+msgid "Midnight reset"
+msgstr "Tilbakestill ved midnatt"
+
+msgid "Import DCA Configuration"
+msgstr "Importer DCA-konfigurasjon"
+
+msgid "Edit DCA configuration"
+msgstr "Rediger DCA-konfigurasjon"
+
+msgid "Import DCA configuration"
+msgstr "Importer DCA-konfigurasjon"
+
+msgid "Invalid DCA configuration."
+msgstr "Ugyldig DCA-konfigurasjon."
+
+msgid "Expected a complete DCA device configuration."
+msgstr "En fullstendig DCA-enhetskonfigurasjon kreves."
+
+msgid "DALI project data changed. Reopen the selection and try again."
+msgstr "DALI-prosjektdataene er endret. Åpne valget på nytt og prøv igjen."
+
+msgid "The selected DCA item is unavailable. Reopen the selection."
+msgstr "Det valgte DCA-elementet er ikke tilgjengelig. Åpne valget på nytt."
+
+msgid "Invalid value."
+msgstr "Ugyldig verdi."
+
+msgid "Invalid or unsupported color value."
+msgstr "Ugyldig eller ustøttet fargeverdi."
+
+msgid "This DCA operation is not supported."
+msgstr "Denne DCA-operasjonen støttes ikke."
+
+msgid "Expected {minimum}-{maximum}."
+msgstr "Forventet: {minimum}-{maximum}."
+
+msgid "Expected HH:MM."
+msgstr "Forventet: HH:MM."
+
+msgid "Select seven weekdays."
+msgstr "Velg sju ukedager."
+
+msgid "The target already belongs to the scene."
+msgstr "Målet tilhører allerede scenen."
+
+msgid "At most 300 time control commands are supported."
+msgstr "Maksimalt 300 tidsstyringskommandoer støttes."
+
+msgid "At most 500 effect steps are supported."
+msgstr "Maksimalt 500 effekttrinn støttes."
+
+msgid "Descriptions can contain at most {maximum} characters."
+msgstr "Beskrivelser kan inneholde maksimalt {maximum} tegn."
+
+msgid "Mo"
+msgstr "ma."
+
+msgid "Tu"
+msgstr "ti."
+
+msgid "We"
+msgstr "on."
+
+msgid "Th"
+msgstr "to."
+
+msgid "Fr"
+msgstr "fr."
+
+msgid "Sa"
+msgstr "lø."
+
+msgid "Su"
+msgstr "sø."
+
+msgid "A test is pending."
+msgstr "En test venter."
+
+msgid "Battery"
+msgstr "Batteri"
+
+msgid "Brightness sensor"
+msgstr "Lysstyrkesensor"
+
+msgid "Converters"
+msgstr "Omformere"
+
+msgid "Descriptions"
+msgstr "Beskrivelser"
+
+msgid "Diagnostic Report"
+msgstr "Diagnoserapport"
+
+msgid "Duration"
+msgstr "Varighet"
+
+msgid "Duration test running"
+msgstr "Varighetstest kjører"
+
+msgid "Edit several descriptions and apply them together in one undo step."
+msgstr "Rediger flere beskrivelser og bruk dem samlet i ett trinn som kan angres."
+
+msgid "Emergency"
+msgstr "Nøddrift"
+
+msgid "Emergency Failure"
+msgstr "Nødlysfeil"
+
+msgid "Emergency Mode"
+msgstr "Nødlysmodus"
+
+msgid "Emergency Status"
+msgstr "Nødlysstatus"
+
+msgid "Errors"
+msgstr "Feil"
+
+msgid "Event sensor"
+msgstr "Hendelsessensor"
+
+msgid "Extended emergency"
+msgstr "Forlenget nøddrift"
+
+msgid "Failure Rate"
+msgstr "Feilprosent"
+
+msgid "Fixed inhibit"
+msgstr "Fast sperre"
+
+msgid "Function test running"
+msgstr "Funksjonstest kjører"
+
+msgid "Generic sensor"
+msgstr "Generisk sensor"
+
+msgid "Inhibit"
+msgstr "Sperre"
+
+msgid "Lamps"
+msgstr "Lamper"
+
+msgid "Motion sensor"
+msgstr "Bevegelsessensor"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Push button"
+msgstr "Trykknapp"
+
+msgid "Read Report"
+msgstr "Les rapport"
+
+msgid "Read the diagnostic report from the gateway to display its current counters and saved test results."
+msgstr "Les diagnoserapporten fra gatewayen for å vise gjeldende tellere og lagrede testresultater."
+
+msgid "Replace the selected slot with the XML configuration? Other slots remain unchanged."
+msgstr "Erstatte den valgte plassen med XML-konfigurasjonen? Andre plasser forblir uendret."
+
+msgid "Rest"
+msgstr "Hvile"
+
+msgid "Result"
+msgstr "Resultat"
+
+msgid "Test"
+msgstr "Test"
+
+msgid "The input types are not compatible."
+msgstr "Inngangstypene er ikke kompatible."
+
+msgid "This physical input is already assigned."
+msgstr "Denne fysiske inngangen er allerede tilordnet."
+
+msgid "Total Failure Rate"
+msgstr "Samlet feilprosent"
+
+msgid "Value input"
+msgstr "Verdiinngang"
+
+msgid "Call scene"
+msgstr "Aktiver scene"
+
+msgid "Call effect"
+msgstr "Aktiver effekt"
+
+msgid "Start"
+msgstr "Start"
+
+msgid "Controlled by effect object"
+msgstr "Styrt av effektobjekt"
+
+msgid "Import Descriptions…"
+msgstr "Importer beskrivelser…"
+
+msgid "Export Descriptions…"
+msgstr "Eksporter beskrivelser…"
+
+msgid "Replace the descriptions included in the file? You can undo this change."
+msgstr "Erstatt beskrivelsene i filen? Du kan angre denne endringen."
+
+msgid "Clear Descriptions"
+msgstr "Tøm beskrivelser"
+
+msgid "These descriptions cannot be preserved as TXT. Choose XML."
+msgstr "Disse beskrivelsene kan ikke bevares som TXT. Velg XML."
+
+msgid "Insert Before"
+msgstr "Sett inn før"
+
+msgid "Sort by Time"
+msgstr "Sorter etter tid"
+
+msgid "Sort by Function"
+msgstr "Sorter etter funksjon"
+
+msgid "Clear Actions"
+msgstr "Tøm handlinger"
+
+msgid "Discover Inputs"
+msgstr "Finn innganger"
+
+msgid "Stop Blinking"
+msgstr "Stopp blinking"
+
+msgid "Function Test"
+msgstr "Funksjonstest"
+
+msgid "Duration Test"
+msgstr "Varighetstest"
+
+msgid "Battery Test"
+msgstr "Batteritest"
+
+msgid "Read Calibration"
+msgstr "Les kalibrering"
+
+msgid "Set Calibration Level"
+msgstr "Angi kalibreringsnivå"
+
+msgid "Save Calibration"
+msgstr "Lagre kalibrering"
+
+msgid "Read Memory Byte"
+msgstr "Les minnebyte"
+
+msgid "Write Memory Byte"
+msgstr "Skriv minnebyte"
+
+msgid "Read Names"
+msgstr "Les navn"
+
+msgid "Write Names"
+msgstr "Skriv navn"
+
+msgid "Read Motion Diagnostics"
+msgstr "Les bevegelsesdiagnostikk"
+
+msgid "Inhibit Converters"
+msgstr "Blokker omformere"
+
+msgid "Replace ECGs…"
+msgstr "Bytt forkoblinger…"
+
+msgid "Service"
+msgstr "Service"
+
+msgid "Calibration"
+msgstr "Kalibrering"
+
+msgid "Memory Bank"
+msgstr "Minnebank"
+
+msgid "Measured Illuminance (lx)"
+msgstr "Målt belysningsstyrke (lx)"
+
+msgid "Enable memory write lock"
+msgstr "Aktiver skrivebeskyttelse av minne"
+
+msgid "Start automatic ECG replacement on this gateway? This changes the DALI assignments and cannot be undone in the project."
+msgstr "Starte automatisk utskifting av forkoblinger på denne gatewayen? Dette endrer DALI-tilordningene og kan ikke angres i prosjektet."
+
+msgid "Restore Gateway…"
+msgstr "Gjenopprett gateway…"
+
+msgid "Restore the saved physical inventory and configuration to this gateway and restart it? This overwrites its DALI state and cannot be undone in the project."
+msgstr "Gjenopprette de lagrede fysiske enhetene og konfigurasjonen på denne gatewayen og starte den på nytt? Dette overskriver DALI-tilstanden og kan ikke angres i prosjektet."
+
+msgid "Template members"
+msgstr "Malmedlemmer"
+
+msgid "Read Values"
+msgstr "Les verdier"
+
+msgid "Copy Name"
+msgstr "Kopier navn"
+
+msgid "Copy Path"
+msgstr "Kopier sti"
+
+msgid "Show Filter Table…"
+msgstr "Vis filtertabell…"
+
+msgid "Filter Table"
+msgstr "Filtertabell"
+
+msgid "This coupler routes no group addresses."
+msgstr "Denne kobleren ruter ingen gruppeadresser."
+
+msgid "The filter table needs downloading."
+msgstr "Filtertabellen må lastes ned."
+
+msgid "DALI (Gira)"
+msgstr "DALI (Gira)"
+
+msgid "Sync to Project"
+msgstr "Synkroniser til prosjekt"
+
+msgid "Sync Gira DALI configuration to project"
+msgstr "Synkroniser Gira DALI-konfigurasjon til prosjekt"
+
+msgid "Read Live State"
+msgstr "Les sanntidsstatus"
+
+msgid "Bus and project are in sync."
+msgstr "Buss og prosjekt er synkronisert."
+
+msgid "Bus differs from project."
+msgstr "Bussen avviker fra prosjektet."
+
+msgid "Press 'Read DALI Bus' to compare against the saved project."
+msgstr "Trykk 'Les DALI-buss' for å sammenligne med lagret prosjekt."
+
+msgid "Bus Project ID"
+msgstr "Buss prosjekt-ID"
+
+msgid "Saved Project ID"
+msgstr "Lagret prosjekt-ID"
+
+msgid "Control Devices"
+msgstr "Kontrollenheter"
+
+msgid "Synced"
+msgstr "Synkronisert"
+
+msgid "Only on bus"
+msgstr "Kun på buss"
+
+msgid "Only in project"
+msgstr "Kun i prosjekt"
+
+msgid "Gear fault"
+msgstr "Forkoblingsfeil"
+
+msgid "Lamp fault"
+msgstr "Lampefeil"
+
+msgid "Missing"
+msgstr "Mangler"
+
+msgid "Identify"
+msgstr "Identifiser"
+
+msgid "Learn Scene"
+msgstr "Lær scene"
+
+msgid "Edit Project Configuration"
+msgstr "Rediger prosjektkonfigurasjon"
+
+msgid "Edit Gira DALI configuration"
+msgstr "Rediger Gira DALI-konfigurasjon"
+
+msgid "Move or Swap Short Address"
+msgstr "Flytt eller bytt kort adresse"
+
+msgid "Target Short Address"
+msgstr "Målkortadresse"
+
+msgid "Commissioning"
+msgstr "Idriftsettelse"
+
+msgid "Search New ECGs"
+msgstr "Søk etter nye forkoblinger"
+
+msgid "Full Search ECGs…"
+msgstr "Fullstendig søk etter forkoblinger…"
+
+msgid "Program Short Addresses…"
+msgstr "Programmer korte adresser…"
+
+msgid "Delete Group Assignments…"
+msgstr "Slett gruppetilordninger…"
+
+msgid "Reset ECGs…"
+msgstr "Tilbakestill forkoblinger…"
+
+msgid "Search New Control Devices"
+msgstr "Søk etter nye kontrollenheter"
+
+msgid "Full Search Control Devices…"
+msgstr "Fullstendig søk etter kontrollenheter…"
+
+msgid "Reset Control Devices…"
+msgstr "Tilbakestill kontrollenheter…"
+
+msgid "Re-discover all ECGs on this DALI line? Existing unreferenced addresses may be reassigned."
+msgstr "Søke på nytt etter alle forkoblinger på denne DALI-linjen? Eksisterende urefererte adresser kan bli tildelt på nytt."
+
+msgid "Write the project group assignments to the DALI gateway?"
+msgstr "Skrive prosjektets gruppetilordninger til DALI-gatewayen?"
+
+msgid "Write the project short addresses and group assignments to the DALI gateway?"
+msgstr "Skrive prosjektets korte adresser og gruppetilordninger til DALI-gatewayen?"
+
+msgid "Delete all group assignments on this DALI line?"
+msgstr "Slette alle gruppetilordninger på denne DALI-linjen?"
+
+msgid "Factory reset all ECGs on this DALI line? All short addresses and group assignments will be lost."
+msgstr "Tilbakestille alle forkoblinger på denne DALI-linjen til fabrikkinnstillinger? Alle korte adresser og gruppetilordninger går tapt."
+
+msgid "Re-discover all DALI-2 control devices on this line?"
+msgstr "Søke på nytt etter alle DALI-2-kontrollenheter på denne linjen?"
+
+msgid "Factory reset all DALI-2 control devices on this line?"
+msgstr "Tilbakestille alle DALI-2-kontrollenheter på denne linjen til fabrikkinnstillinger?"
+
+msgid "Connect to a KNX interface to communicate with the DALI gateway."
+msgstr "Koble til et KNX-grensesnitt for å kommunisere med DALI-gatewayen."
+
+msgid "The gateway's Project ID differs from the saved project. Search for new ECGs anyway?"
+msgstr "Gatewayens prosjekt-ID avviker fra det lagrede prosjektet. Søke etter nye forkoblinger likevel?"
+
+msgid "Central addressing mode is active. Group and single-device assignments are locked."
+msgstr "Sentral adresseringsmodus er aktiv. Gruppe- og enkeltenhetstildelinger er låst."
+
+msgid "Gateway commissioning is currently busy."
+msgstr "Gatewayens igangkjøring er opptatt for øyeblikket."
+
+msgid "Bus Project ID differs from the saved project. Confirm before overwriting."
+msgstr "Bussens prosjekt-ID avviker fra det lagrede prosjektet. Bekreft før overskriving."
+
+msgid "Project parameters changed. Download the application to apply changes to the gateway."
+msgstr "Prosjektparametrene er endret. Last ned applikasjonen for å ta i bruk endringene på gatewayen."
+
+msgid "Allow multiple group assignments"
+msgstr "Tillat flere gruppetildelinger"
+
+msgid "Assign"
+msgstr "Tildel"
+
+msgid "Unassign"
+msgstr "Fjern tildeling"
+
+msgid "Auto-blink selected ECG"
+msgstr "Blink valgt forkobling automatisk"
+
+msgid "Auto-identify selected control device"
+msgstr "Identifiser valgt styreenhet automatisk"
+
+msgid "Emergency Ident"
+msgstr "Nødidentifikasjon"
+
+msgid "Dim Up"
+msgstr "Dim opp"
+
+msgid "Dim Down"
+msgstr "Dim ned"
+
+msgid "Compatibility mode"
+msgstr "Kompatibilitetsmodus"
+
+msgid "Adapt brightness"
+msgstr "Tilpass lysstyrke"
+
+msgid "Limit error"
+msgstr "Grensefeil"
+
+msgid "Fading"
+msgstr "Fading pågår"
+
+msgid "Reset state"
+msgstr "Tilbakestillingstilstand"
+
+msgid "Power cycle"
+msgstr "Strømbrudd"
+
+msgid "SA {sa}"
+msgstr "KA {sa}"
+
+msgid "Type {code}"
+msgstr "Type {code}"
+
+msgid "Fluorescent"
+msgstr "Lysrør"
+
+msgid "Discharge"
+msgstr "Utladningslampe"
+
+msgid "Halogen"
+msgstr "Halogen"
+
+msgid "Dimmer"
+msgstr "Dimmer"
+
+msgid "0-10V"
+msgstr "0–10 V"
+
+msgid "Switch"
+msgstr "Bryter"
+
+msgid "Sequencer"
+msgstr "Sekvenser"
+
+msgid "DT0 Fluorescent"
+msgstr "DT0 Lysrør"
+
+msgid "DT2 Discharge"
+msgstr "DT2 Utladningslampe"
+
+msgid "DT3 Halogen"
+msgstr "DT3 Halogen"
+
+msgid "DT4 Incandescent"
+msgstr "DT4 Glødelampe"
+
+msgid "DT6 LED"
+msgstr "DT6 LED"
+
+msgid "DT7 Switch"
+msgstr "DT7 Bryter"
+
+msgid "DT8 Tc"
+msgstr "DT8 Tc"
+
+msgid "DT8 RGB"
+msgstr "DT8 RGB"
+
+msgid "DT8 RGBW"
+msgstr "DT8 RGBW"
+
+msgid "Universal"
+msgstr "Universell"
+
+msgid "Push-button"
+msgstr "Trykknapp"
+
+msgid "Absolute input"
+msgstr "Absolutt inngang"
+
+msgid "Presence"
+msgstr "Tilstedeværelsessensor"
+
+msgid "Light sensor"
+msgstr "Lyssensor"
+
+msgid "Group must be in 1..{max_group}."
+msgstr "Gruppen må være mellom 1 og {max_group}."
+
+msgid "ECG {sa} is already assigned to a single-device channel."
+msgstr "Forkobling {sa} er allerede tilordnet en enkeltenhetskanal."
+
+msgid "ECG {sa} is already in group {groups}. Enable multiple group assignments to add it to another group."
+msgstr "Forkobling {sa} er allerede i gruppe {groups}. Aktiver flere gruppetilordninger for å legge den til i en annen gruppe."
+
+msgid "Group {group} supports at most {max_ecgs} ECGs."
+msgstr "Gruppe {group} støtter høyst {max_ecgs} forkoblinger."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (TW)."
+msgstr "Forkobling {sa} ({device_type}) støtter ikke DT8-fargetemperatur (TW)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (Tc)."
+msgstr "Forkobling {sa} ({device_type}) støtter ikke DT8-fargetemperatur (Tc)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGB colour."
+msgstr "Forkobling {sa} ({device_type}) støtter ikke DT8 RGB-farge."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGBW colour."
+msgstr "Forkobling {sa} ({device_type}) støtter ikke DT8 RGBW-farge."
+
+msgid "ECG {sa} is assigned to group {groups}; unassign it from groups before assigning as a single device."
+msgstr "Forkobling {sa} er tilordnet gruppe {groups}; fjern den fra grupper før tilordning som enkeltenhet."
+
+msgid "ECG {sa} ({device_type}) does not match configured type {expected_type}."
+msgstr "Forkobling {sa} ({device_type}) samsvarer ikke med konfigurert type {expected_type}."
+
+msgid "Single device {device_no} is not configured on line {line}."
+msgstr "Enkeltenhet {device_no} er ikke konfigurert på linje {line}."
+
+msgid "ECG {sa} is already assigned to single device {device_no}."
+msgstr "Forkobling {sa} er allerede tilordnet enkeltenhet {device_no}."
+
+msgid "ECG name exceeds maximum length of {max_bytes} bytes."
+msgstr "Forkoblingsnavnet overstiger maks lengde på {max_bytes} byte."
+
+msgid "Sensor name exceeds maximum length of {max_bytes} bytes."
+msgstr "Sensornavnet overstiger maks lengde på {max_bytes} byte."
+
+msgid "Invalid DALI group number: {token}."
+msgstr "Ugyldig DALI-gruppenummer: {token}."
+
+msgid "DALI group number must be in 1..{max_group}, got {group}."
+msgstr "DALI-gruppenummer må være i 1..{max_group}, fikk {group}."
+
+msgid "Device application has no ECG name parameter for line {line} short address {sa}."
+msgstr "Enhetsapplikasjonen har ingen forkoblingsnavnparameter for linje {line}, kortadresse {sa}."
+
+msgid "Device application has no sensor name parameter for line {line} short address {sa}."
+msgstr "Enhetsapplikasjonen har ingen sensornavnparameter for linje {line}, kortadresse {sa}."
+
+msgid "Device application has no readable Gira IBN parameters."
+msgstr "Enhetsapplikasjonen har ingen lesbare Gira IBN-parametere."
+
+msgid "Short address must be in 0..{max_sa}, got {sa}."
+msgstr "Kortadresse må være i 0..{max_sa}, fikk {sa}."
+
+msgid "Single device number must be in 1..{max_device}, got {device_no}."
+msgstr "Enkeltenhetsnummer må være i 1..{max_device}, fikk {device_no}."

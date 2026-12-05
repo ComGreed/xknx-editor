@@ -1033,6 +1033,15 @@ msgstr "Čakanje na potrditev"
 msgid "The application program currently loaded in the device is different from the projected application program"
 msgstr "Aplikacijski program, ki je trenutno naložen v napravi, se razlikuje od projektiranega aplikacijskega programa"
 
+msgid "The device in programming mode has the serial number {found}, the project has {stored} for this device."
+msgstr "Naprava v programirnem načinu ima serijsko številko {found}, projekt ima za to napravo {stored}."
+
+msgid "Do you want to take over its serial number? The download then starts again with it and asks for its device certificate if the project does not have it."
+msgstr "Ali želite prevzeti njeno serijsko številko? Programiranje se nato znova začne z njo in zahteva certifikat naprave, če ga projekt nima."
+
+msgid "Serial number {serial} taken over: the download starts again with it."
+msgstr "Serijska številka {serial} prevzeta: programiranje se znova začne z njo."
+
 msgid "Do you want to overwrite the application program (this may take several minutes)?"
 msgstr "Želite prepisati aplikacijski program (to lahko traja več minut)?"
 
@@ -1567,7 +1576,6 @@ msgstr "Komunikacijski objekti"
 msgid "No differences"
 msgstr "Ni razlik"
 
-
 msgid "Open a project with at least two devices to compare."
 msgstr "Za primerjavo odprite projekt z vsaj dvema napravama."
 
@@ -1588,9 +1596,6 @@ msgstr "Del podatkov naprave ni na voljo."
 
 msgid "Connect to a KNX interface to commission the DALI bus."
 msgstr "Za zagon vodila DALI se povežite z vmesnikom KNX."
-
-msgid "This gateway's commissioning protocol has not been verified against a capture; writes may misbehave. Proceed with care."
-msgstr "Protokol zagona tega prehoda ni bil preverjen s posnetkom; zapisovanje se lahko obnaša nepravilno. Nadaljujte previdno."
 
 msgid "DALI commissioning writes the gateway on the bus but does not update the project parameters; re-export the .knxproj after a DCA-side edit."
 msgstr "Zagon DALI zapiše v prehod na vodilu, ne posodobi pa parametrov projekta; po spremembi na strani DCA znova izvozite .knxproj."
@@ -2099,8 +2104,8 @@ msgstr "Branje vodila DALI iz objekta {object_index}…"
 msgid "Press 'Read DALI Bus' to list the ECGs on the gateway."
 msgstr "Pritisnite »Preberi vodilo DALI«, da prikažete predstikalne naprave prehoda."
 
-msgid "Read-only snapshot. Writing group assignments, scenes or firmware is not available yet and remains in the manufacturer's plugin."
-msgstr "Posnetek samo za branje. Zapisovanje dodelitev skupin, scen ali vdelane programske opreme še ni na voljo in ostaja v vtičniku proizvajalca."
+msgid "Press 'Read from Device' or 'Scan Bus' to list the DALI devices."
+msgstr "Pritisnite »Preberi iz naprave« ali »Preišči vodilo«, da prikažete naprave DALI."
 
 msgid "Short Address"
 msgstr "Kratki naslov"
@@ -3362,6 +3367,7 @@ msgstr "Na seznamu izberite drug korak, da projekt vrnete nanj"
 
 msgid "Current state of the project"
 msgstr "Trenutno stanje projekta"
+
 msgid "Configuration Comparison"
 msgstr "Primerjava konfiguracije"
 
@@ -3455,7 +3461,6 @@ msgstr "Prikaži pomnilnik naprave"
 msgid "Read this segment from the device and compare it with the image. Writes nothing."
 msgstr "Prebere ta segment iz naprave in ga primerja s sliko. Ničesar ne zapiše."
 
-
 msgid "Compare device memory without changing the saved configuration."
 msgstr "Primerjajte pomnilnik naprave brez spreminjanja shranjene konfiguracije."
 
@@ -3473,6 +3478,7 @@ msgstr "Izberite napravi za primerjavo."
 
 msgid "Loading application programs… {done}/{total}"
 msgstr "Nalaganje aplikacijskih programov… {done}/{total}"
+
 msgid "Symbol"
 msgstr "Simbol"
 
@@ -3677,12 +3683,12 @@ msgstr "Prebrano"
 msgid "Catalog: {source} (latest entry: {date})."
 msgstr "Katalog: {source} (najnovejši vnos: {date})."
 
-
 msgid "Latest Compatible Version"
 msgstr "Najnovejša združljiva različica"
 
 msgid "Not determined"
 msgstr "Ni določeno"
+
 msgid "Compares the device's hardware/software identity with this catalog. Does not install firmware. Catalog import: MDT Firmware Update .etsapp or Firmware.zip."
 msgstr "Primerja identiteto strojne/programske opreme naprave s tem katalogom. Ne namešča vdelane programske opreme. Uvoz kataloga: MDT Firmware Update .etsapp ali Firmware.zip."
 
@@ -3835,3 +3841,801 @@ msgstr "Vmesnik pošiljanja ni pravočasno potrdil ({detail})."
 
 msgid "A slow connection, such as a remote tunnel or a VPN, needs longer waits: raise the Confirmation Timeout in Settings > Connection."
 msgstr "Počasna povezava, na primer oddaljeni tunel ali VPN, potrebuje daljše čakanje: povečajte Časovno omejitev potrditve v Nastavitve > Povezava."
+
+msgid "The communication path through the coupler {coupler} could not be opened ({detail}). Check the coupler and its security settings."
+msgstr "Komunikacijske poti prek spojnika {coupler} ni bilo mogoče odpreti ({detail}). Preverite spojnik in njegove varnostne nastavitve."
+
+msgid "The domain address of this secure device could not be loaded because the coupler {coupler} does not support security."
+msgstr "Naslova domene te varne naprave ni bilo mogoče naložiti, ker spojnik {coupler} ne podpira varnosti."
+
+msgid "Actions"
+msgstr "Dejanja"
+
+msgid "Add Command"
+msgstr "Dodaj ukaz"
+
+msgid "Assigned Groups and ECGs"
+msgstr "Dodeljene skupine in predstikalne naprave"
+
+msgid "Colour"
+msgstr "Barva"
+
+msgid "Control Gear and Groups"
+msgstr "Predstikalne naprave in skupine"
+
+msgid "Delay"
+msgstr "Zakasnitev"
+
+msgid "ECG"
+msgstr "Predstikalna naprava"
+
+msgid "Effects"
+msgstr "Učinki"
+
+msgid "Fade Time"
+msgstr "Čas zatemnitve"
+
+msgid "Flag"
+msgstr "Zastavica"
+
+msgid "General Inputs"
+msgstr "Splošni vhodi"
+
+msgid "Input Devices"
+msgstr "Vhodne naprave"
+
+msgid "Instance"
+msgstr "Instanca"
+
+msgid "KNX Scene"
+msgstr "Scena KNX"
+
+msgid "Keep Colour"
+msgstr "Ohrani barvo"
+
+msgid "Keep Value"
+msgstr "Ohrani vrednost"
+
+msgid "Loop"
+msgstr "Ponavljanje"
+
+msgid "Manual Override"
+msgstr "Ročno prekrmiljenje"
+
+msgid "Midnight Reset"
+msgstr "Ponastavitev ob polnoči"
+
+msgid "Mo Tu We Th Fr Sa Su"
+msgstr "Po To Sr Če Pe So Ne"
+
+msgid "Mode"
+msgstr "Način"
+
+msgid "Motion / Brightness"
+msgstr "Gibanje / svetlost"
+
+msgid "No Entries"
+msgstr "Ni vnosov"
+
+msgid "Origin"
+msgstr "Izvor"
+
+msgid "Physical Devices Without a Unique Assignment"
+msgstr "Fizične naprave brez enolične dodelitve"
+
+msgid "Physical Inputs"
+msgstr "Fizični vhodi"
+
+msgid "Push-Buttons"
+msgstr "Tipke"
+
+msgid "Reference"
+msgstr "Sklic"
+
+msgid "Single ECG"
+msgstr "Posamezna predstikalna naprava"
+
+msgid "Target"
+msgstr "Cilj"
+
+msgid "Time"
+msgstr "Čas"
+
+msgid "Time Control"
+msgstr "Časovno krmiljenje"
+
+msgid "View"
+msgstr "Pogled"
+
+msgid "Weekdays"
+msgstr "Dnevi v tednu"
+
+msgid "Add Target"
+msgstr "Dodaj cilj"
+
+msgid "Apply"
+msgstr "Uporabi"
+
+msgid "Approximate Preview"
+msgstr "Okvirni predogled"
+
+msgid "Colour Temperature"
+msgstr "Barvna temperatura"
+
+msgid "Groups"
+msgstr "Skupine"
+
+msgid "Search"
+msgstr "Iskanje"
+
+msgid "White"
+msgstr "Bela"
+
+msgid "Brightness"
+msgstr "Svetlost"
+
+msgid "Min. Brightness"
+msgstr "Najmanjša svetlost"
+
+msgid "Max. Brightness"
+msgstr "Največja svetlost"
+
+msgid "Switch-on Limit"
+msgstr "Omejitev ob vklopu"
+
+msgid "DCA Details"
+msgstr "Podrobnosti DCA"
+
+msgid "Import DCA XML…"
+msgstr "Uvozi XML DCA…"
+
+msgid "Export DCA XML…"
+msgstr "Izvozi XML DCA…"
+
+msgid "Replace the DCA configuration of {device} with the selected XML file?"
+msgstr "Zamenjam konfiguracijo DCA naprave {device} z izbrano datoteko XML?"
+
+msgid "DCA configuration imported."
+msgstr "Konfiguracija DCA je uvožena."
+
+msgid "DCA configuration exported."
+msgstr "Konfiguracija DCA je izvožena."
+
+msgid "Color Temperature"
+msgstr "Barvna temperatura"
+
+msgid "Keep Color"
+msgstr "Ohrani barvo"
+
+msgid "No entries"
+msgstr "Ni vnosov"
+
+msgid "Assigned Groups and ECGs…"
+msgstr "Dodeljene skupine in predstikalne naprave…"
+
+msgid "Add Target…"
+msgstr "Dodaj cilj…"
+
+msgid "Approximate preview"
+msgstr "Okvirni predogled"
+
+msgid "Manual override"
+msgstr "Ročno prekrmiljenje"
+
+msgid "Midnight reset"
+msgstr "Ponastavitev ob polnoči"
+
+msgid "Import DCA Configuration"
+msgstr "Uvozi konfiguracijo DCA"
+
+msgid "Edit DCA configuration"
+msgstr "Uredi konfiguracijo DCA"
+
+msgid "Import DCA configuration"
+msgstr "Uvozi konfiguracijo DCA"
+
+msgid "Invalid DCA configuration."
+msgstr "Neveljavna konfiguracija DCA."
+
+msgid "Expected a complete DCA device configuration."
+msgstr "Zahtevana je celotna konfiguracija naprave DCA."
+
+msgid "DALI project data changed. Reopen the selection and try again."
+msgstr "Podatki projekta DALI so se spremenili. Ponovno odprite izbiro in poskusite znova."
+
+msgid "The selected DCA item is unavailable. Reopen the selection."
+msgstr "Izbrani element DCA ni na voljo. Ponovno odprite izbiro."
+
+msgid "Invalid value."
+msgstr "Neveljavna vrednost."
+
+msgid "Invalid or unsupported color value."
+msgstr "Neveljavna ali nepodprta vrednost barve."
+
+msgid "This DCA operation is not supported."
+msgstr "Ta operacija DCA ni podprta."
+
+msgid "Expected {minimum}-{maximum}."
+msgstr "Pričakovano: {minimum}-{maximum}."
+
+msgid "Expected HH:MM."
+msgstr "Pričakovano: HH:MM."
+
+msgid "Select seven weekdays."
+msgstr "Izberite sedem dni v tednu."
+
+msgid "The target already belongs to the scene."
+msgstr "Cilj že pripada sceni."
+
+msgid "At most 300 time control commands are supported."
+msgstr "Podprtih je največ 300 ukazov časovnega krmiljenja."
+
+msgid "At most 500 effect steps are supported."
+msgstr "Podprtih je največ 500 korakov učinkov."
+
+msgid "Descriptions can contain at most {maximum} characters."
+msgstr "Opisi lahko vsebujejo največ {maximum} znakov."
+
+msgid "Mo"
+msgstr "pon."
+
+msgid "Tu"
+msgstr "tor."
+
+msgid "We"
+msgstr "sre."
+
+msgid "Th"
+msgstr "čet."
+
+msgid "Fr"
+msgstr "pet."
+
+msgid "Sa"
+msgstr "sob."
+
+msgid "Su"
+msgstr "ned."
+
+msgid "A test is pending."
+msgstr "Preizkus čaka."
+
+msgid "Battery"
+msgstr "Baterija"
+
+msgid "Brightness sensor"
+msgstr "Senzor svetlosti"
+
+msgid "Converters"
+msgstr "Pretvorniki"
+
+msgid "Descriptions"
+msgstr "Opisi"
+
+msgid "Diagnostic Report"
+msgstr "Diagnostično poročilo"
+
+msgid "Duration"
+msgstr "Trajanje"
+
+msgid "Duration test running"
+msgstr "Preizkus trajanja poteka"
+
+msgid "Edit several descriptions and apply them together in one undo step."
+msgstr "Uredite več opisov in jih uporabite skupaj v enem koraku razveljavitve."
+
+msgid "Emergency"
+msgstr "Zasilno delovanje"
+
+msgid "Emergency Failure"
+msgstr "Napaka zasilne razsvetljave"
+
+msgid "Emergency Mode"
+msgstr "Način zasilne razsvetljave"
+
+msgid "Emergency Status"
+msgstr "Stanje zasilne razsvetljave"
+
+msgid "Errors"
+msgstr "Napake"
+
+msgid "Event sensor"
+msgstr "Senzor dogodkov"
+
+msgid "Extended emergency"
+msgstr "Podaljšano zasilno delovanje"
+
+msgid "Failure Rate"
+msgstr "Delež napak"
+
+msgid "Fixed inhibit"
+msgstr "Stalna blokada"
+
+msgid "Function test running"
+msgstr "Funkcijski preizkus poteka"
+
+msgid "Generic sensor"
+msgstr "Splošni senzor"
+
+msgid "Inhibit"
+msgstr "Blokada"
+
+msgid "Lamps"
+msgstr "Svetilke"
+
+msgid "Motion sensor"
+msgstr "Senzor gibanja"
+
+msgid "Normal"
+msgstr "Običajno"
+
+msgid "Push button"
+msgstr "Tipka"
+
+msgid "Read Report"
+msgstr "Preberi poročilo"
+
+msgid "Read the diagnostic report from the gateway to display its current counters and saved test results."
+msgstr "Preberite diagnostično poročilo prehoda za prikaz trenutnih števcev in shranjenih rezultatov preizkusov."
+
+msgid "Replace the selected slot with the XML configuration? Other slots remain unchanged."
+msgstr "Zamenjam izbrano mesto s konfiguracijo XML? Druga mesta ostanejo nespremenjena."
+
+msgid "Rest"
+msgstr "Mirovanje"
+
+msgid "Result"
+msgstr "Rezultat"
+
+msgid "Test"
+msgstr "Preizkus"
+
+msgid "The input types are not compatible."
+msgstr "Vrsti vhodov nista združljivi."
+
+msgid "This physical input is already assigned."
+msgstr "Ta fizični vhod je že dodeljen."
+
+msgid "Total Failure Rate"
+msgstr "Skupni delež napak"
+
+msgid "Value input"
+msgstr "Vhod vrednosti"
+
+msgid "Call scene"
+msgstr "Prikliči sceno"
+
+msgid "Call effect"
+msgstr "Prikliči učinek"
+
+msgid "Start"
+msgstr "Zaženi"
+
+msgid "Controlled by effect object"
+msgstr "Upravlja objekt učinka"
+
+msgid "Import Descriptions…"
+msgstr "Uvozi opise…"
+
+msgid "Export Descriptions…"
+msgstr "Izvozi opise…"
+
+msgid "Replace the descriptions included in the file? You can undo this change."
+msgstr "Zamenjam opise v datoteki? To spremembo lahko razveljavite."
+
+msgid "Clear Descriptions"
+msgstr "Počisti opise"
+
+msgid "These descriptions cannot be preserved as TXT. Choose XML."
+msgstr "Teh opisov ni mogoče ohraniti v obliki TXT. Izberite XML."
+
+msgid "Insert Before"
+msgstr "Vstavi pred"
+
+msgid "Sort by Time"
+msgstr "Razvrsti po času"
+
+msgid "Sort by Function"
+msgstr "Razvrsti po funkciji"
+
+msgid "Clear Actions"
+msgstr "Počisti dejanja"
+
+msgid "Discover Inputs"
+msgstr "Poišči vhode"
+
+msgid "Stop Blinking"
+msgstr "Ustavi utripanje"
+
+msgid "Function Test"
+msgstr "Preizkus delovanja"
+
+msgid "Duration Test"
+msgstr "Preizkus trajanja"
+
+msgid "Battery Test"
+msgstr "Preizkus baterije"
+
+msgid "Read Calibration"
+msgstr "Preberi kalibracijo"
+
+msgid "Set Calibration Level"
+msgstr "Nastavi raven kalibracije"
+
+msgid "Save Calibration"
+msgstr "Shrani kalibracijo"
+
+msgid "Read Memory Byte"
+msgstr "Preberi bajt pomnilnika"
+
+msgid "Write Memory Byte"
+msgstr "Zapiši bajt pomnilnika"
+
+msgid "Read Names"
+msgstr "Preberi imena"
+
+msgid "Write Names"
+msgstr "Zapiši imena"
+
+msgid "Read Motion Diagnostics"
+msgstr "Preberi diagnostiko gibanja"
+
+msgid "Inhibit Converters"
+msgstr "Blokiraj pretvornike"
+
+msgid "Replace ECGs…"
+msgstr "Zamenjaj predstikalne naprave…"
+
+msgid "Service"
+msgstr "Servis"
+
+msgid "Calibration"
+msgstr "Kalibracija"
+
+msgid "Memory Bank"
+msgstr "Pomnilniška banka"
+
+msgid "Measured Illuminance (lx)"
+msgstr "Izmerjena osvetljenost (lx)"
+
+msgid "Enable memory write lock"
+msgstr "Omogoči zaklep pisanja v pomnilnik"
+
+msgid "Start automatic ECG replacement on this gateway? This changes the DALI assignments and cannot be undone in the project."
+msgstr "Začnem samodejno zamenjavo predstikalnih naprav na tem prehodu? To spremeni dodelitve DALI in tega v projektu ni mogoče razveljaviti."
+
+msgid "Restore Gateway…"
+msgstr "Obnovi prehod…"
+
+msgid "Restore the saved physical inventory and configuration to this gateway and restart it? This overwrites its DALI state and cannot be undone in the project."
+msgstr "Obnovim shranjene fizične naprave in konfiguracijo na tem prehodu ter ga znova zaženem? To prepiše stanje DALI in tega v projektu ni mogoče razveljaviti."
+
+msgid "Template members"
+msgstr "Člani predloge"
+
+msgid "Read Values"
+msgstr "Preberi vrednosti"
+
+msgid "Copy Name"
+msgstr "Kopiraj ime"
+
+msgid "Copy Path"
+msgstr "Kopiraj pot"
+
+msgid "Show Filter Table…"
+msgstr "Pokaži filtrirno tabelo…"
+
+msgid "Filter Table"
+msgstr "Filtrirna tabela"
+
+msgid "This coupler routes no group addresses."
+msgstr "Ta sklopnik ne usmerja nobenih skupinskih naslovov."
+
+msgid "The filter table needs downloading."
+msgstr "Filtrirno tabelo je treba prenesti."
+
+msgid "DALI (Gira)"
+msgstr "DALI (Gira)"
+
+msgid "Sync to Project"
+msgstr "Sinhroniziraj v projekt"
+
+msgid "Sync Gira DALI configuration to project"
+msgstr "Sinhroniziraj konfiguracijo Gira DALI v projekt"
+
+msgid "Read Live State"
+msgstr "Preberi trenutno stanje"
+
+msgid "Bus and project are in sync."
+msgstr "Vodilo in projekt sta usklajena."
+
+msgid "Bus differs from project."
+msgstr "Vodilo se razlikuje od projekta."
+
+msgid "Press 'Read DALI Bus' to compare against the saved project."
+msgstr "Pritisnite 'Preberi vodilo DALI' za primerjavo s shranjenim projektom."
+
+msgid "Bus Project ID"
+msgstr "ID projekta vodila"
+
+msgid "Saved Project ID"
+msgstr "Shranjeni ID projekta"
+
+msgid "Control Devices"
+msgstr "Krmilne naprave"
+
+msgid "Synced"
+msgstr "Sinhronizirano"
+
+msgid "Only on bus"
+msgstr "Samo na vodilu"
+
+msgid "Only in project"
+msgstr "Samo v projektu"
+
+msgid "Gear fault"
+msgstr "Napaka predstikalne naprave"
+
+msgid "Lamp fault"
+msgstr "Napaka sijalke"
+
+msgid "Missing"
+msgstr "Manjka"
+
+msgid "Identify"
+msgstr "Prepoznaj"
+
+msgid "Learn Scene"
+msgstr "Nauči sceno"
+
+msgid "Edit Project Configuration"
+msgstr "Uredi konfiguracijo projekta"
+
+msgid "Edit Gira DALI configuration"
+msgstr "Uredi konfiguracijo Gira DALI"
+
+msgid "Move or Swap Short Address"
+msgstr "Premakni ali zamenjaj kratki naslov"
+
+msgid "Target Short Address"
+msgstr "Ciljni kratki naslov"
+
+msgid "Commissioning"
+msgstr "Zagon"
+
+msgid "Search New ECGs"
+msgstr "Poišči nove predstikalne naprave"
+
+msgid "Full Search ECGs…"
+msgstr "Celotno iskanje predstikalnih naprav…"
+
+msgid "Program Short Addresses…"
+msgstr "Programiraj kratke naslove…"
+
+msgid "Delete Group Assignments…"
+msgstr "Izbriši dodelitve skupin…"
+
+msgid "Reset ECGs…"
+msgstr "Ponastavi predstikalne naprave…"
+
+msgid "Search New Control Devices"
+msgstr "Poišči nove krmilne naprave"
+
+msgid "Full Search Control Devices…"
+msgstr "Celotno iskanje krmilnih naprav…"
+
+msgid "Reset Control Devices…"
+msgstr "Ponastavi krmilne naprave…"
+
+msgid "Re-discover all ECGs on this DALI line? Existing unreferenced addresses may be reassigned."
+msgstr "Znova poišče vse predstikalne naprave na tej liniji DALI? Obstoječi nesklicani naslovi se lahko znova dodelijo."
+
+msgid "Write the project group assignments to the DALI gateway?"
+msgstr "Zapišem dodelitve skupin projekta v prehod DALI?"
+
+msgid "Write the project short addresses and group assignments to the DALI gateway?"
+msgstr "Zapišem kratke naslove in dodelitve skupin projekta v prehod DALI?"
+
+msgid "Delete all group assignments on this DALI line?"
+msgstr "Izbrišem vse dodelitve skupin na tej liniji DALI?"
+
+msgid "Factory reset all ECGs on this DALI line? All short addresses and group assignments will be lost."
+msgstr "Ponastavim vse predstikalne naprave na tej liniji DALI na tovarniške nastavitve? Vsi kratki naslovi in dodelitve skupin bodo izgubljeni."
+
+msgid "Re-discover all DALI-2 control devices on this line?"
+msgstr "Znova poišče vse krmilne naprave DALI-2 na tej liniji?"
+
+msgid "Factory reset all DALI-2 control devices on this line?"
+msgstr "Ponastavim vse krmilne naprave DALI-2 na tej liniji na tovarniške nastavitve?"
+
+msgid "Connect to a KNX interface to communicate with the DALI gateway."
+msgstr "Povežite se z vmesnikom KNX za komunikacijo s prehodom DALI."
+
+msgid "The gateway's Project ID differs from the saved project. Search for new ECGs anyway?"
+msgstr "ID projekta prehoda se razlikuje od shranjenega projekta. Vseeno iščem nove predstikalne naprave?"
+
+msgid "Central addressing mode is active. Group and single-device assignments are locked."
+msgstr "Aktiviran je način centralnega naslavljanja. Dodelitve skupin in posameznih naprav so zaklenjene."
+
+msgid "Gateway commissioning is currently busy."
+msgstr "Zagon prehoda je trenutno zaseden."
+
+msgid "Bus Project ID differs from the saved project. Confirm before overwriting."
+msgstr "ID projekta na vodilu se razlikuje od shranjenega projekta. Potrdite pred prepisom."
+
+msgid "Project parameters changed. Download the application to apply changes to the gateway."
+msgstr "Parametri projekta so se spremenili. Prenesite aplikacijo za uveljavitev sprememb na prehodu."
+
+msgid "Allow multiple group assignments"
+msgstr "Dovoli večkratne dodelitve skupinam"
+
+msgid "Assign"
+msgstr "Dodeli"
+
+msgid "Unassign"
+msgstr "Odstrani dodelitev"
+
+msgid "Auto-blink selected ECG"
+msgstr "Samodejno utripaj izbrano predstikalno napravo"
+
+msgid "Auto-identify selected control device"
+msgstr "Samodejno identificiraj izbrano krmilno napravo"
+
+msgid "Emergency Ident"
+msgstr "Identifikacija zasilne razsvetljave"
+
+msgid "Dim Up"
+msgstr "Zatemnitev navzgor"
+
+msgid "Dim Down"
+msgstr "Zatemnitev navzdol"
+
+msgid "Compatibility mode"
+msgstr "Način združljivosti"
+
+msgid "Adapt brightness"
+msgstr "Prilagodi svetlost"
+
+msgid "Limit error"
+msgstr "Napaka meje"
+
+msgid "Fading"
+msgstr "Zatemnjevanje"
+
+msgid "Reset state"
+msgstr "Stanje ponastavitve"
+
+msgid "Power cycle"
+msgstr "Izpad napajanja"
+
+msgid "SA {sa}"
+msgstr "KN {sa}"
+
+msgid "Type {code}"
+msgstr "Tip {code}"
+
+msgid "Fluorescent"
+msgstr "Fluorescenčna"
+
+msgid "Discharge"
+msgstr "Razelektritvena"
+
+msgid "Halogen"
+msgstr "Halogenska"
+
+msgid "Dimmer"
+msgstr "Zatemnilnik"
+
+msgid "0-10V"
+msgstr "0–10 V"
+
+msgid "Switch"
+msgstr "Stikalo"
+
+msgid "Sequencer"
+msgstr "Sekvencer"
+
+msgid "DT0 Fluorescent"
+msgstr "DT0 Fluorescenčna"
+
+msgid "DT2 Discharge"
+msgstr "DT2 Razelektritvena"
+
+msgid "DT3 Halogen"
+msgstr "DT3 Halogenska"
+
+msgid "DT4 Incandescent"
+msgstr "DT4 Žarnica"
+
+msgid "DT6 LED"
+msgstr "DT6 LED"
+
+msgid "DT7 Switch"
+msgstr "DT7 Stikalo"
+
+msgid "DT8 Tc"
+msgstr "DT8 Tc"
+
+msgid "DT8 RGB"
+msgstr "DT8 RGB"
+
+msgid "DT8 RGBW"
+msgstr "DT8 RGBW"
+
+msgid "Universal"
+msgstr "Univerzalni"
+
+msgid "Push-button"
+msgstr "Tipka"
+
+msgid "Absolute input"
+msgstr "Absolutni vhod"
+
+msgid "Presence"
+msgstr "Detektor prisotnosti"
+
+msgid "Light sensor"
+msgstr "Svetlobni senzor"
+
+msgid "Group must be in 1..{max_group}."
+msgstr "Skupina mora biti v obsegu 1..{max_group}."
+
+msgid "ECG {sa} is already assigned to a single-device channel."
+msgstr "Predstikalna naprava {sa} je že dodeljena kanalu posamezne naprave."
+
+msgid "ECG {sa} is already in group {groups}. Enable multiple group assignments to add it to another group."
+msgstr "Predstikalna naprava {sa} je že v skupini {groups}. Omogočite večkratno dodeljevanje v skupine, da jo dodate v drugo skupino."
+
+msgid "Group {group} supports at most {max_ecgs} ECGs."
+msgstr "Skupina {group} podpira največ {max_ecgs} predstikalnih naprav."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (TW)."
+msgstr "Predstikalna naprava {sa} ({device_type}) ne podpira barvne temperature DT8 (TW)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (Tc)."
+msgstr "Predstikalna naprava {sa} ({device_type}) ne podpira barvne temperature DT8 (Tc)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGB colour."
+msgstr "Predstikalna naprava {sa} ({device_type}) ne podpira barve DT8 RGB."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGBW colour."
+msgstr "Predstikalna naprava {sa} ({device_type}) ne podpira barve DT8 RGBW."
+
+msgid "ECG {sa} is assigned to group {groups}; unassign it from groups before assigning as a single device."
+msgstr "Predstikalna naprava {sa} je dodeljena skupini {groups}; odstranite jo iz skupin, preden jo dodelite kot posamezno napravo."
+
+msgid "ECG {sa} ({device_type}) does not match configured type {expected_type}."
+msgstr "Predstikalna naprava {sa} ({device_type}) ne ustreza nastavljenemu tipu {expected_type}."
+
+msgid "Single device {device_no} is not configured on line {line}."
+msgstr "Posamezna naprava {device_no} ni nastavljena na liniji {line}."
+
+msgid "ECG {sa} is already assigned to single device {device_no}."
+msgstr "Predstikalna naprava {sa} je že dodeljena posamezni napravi {device_no}."
+
+msgid "ECG name exceeds maximum length of {max_bytes} bytes."
+msgstr "Ime predstikalne naprave presega največjo dolžino {max_bytes} bajtov."
+
+msgid "Sensor name exceeds maximum length of {max_bytes} bytes."
+msgstr "Ime senzorja presega največjo dolžino {max_bytes} bajtov."
+
+msgid "Invalid DALI group number: {token}."
+msgstr "Neveljavna številka skupine DALI: {token}."
+
+msgid "DALI group number must be in 1..{max_group}, got {group}."
+msgstr "Številka skupine DALI mora biti v obsegu 1..{max_group}, dobljeno {group}."
+
+msgid "Device application has no ECG name parameter for line {line} short address {sa}."
+msgstr "Aplikacija naprave nima parametra za ime predstikalne naprave na liniji {line}, kratki naslov {sa}."
+
+msgid "Device application has no sensor name parameter for line {line} short address {sa}."
+msgstr "Aplikacija naprave nima parametra za ime senzorja na liniji {line}, kratki naslov {sa}."
+
+msgid "Device application has no readable Gira IBN parameters."
+msgstr "Aplikacija naprave nima berljivih parametrov Gira IBN."
+
+msgid "Short address must be in 0..{max_sa}, got {sa}."
+msgstr "Kratki naslov mora biti v obsegu 0..{max_sa}, dobljeno {sa}."
+
+msgid "Single device number must be in 1..{max_device}, got {device_no}."
+msgstr "Številka posamezne naprave mora biti v obsegu 1..{max_device}, dobljeno {device_no}."

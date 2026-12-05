@@ -1249,6 +1249,12 @@ msgstr "Interfaz de Navegador ({url})"
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, escrituras en el bus bloqueadas"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Iniciado ahora, este editor escribe en el bus, a diferencia de un editor de arriba que bloquea las escrituras en el bus. Para bloquearlas también en este, inícielo con --no-bus-writes o active «Bloquear Escrituras en el Bus» en Configuración > Conexión."
+
 msgid "Switch to It"
 msgstr "Cambiar a Esa Instancia"
 
@@ -1574,7 +1580,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Automático"
 
 msgid "Importing the project's product data…"
 msgstr "Importando los datos de producto del proyecto…"
@@ -1703,6 +1709,7 @@ msgstr "Búsqueda"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "Todas las herramientas muestra cada herramienta a la herramienta de IA. Búsqueda muestra solo una búsqueda de las herramientas y una que las llama, para modelos de IA cuyo contexto es demasiado pequeño para la lista completa. Catálogo de herramientas añade un inventario compacto de todas las herramientas. Una herramienta de IA ve el cambio al volver a conectarse."
+
 msgid "Delete"
 msgstr "Eliminar"
 
@@ -1739,6 +1746,17 @@ msgstr "Si no se indica ningún proyecto al iniciar, abre el último proyecto qu
 msgid "Tool catalog"
 msgstr "Catálogo de herramientas"
 
+msgid "Memory Use"
+msgstr "Uso de memoria"
+
+msgid "Low"
+msgstr "Bajo"
+
+msgid "High"
+msgstr "Alto"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Cuánto permanece cargado para cambiar rápidamente entre dispositivos. Automático lo ajusta según la memoria libre al iniciar; Bajo es adecuado para un ordenador pequeño como una Raspberry Pi, Alto para un ordenador con mucha memoria."
+
 msgid "Without Password"
 msgstr "Sin contraseña"
-

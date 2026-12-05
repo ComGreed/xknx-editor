@@ -748,6 +748,15 @@ msgstr "Wacht op bevestiging"
 msgid "The application program currently loaded in the device is different from the projected application program"
 msgstr "Het applicatieprogramma dat nu in het apparaat geladen is, verschilt van het geprojecteerde applicatieprogramma"
 
+msgid "The device in programming mode has the serial number {found}, the project has {stored} for this device."
+msgstr "Het apparaat in programmeermodus heeft serienummer {found}, het project heeft {stored} voor dit apparaat."
+
+msgid "Do you want to take over its serial number? The download then starts again with it and asks for its device certificate if the project does not have it."
+msgstr "Wilt u het serienummer overnemen? De programmering begint dan opnieuw met dat nummer en vraagt om het apparaatcertificaat als het project dat niet heeft."
+
+msgid "Serial number {serial} taken over: the download starts again with it."
+msgstr "Serienummer {serial} overgenomen: de programmering begint opnieuw met dat nummer."
+
 msgid "Do you want to overwrite the application program (this may take several minutes)?"
 msgstr "Wilt u het applicatieprogramma overschrijven (dit kan enkele minuten duren)?"
 
@@ -1564,7 +1573,6 @@ msgstr "Groepsobjecten"
 msgid "No differences"
 msgstr "Geen verschillen"
 
-
 msgid "Open a project with at least two devices to compare."
 msgstr "Open een project met minstens twee apparaten om te vergelijken."
 
@@ -1585,13 +1593,6 @@ msgstr "Een deel van de apparaatgegevens ontbreekt."
 
 msgid "Connect to a KNX interface to commission the DALI bus."
 msgstr "Maak verbinding met een KNX-interface om de DALI-bus in bedrijf te stellen."
-
-msgid ""
-"This gateway's commissioning protocol has not been verified against a "
-"capture; writes may misbehave. Proceed with care."
-msgstr ""
-"Het inbedrijfstellingsprotocol van deze gateway is niet geverifieerd tegen "
-"een opname; schrijfbewerkingen kunnen onjuist zijn. Voorzichtig doorgaan."
 
 msgid ""
 "DALI commissioning writes the gateway on the bus but does not update the "
@@ -2105,8 +2106,8 @@ msgstr "DALI-bus wordt uit object {object_index} gelezen…"
 msgid "Press 'Read DALI Bus' to list the ECGs on the gateway."
 msgstr "Klik op 'DALI-bus lezen' om de EVG's van de gateway op te sommen."
 
-msgid "Read-only snapshot. Writing group assignments, scenes or firmware is not available yet and remains in the manufacturer's plugin."
-msgstr "Alleen-lezen moment. Groepstoewijzing, scènes of firmware schrijven is nog niet beschikbaar en blijft in de fabrikantplug-in."
+msgid "Press 'Read from Device' or 'Scan Bus' to list the DALI devices."
+msgstr "Klik op 'Van apparaat lezen' of 'Bus scannen' om de DALI-apparaten op te sommen."
 
 msgid "Short Address"
 msgstr "Kortadres"
@@ -3264,6 +3265,7 @@ msgstr "Selecteer een andere stap in de lijst om het project daarnaar terug te z
 
 msgid "Current state of the project"
 msgstr "Huidige toestand van het project"
+
 msgid "Configuration Comparison"
 msgstr "Configuratie vergelijken"
 
@@ -3359,7 +3361,6 @@ msgstr "Apparaatgeheugen tonen"
 msgid "Read this segment from the device and compare it with the image. Writes nothing."
 msgstr "Lees dit segment uit het apparaat en vergelijk het met het geheugenbeeld. Schrijft niets."
 
-
 msgid "Compare device memory without changing the saved configuration."
 msgstr "Vergelijk het apparaatgeheugen zonder de opgeslagen configuratie te wijzigen."
 
@@ -3377,6 +3378,7 @@ msgstr "Selecteer de twee apparaten die u wilt vergelijken."
 
 msgid "Loading application programs… {done}/{total}"
 msgstr "Applicatieprogramma's worden geladen… {done}/{total}"
+
 msgid "Symbol"
 msgstr "Symbool"
 
@@ -3581,12 +3583,12 @@ msgstr "Gelezen op"
 msgid "Catalog: {source} (latest entry: {date})."
 msgstr "Catalogus: {source} (nieuwste vermelding: {date})."
 
-
 msgid "Latest Compatible Version"
 msgstr "Nieuwste compatibele versie"
 
 msgid "Not determined"
 msgstr "Niet bepaald"
+
 msgid "Compares the device's hardware/software identity with this catalog. Does not install firmware. Catalog import: MDT Firmware Update .etsapp or Firmware.zip."
 msgstr "Vergelijkt de hardware-/software-identiteit van het apparaat met deze catalogus. Installeert geen firmware. Catalogusimport: MDT Firmware Update .etsapp of Firmware.zip."
 
@@ -3739,3 +3741,803 @@ msgstr "De interface heeft het verzenden niet op tijd bevestigd ({detail})."
 
 msgid "A slow connection, such as a remote tunnel or a VPN, needs longer waits: raise the Confirmation Timeout in Settings > Connection."
 msgstr "Een trage verbinding, zoals een tunnel op afstand of een VPN, heeft langere wachttijden nodig: verhoog de Time-out bevestiging in Instellingen > Verbinding."
+
+msgid "The communication path through the coupler {coupler} could not be opened ({detail}). Check the coupler and its security settings."
+msgstr "Het communicatiepad via de koppelaar {coupler} kon niet worden geopend ({detail}). Controleer de koppelaar en de beveiligingsinstellingen ervan."
+
+msgid "The domain address of this secure device could not be loaded because the coupler {coupler} does not support security."
+msgstr "Het domeinadres van dit beveiligde apparaat kon niet worden geladen, omdat de koppelaar {coupler} geen beveiliging ondersteunt."
+
+msgid "Actions"
+msgstr "Acties"
+
+msgid "Add Command"
+msgstr "Opdracht toevoegen"
+
+msgid "Assigned Groups and ECGs"
+msgstr "Toegewezen groepen en EVSA’s"
+
+msgid "Colour"
+msgstr "Kleur"
+
+msgid "Control Gear and Groups"
+msgstr "EVSA’s en groepen"
+
+msgid "Delay"
+msgstr "Vertraging"
+
+msgid "ECG"
+msgstr "EVSA"
+
+msgid "Effects"
+msgstr "Effecten"
+
+msgid "Fade Time"
+msgstr "Dimtijd"
+
+msgid "Flag"
+msgstr "Vlag"
+
+msgid "General Inputs"
+msgstr "Algemene ingangen"
+
+msgid "Input Devices"
+msgstr "Invoerapparaten"
+
+msgid "Instance"
+msgstr "Instantie"
+
+msgid "KNX Scene"
+msgstr "KNX-scène"
+
+msgid "Keep Colour"
+msgstr "Kleur behouden"
+
+msgid "Keep Value"
+msgstr "Waarde behouden"
+
+msgid "Loop"
+msgstr "Herhalen"
+
+msgid "Manual Override"
+msgstr "Handmatige overbrugging"
+
+msgid "Midnight Reset"
+msgstr "Reset om middernacht"
+
+msgid "Mo Tu We Th Fr Sa Su"
+msgstr "ma di wo do vr za zo"
+
+msgid "Mode"
+msgstr "Modus"
+
+msgid "Motion / Brightness"
+msgstr "Beweging / helderheid"
+
+msgid "No Entries"
+msgstr "Geen items"
+
+msgid "Origin"
+msgstr "Herkomst"
+
+msgid "Physical Devices Without a Unique Assignment"
+msgstr "Fysieke apparaten zonder eenduidige toewijzing"
+
+msgid "Physical Inputs"
+msgstr "Fysieke ingangen"
+
+msgid "Push-Buttons"
+msgstr "Drukknoppen"
+
+msgid "Reference"
+msgstr "Referentie"
+
+msgid "Single ECG"
+msgstr "Individueel EVSA"
+
+msgid "Target"
+msgstr "Doel"
+
+msgid "Time"
+msgstr "Tijd"
+
+msgid "Time Control"
+msgstr "Tijdsturing"
+
+msgid "View"
+msgstr "Beeld"
+
+msgid "Weekdays"
+msgstr "Weekdagen"
+
+msgid "Add Target"
+msgstr "Doel toevoegen"
+
+msgid "Apply"
+msgstr "Toepassen"
+
+msgid "Approximate Preview"
+msgstr "Indicatief voorbeeld"
+
+msgid "Colour Temperature"
+msgstr "Kleurtemperatuur"
+
+msgid "Groups"
+msgstr "Groepen"
+
+msgid "Search"
+msgstr "Zoeken"
+
+msgid "White"
+msgstr "Wit"
+
+msgid "Brightness"
+msgstr "Helderheid"
+
+msgid "Min. Brightness"
+msgstr "Min. helderheid"
+
+msgid "Max. Brightness"
+msgstr "Max. helderheid"
+
+msgid "Switch-on Limit"
+msgstr "Inschakellimiet"
+
+msgid "DCA Details"
+msgstr "DCA-details"
+
+msgid "Import DCA XML…"
+msgstr "DCA-XML importeren…"
+
+msgid "Export DCA XML…"
+msgstr "DCA-XML exporteren…"
+
+msgid "Replace the DCA configuration of {device} with the selected XML file?"
+msgstr "De DCA-configuratie van {device} vervangen door het geselecteerde XML-bestand?"
+
+msgid "DCA configuration imported."
+msgstr "DCA-configuratie geïmporteerd."
+
+msgid "DCA configuration exported."
+msgstr "DCA-configuratie geëxporteerd."
+
+msgid "Color Temperature"
+msgstr "Kleurtemperatuur"
+
+msgid "Keep Color"
+msgstr "Kleur behouden"
+
+msgid "No entries"
+msgstr "Geen items"
+
+msgid "Assigned Groups and ECGs…"
+msgstr "Toegewezen groepen en EVSA’s…"
+
+msgid "Add Target…"
+msgstr "Doel toevoegen…"
+
+msgid "Approximate preview"
+msgstr "Indicatief voorbeeld"
+
+msgid "Manual override"
+msgstr "Handmatige overbrugging"
+
+msgid "Midnight reset"
+msgstr "Reset om middernacht"
+
+msgid "Import DCA Configuration"
+msgstr "DCA-configuratie importeren"
+
+msgid "Edit DCA configuration"
+msgstr "DCA-configuratie bewerken"
+
+msgid "Import DCA configuration"
+msgstr "DCA-configuratie importeren"
+
+msgid "Invalid DCA configuration."
+msgstr "Ongeldige DCA-configuratie."
+
+msgid "Expected a complete DCA device configuration."
+msgstr "Een volledige DCA-apparaatconfiguratie is vereist."
+
+msgid "DALI project data changed. Reopen the selection and try again."
+msgstr "De DALI-projectgegevens zijn gewijzigd. Open de selectie opnieuw en probeer het opnieuw."
+
+msgid "The selected DCA item is unavailable. Reopen the selection."
+msgstr "Het geselecteerde DCA-item is niet beschikbaar. Open de selectie opnieuw."
+
+msgid "Invalid value."
+msgstr "Ongeldige waarde."
+
+msgid "Invalid or unsupported color value."
+msgstr "Ongeldige of niet-ondersteunde kleurwaarde."
+
+msgid "This DCA operation is not supported."
+msgstr "Deze DCA-bewerking wordt niet ondersteund."
+
+msgid "Expected {minimum}-{maximum}."
+msgstr "Verwacht: {minimum}-{maximum}."
+
+msgid "Expected HH:MM."
+msgstr "Verwacht: HH:MM."
+
+msgid "Select seven weekdays."
+msgstr "Selecteer zeven weekdagen."
+
+msgid "The target already belongs to the scene."
+msgstr "Het doel behoort al tot de scène."
+
+msgid "At most 300 time control commands are supported."
+msgstr "Er worden maximaal 300 tijdsturingsopdrachten ondersteund."
+
+msgid "At most 500 effect steps are supported."
+msgstr "Er worden maximaal 500 effectstappen ondersteund."
+
+msgid "Descriptions can contain at most {maximum} characters."
+msgstr "Beschrijvingen mogen maximaal {maximum} tekens bevatten."
+
+msgid "Mo"
+msgstr "ma"
+
+msgid "Tu"
+msgstr "di"
+
+msgid "We"
+msgstr "wo"
+
+msgid "Th"
+msgstr "do"
+
+msgid "Fr"
+msgstr "vr"
+
+msgid "Sa"
+msgstr "za"
+
+msgid "Su"
+msgstr "zo"
+
+msgid "A test is pending."
+msgstr "Er staat een test in de wachtrij."
+
+msgid "Battery"
+msgstr "Batterij"
+
+msgid "Brightness sensor"
+msgstr "Helderheidssensor"
+
+msgid "Converters"
+msgstr "Omvormers"
+
+msgid "Descriptions"
+msgstr "Beschrijvingen"
+
+msgid "Diagnostic Report"
+msgstr "Diagnoserapport"
+
+msgid "Duration"
+msgstr "Duur"
+
+msgid "Duration test running"
+msgstr "Duurtest wordt uitgevoerd"
+
+msgid "Edit several descriptions and apply them together in one undo step."
+msgstr "Bewerk meerdere beschrijvingen en pas ze samen toe in één stap die ongedaan kan worden gemaakt."
+
+msgid "Emergency"
+msgstr "Noodbedrijf"
+
+msgid "Emergency Failure"
+msgstr "Noodlichtfout"
+
+msgid "Emergency Mode"
+msgstr "Noodlichtmodus"
+
+msgid "Emergency Status"
+msgstr "Noodlichtstatus"
+
+msgid "Errors"
+msgstr "Fouten"
+
+msgid "Event sensor"
+msgstr "Gebeurtenissensor"
+
+msgid "Extended emergency"
+msgstr "Verlengd noodbedrijf"
+
+msgid "Failure Rate"
+msgstr "Foutpercentage"
+
+msgid "Fixed inhibit"
+msgstr "Vaste blokkering"
+
+msgid "Function test running"
+msgstr "Functietest wordt uitgevoerd"
+
+msgid "Generic sensor"
+msgstr "Algemene sensor"
+
+msgid "Inhibit"
+msgstr "Blokkering"
+
+msgid "Lamps"
+msgstr "Lampen"
+
+msgid "Motion sensor"
+msgstr "Bewegingssensor"
+
+msgid "Normal"
+msgstr "Normaal"
+
+msgid "Push button"
+msgstr "Drukknop"
+
+msgid "Read Report"
+msgstr "Rapport lezen"
+
+msgid "Read the diagnostic report from the gateway to display its current counters and saved test results."
+msgstr "Lees het diagnoserapport van de gateway om de huidige tellers en opgeslagen testresultaten weer te geven."
+
+msgid "Replace the selected slot with the XML configuration? Other slots remain unchanged."
+msgstr "De geselecteerde positie vervangen door de XML-configuratie? Andere posities blijven ongewijzigd."
+
+msgid "Rest"
+msgstr "Rust"
+
+msgid "Result"
+msgstr "Resultaat"
+
+msgid "Test"
+msgstr "Test"
+
+msgid "The input types are not compatible."
+msgstr "De ingangstypen zijn niet compatibel."
+
+msgid "This physical input is already assigned."
+msgstr "Deze fysieke ingang is al toegewezen."
+
+msgid "Total Failure Rate"
+msgstr "Totaal foutpercentage"
+
+msgid "Value input"
+msgstr "Waarde-ingang"
+
+msgid "Call scene"
+msgstr "Scène oproepen"
+
+msgid "Call effect"
+msgstr "Effect oproepen"
+
+msgid "Start"
+msgstr "Starten"
+
+msgid "Controlled by effect object"
+msgstr "Gestuurd door effectobject"
+
+msgid "Import Descriptions…"
+msgstr "Beschrijvingen importeren…"
+
+msgid "Export Descriptions…"
+msgstr "Beschrijvingen exporteren…"
+
+msgid "Replace the descriptions included in the file? You can undo this change."
+msgstr ""
+"De beschrijvingen in het bestand vervangen? U kunt deze wijziging ongedaan "
+"maken."
+
+msgid "Clear Descriptions"
+msgstr "Beschrijvingen wissen"
+
+msgid "These descriptions cannot be preserved as TXT. Choose XML."
+msgstr "Deze beschrijvingen kunnen niet als TXT worden bewaard. Kies XML."
+
+msgid "Insert Before"
+msgstr "Invoegen vóór"
+
+msgid "Sort by Time"
+msgstr "Sorteren op tijd"
+
+msgid "Sort by Function"
+msgstr "Sorteren op functie"
+
+msgid "Clear Actions"
+msgstr "Acties wissen"
+
+msgid "Discover Inputs"
+msgstr "Ingangen zoeken"
+
+msgid "Stop Blinking"
+msgstr "Knipperen stoppen"
+
+msgid "Function Test"
+msgstr "Functietest"
+
+msgid "Duration Test"
+msgstr "Duurtest"
+
+msgid "Battery Test"
+msgstr "Batterijtest"
+
+msgid "Read Calibration"
+msgstr "Kalibratie lezen"
+
+msgid "Set Calibration Level"
+msgstr "Kalibratieniveau instellen"
+
+msgid "Save Calibration"
+msgstr "Kalibratie opslaan"
+
+msgid "Read Memory Byte"
+msgstr "Geheugenbyte lezen"
+
+msgid "Write Memory Byte"
+msgstr "Geheugenbyte schrijven"
+
+msgid "Read Names"
+msgstr "Namen lezen"
+
+msgid "Write Names"
+msgstr "Namen schrijven"
+
+msgid "Read Motion Diagnostics"
+msgstr "Bewegingsdiagnose lezen"
+
+msgid "Inhibit Converters"
+msgstr "Converters blokkeren"
+
+msgid "Replace ECGs…"
+msgstr "Voorschakelapparaten vervangen…"
+
+msgid "Service"
+msgstr "Service"
+
+msgid "Calibration"
+msgstr "Kalibratie"
+
+msgid "Memory Bank"
+msgstr "Geheugenbank"
+
+msgid "Measured Illuminance (lx)"
+msgstr "Gemeten verlichtingssterkte (lx)"
+
+msgid "Enable memory write lock"
+msgstr "Schrijfblokkering van geheugen inschakelen"
+
+msgid "Start automatic ECG replacement on this gateway? This changes the DALI assignments and cannot be undone in the project."
+msgstr "Automatische vervanging van voorschakelapparaten op deze gateway starten? Dit wijzigt de DALI-toewijzingen en kan niet in het project ongedaan worden gemaakt."
+
+msgid "Restore Gateway…"
+msgstr "Gateway herstellen…"
+
+msgid "Restore the saved physical inventory and configuration to this gateway and restart it? This overwrites its DALI state and cannot be undone in the project."
+msgstr "De opgeslagen fysieke apparaten en configuratie op deze gateway herstellen en deze opnieuw starten? Dit overschrijft de DALI-status en kan niet in het project ongedaan worden gemaakt."
+
+msgid "Template members"
+msgstr "Sjabloonleden"
+
+msgid "Read Values"
+msgstr "Waarden lezen"
+
+msgid "Copy Name"
+msgstr "Naam kopiëren"
+
+msgid "Copy Path"
+msgstr "Pad kopiëren"
+
+msgid "Show Filter Table…"
+msgstr "Filtertabel tonen…"
+
+msgid "Filter Table"
+msgstr "Filtertabel"
+
+msgid "This coupler routes no group addresses."
+msgstr "Deze koppelaar routeert geen groepsadressen."
+
+msgid "The filter table needs downloading."
+msgstr "De filtertabel moet worden gedownload."
+
+msgid "DALI (Gira)"
+msgstr "DALI (Gira)"
+
+msgid "Sync to Project"
+msgstr "Synchroniseren naar project"
+
+msgid "Sync Gira DALI configuration to project"
+msgstr "Gira DALI-configuratie naar project synchroniseren"
+
+msgid "Read Live State"
+msgstr "Actuele status lezen"
+
+msgid "Bus and project are in sync."
+msgstr "Bus en project zijn synchroon."
+
+msgid "Bus differs from project."
+msgstr "Bus wijkt af van het project."
+
+msgid "Press 'Read DALI Bus' to compare against the saved project."
+msgstr "Druk op 'DALI-bus lezen' om te vergelijken met het opgeslagen project."
+
+msgid "Bus Project ID"
+msgstr "Bus-project-ID"
+
+msgid "Saved Project ID"
+msgstr "Opgeslagen project-ID"
+
+msgid "Control Devices"
+msgstr "Besturingsapparaten"
+
+msgid "Synced"
+msgstr "Gesynchroniseerd"
+
+msgid "Only on bus"
+msgstr "Alleen op bus"
+
+msgid "Only in project"
+msgstr "Alleen in project"
+
+msgid "Gear fault"
+msgstr "VSA-fout"
+
+msgid "Lamp fault"
+msgstr "Lampfout"
+
+msgid "Missing"
+msgstr "Ontbreekt"
+
+msgid "Identify"
+msgstr "Identificeren"
+
+msgid "Learn Scene"
+msgstr "Scène aanleren"
+
+msgid "Edit Project Configuration"
+msgstr "Projectconfiguratie bewerken"
+
+msgid "Edit Gira DALI configuration"
+msgstr "Gira DALI-configuratie bewerken"
+
+msgid "Move or Swap Short Address"
+msgstr "Kortadres verplaatsen of omwisselen"
+
+msgid "Target Short Address"
+msgstr "Doelkortadres"
+
+msgid "Commissioning"
+msgstr "Inbedrijfstelling"
+
+msgid "Search New ECGs"
+msgstr "Nieuwe EVSA's zoeken"
+
+msgid "Full Search ECGs…"
+msgstr "EVSA's volledig zoeken…"
+
+msgid "Program Short Addresses…"
+msgstr "Kortadressen programmeren…"
+
+msgid "Delete Group Assignments…"
+msgstr "Groepstoewijzingen verwijderen…"
+
+msgid "Reset ECGs…"
+msgstr "EVSA's resetten…"
+
+msgid "Search New Control Devices"
+msgstr "Nieuwe besturingsapparaten zoeken"
+
+msgid "Full Search Control Devices…"
+msgstr "Besturingsapparaten volledig zoeken…"
+
+msgid "Reset Control Devices…"
+msgstr "Besturingsapparaten resetten…"
+
+msgid "Re-discover all ECGs on this DALI line? Existing unreferenced addresses may be reassigned."
+msgstr "Alle EVSA's op deze DALI-lijn opnieuw zoeken? Bestaande niet-gerefereerde adressen kunnen opnieuw worden toegewezen."
+
+msgid "Write the project group assignments to the DALI gateway?"
+msgstr "De project-groepstoewijzingen naar de DALI-gateway schrijven?"
+
+msgid "Write the project short addresses and group assignments to the DALI gateway?"
+msgstr "De project-kortadressen en groepstoewijzingen naar de DALI-gateway schrijven?"
+
+msgid "Delete all group assignments on this DALI line?"
+msgstr "Alle groepstoewijzingen op deze DALI-lijn verwijderen?"
+
+msgid "Factory reset all ECGs on this DALI line? All short addresses and group assignments will be lost."
+msgstr "Alle EVSA's op deze DALI-lijn terugzetten naar fabrieksinstellingen? Alle kortadressen en groepstoewijzingen gaan verloren."
+
+msgid "Re-discover all DALI-2 control devices on this line?"
+msgstr "Alle DALI-2-besturingsapparaten op deze lijn opnieuw zoeken?"
+
+msgid "Factory reset all DALI-2 control devices on this line?"
+msgstr "Alle DALI-2-besturingsapparaten op deze lijn terugzetten naar fabrieksinstellingen?"
+
+msgid "Connect to a KNX interface to communicate with the DALI gateway."
+msgstr "Verbind met een KNX-interface om met de DALI-gateway te communiceren."
+
+msgid "The gateway's Project ID differs from the saved project. Search for new ECGs anyway?"
+msgstr "De project-ID van de gateway wijkt af van het opgeslagen project. Toch zoeken naar nieuwe EVG's?"
+
+msgid "Central addressing mode is active. Group and single-device assignments are locked."
+msgstr "Centrale adresseringsmodus is actief. Groeps- en enkelapparaattoewijzingen zijn vergrendeld."
+
+msgid "Gateway commissioning is currently busy."
+msgstr "De inbedrijfstelling van de gateway is momenteel bezig."
+
+msgid "Bus Project ID differs from the saved project. Confirm before overwriting."
+msgstr "De bus-project-ID wijkt af van het opgeslagen project. Bevestig voordat u overschrijft."
+
+msgid "Project parameters changed. Download the application to apply changes to the gateway."
+msgstr "Projectparameters zijn gewijzigd. Download de applicatie om de wijzigingen op de gateway toe te passen."
+
+msgid "Allow multiple group assignments"
+msgstr "Meerdere groepstoewijzingen toestaan"
+
+msgid "Assign"
+msgstr "Toewijzen"
+
+msgid "Unassign"
+msgstr "Toewijzing opheffen"
+
+msgid "Auto-blink selected ECG"
+msgstr "Geselecteerde EVG automatisch laten knipperen"
+
+msgid "Auto-identify selected control device"
+msgstr "Geselecteerd besturingsapparaat automatisch identificeren"
+
+msgid "Emergency Ident"
+msgstr "Noodverlichting-identificatie"
+
+msgid "Dim Up"
+msgstr "Lichter dimmen"
+
+msgid "Dim Down"
+msgstr "Donkerder dimmen"
+
+msgid "Compatibility mode"
+msgstr "Compatibiliteitsmodus"
+
+msgid "Adapt brightness"
+msgstr "Helderheid aanpassen"
+
+msgid "Limit error"
+msgstr "Grenswaarde-fout"
+
+msgid "Fading"
+msgstr "Bezig met dimmen"
+
+msgid "Reset state"
+msgstr "Resetstatus"
+
+msgid "Power cycle"
+msgstr "Spanningsonderbreking"
+
+msgid "SA {sa}"
+msgstr "KA {sa}"
+
+msgid "Type {code}"
+msgstr "Type {code}"
+
+msgid "Fluorescent"
+msgstr "TL-lamp"
+
+msgid "Discharge"
+msgstr "Ontladingslamp"
+
+msgid "Halogen"
+msgstr "Halogeen"
+
+msgid "Dimmer"
+msgstr "Dimmer"
+
+msgid "0-10V"
+msgstr "0–10 V"
+
+msgid "Switch"
+msgstr "Schakelaar"
+
+msgid "Sequencer"
+msgstr "Sequencer"
+
+msgid "DT0 Fluorescent"
+msgstr "DT0 TL-lamp"
+
+msgid "DT2 Discharge"
+msgstr "DT2 Ontladingslamp"
+
+msgid "DT3 Halogen"
+msgstr "DT3 Halogeen"
+
+msgid "DT4 Incandescent"
+msgstr "DT4 Gloeilamp"
+
+msgid "DT6 LED"
+msgstr "DT6 LED"
+
+msgid "DT7 Switch"
+msgstr "DT7 Schakelaar"
+
+msgid "DT8 Tc"
+msgstr "DT8 Tc"
+
+msgid "DT8 RGB"
+msgstr "DT8 RGB"
+
+msgid "DT8 RGBW"
+msgstr "DT8 RGBW"
+
+msgid "Universal"
+msgstr "Universeel"
+
+msgid "Push-button"
+msgstr "Drukknop"
+
+msgid "Absolute input"
+msgstr "Absolute ingang"
+
+msgid "Presence"
+msgstr "Aanwezigheidsmelder"
+
+msgid "Light sensor"
+msgstr "Lichtsensor"
+
+msgid "Group must be in 1..{max_group}."
+msgstr "Groep moet tussen 1 en {max_group} liggen."
+
+msgid "ECG {sa} is already assigned to a single-device channel."
+msgstr "EVSA {sa} is al toegewezen aan een kanaal voor afzonderlijk apparaat."
+
+msgid "ECG {sa} is already in group {groups}. Enable multiple group assignments to add it to another group."
+msgstr "EVSA {sa} zit al in groep {groups}. Schakel meervoudige groepstoewijzingen in om deze aan nog een groep toe te voegen."
+
+msgid "Group {group} supports at most {max_ecgs} ECGs."
+msgstr "Groep {group} ondersteunt maximaal {max_ecgs} EVSA's."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (TW)."
+msgstr "EVSA {sa} ({device_type}) ondersteunt geen DT8-kleurtemperatuur (TW)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (Tc)."
+msgstr "EVSA {sa} ({device_type}) ondersteunt geen DT8-kleurtemperatuur (Tc)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGB colour."
+msgstr "EVSA {sa} ({device_type}) ondersteunt geen DT8 RGB-kleur."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGBW colour."
+msgstr "EVSA {sa} ({device_type}) ondersteunt geen DT8 RGBW-kleur."
+
+msgid "ECG {sa} is assigned to group {groups}; unassign it from groups before assigning as a single device."
+msgstr "EVSA {sa} is toegewezen aan groep {groups}; verwijder deze uit groepen voordat u deze als afzonderlijk apparaat toewijst."
+
+msgid "ECG {sa} ({device_type}) does not match configured type {expected_type}."
+msgstr "EVSA {sa} ({device_type}) komt niet overeen met het geconfigureerde type {expected_type}."
+
+msgid "Single device {device_no} is not configured on line {line}."
+msgstr "Afzonderlijk apparaat {device_no} is niet geconfigureerd op lijn {line}."
+
+msgid "ECG {sa} is already assigned to single device {device_no}."
+msgstr "EVSA {sa} is al toegewezen aan afzonderlijk apparaat {device_no}."
+
+msgid "ECG name exceeds maximum length of {max_bytes} bytes."
+msgstr "De EVSA-naam overschrijdt de maximale lengte van {max_bytes} bytes."
+
+msgid "Sensor name exceeds maximum length of {max_bytes} bytes."
+msgstr "De sensornaam overschrijdt de maximale lengte van {max_bytes} bytes."
+
+msgid "Invalid DALI group number: {token}."
+msgstr "Ongeldig DALI-groepsnummer: {token}."
+
+msgid "DALI group number must be in 1..{max_group}, got {group}."
+msgstr "DALI-groepsnummer moet tussen 1 en {max_group} liggen, ontvangen: {group}."
+
+msgid "Device application has no ECG name parameter for line {line} short address {sa}."
+msgstr "De apparaatapplicatie heeft geen EVSA-naamparameter voor lijn {line}, kort adres {sa}."
+
+msgid "Device application has no sensor name parameter for line {line} short address {sa}."
+msgstr "De apparaatapplicatie heeft geen sensornaamparameter voor lijn {line}, kort adres {sa}."
+
+msgid "Device application has no readable Gira IBN parameters."
+msgstr "De apparaatapplicatie heeft geen leesbare Gira IBN-parameters."
+
+msgid "Short address must be in 0..{max_sa}, got {sa}."
+msgstr "Kort adres moet tussen 0 en {max_sa} liggen, ontvangen: {sa}."
+
+msgid "Single device number must be in 1..{max_device}, got {device_no}."
+msgstr "Nummer van afzonderlijk apparaat moet tussen 1 en {max_device} liggen, ontvangen: {device_no}."

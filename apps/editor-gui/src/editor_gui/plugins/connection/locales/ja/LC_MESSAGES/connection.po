@@ -145,6 +145,15 @@ msgstr "マルチキャスト・ルーティングを使用（トンネリング
 msgid "Gateway IP"
 msgstr "ゲートウェイ IP"
 
+msgid "An open connection to the gateway connects to the new address once it is entered."
+msgstr "ゲートウェイへの接続が開いている場合、新しいアドレスを入力し終えるとそのアドレスに接続し直します。"
+
+msgid "Use the Project's Bus Connection"
+msgstr "プロジェクトのバス接続を使用"
+
+msgid "While a project is open whose backbone line has a Bus Connection (Topology), the connection goes through it instead of the gateway set here."
+msgstr "バックボーンラインにバス接続（トポロジー）があるプロジェクトを開いている間は、ここで設定したゲートウェイの代わりにそのバス接続を使用します。"
+
 msgid "Multicast Group"
 msgstr "マルチキャスト・グループ"
 
@@ -281,6 +290,12 @@ msgstr "個別アドレス {address} はバス上の他のデバイスで既に�
 msgid "{address} is not an individual address (area.line.device)."
 msgstr "{address} は個別アドレスではありません (エリア.ライン.デバイス)。"
 
+msgid "{address} is the address of a coupler (device address 0); a USB interface can't have it."
+msgstr "{address} はカプラーのアドレスです (デバイス・アドレス 0)。USBインターフェイスには設定できません。"
+
+msgid "{address} is the default individual address; a USB interface can't have it."
+msgstr "{address} はデフォルトの個別アドレスです。USBインターフェイスには設定できません。"
+
 msgid "The individual address of the interface is being set or checked."
 msgstr "インターフェイスの個別アドレスを設定または確認しています。"
 
@@ -328,3 +343,234 @@ msgstr "応答タイムアウト（秒）"
 
 msgid "How long to wait for a device's answer, e.g. to a memory or property read."
 msgstr "メモリやプロパティの読み取りなど、デバイスの応答を待つ時間です。"
+
+msgid "Medium: {medium}"
+msgstr "ミディアム: {medium}"
+
+msgid "Domain Address"
+msgstr "ドメインアドレス"
+
+msgid "From Line"
+msgstr "ラインから"
+
+msgid "The interface sends with this domain address and receives only the telegrams of devices with it."
+msgstr "インターフェースはこのドメインアドレスで送信し、このアドレスを持つデバイスのテレグラムのみを受信します。"
+
+msgid "{address} is not an RF domain address (4 and 8 hexadecimal digits, e.g. 0001:23456789)."
+msgstr "{address} は RF ドメインアドレスではありません（4 桁と 8 桁の 16 進数、例: 0001:23456789）。"
+
+msgid "The domain address of the interface is being set."
+msgstr "インターフェースのドメインアドレスを設定中です。"
+
+msgid "The connected USB interface is not a KNX RF interface."
+msgstr "接続されている USB インターフェースは KNX RF インターフェースではありません。"
+
+msgid "The domain address could not be set: {error}"
+msgstr "ドメインアドレスを設定できませんでした: {error}"
+
+msgid "Setting the domain address…"
+msgstr "ドメインアドレスを設定しています…"
+
+msgid "Local Device Access"
+msgstr "ローカルデバイスアクセス"
+
+msgid "Connects to the KNX device the USB interface is part of (e.g. an actuator with a USB port of its own) instead of the bus. Only this device can then be reached, for downloads and readouts; group telegrams, broadcasts and the bus monitor are not available. Needs a cEMI interface."
+msgstr "バスの代わりに、USB インターフェイスが組み込まれている KNX デバイス（例: 独自の USB ポートを持つアクチュエーター）に接続します。この場合、ダウンロードと読み出しで到達できるのはこのデバイスだけで、グループ・テレグラム、ブロードキャスト、バス・モニターは使用できません。cEMI インターフェイスが必要です。"
+
+msgid "Connect to the interface's own device (local device access)"
+msgstr "インターフェイス自身のデバイスに接続する（ローカルデバイスアクセス）"
+
+msgid "{target}, local device access to {address}"
+msgstr "{target}、{address} へのローカルデバイスアクセス"
+
+msgid "(address unknown)"
+msgstr "（アドレス不明）"
+
+msgid "Local device access: only this device is reached"
+msgstr "ローカルデバイスアクセス: このデバイスにのみ到達します"
+
+msgid "Switching the connection…"
+msgstr "接続を切り替えています…"
+
+msgid "The connection could not be switched: {error}"
+msgstr "接続を切り替えられませんでした: {error}"
+
+msgid "The connection of the interface is being switched."
+msgstr "インターフェイスの接続を切り替え中です。"
+
+msgid "Through local device access only the USB interface's own device {local} can be reached, not {address}."
+msgstr "ローカルデバイスアクセスでは、USB インターフェイス自身のデバイス {local} にのみ到達でき、{address} には到達できません。"
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: group telegrams can't be sent."
+msgstr "ローカルデバイスアクセスでは、USB インターフェイス自身のデバイス {local} にのみ到達できます: グループ・テレグラムは送信できません。"
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: broadcasts can't be sent."
+msgstr "ローカルデバイスアクセスでは、USB インターフェイス自身のデバイス {local} にのみ到達できます: ブロードキャストは送信できません。"
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: the bus monitor can't run."
+msgstr "ローカルデバイスアクセスでは、USB インターフェイス自身のデバイス {local} にのみ到達できます: バス・モニターは実行できません。"
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: scan from {local} to {local}."
+msgstr "ローカルデバイスアクセスでは、USB インターフェイス自身のデバイス {local} にのみ到達できます: {local} から {local} までスキャンしてください。"
+
+msgid "Protocol"
+msgstr "プロトコル"
+
+msgid "KNXnet/IP Server"
+msgstr "KNXnet/IP サーバー"
+
+msgid "Run a KNXnet/IP server for other tools (USB to IP bridge)"
+msgstr "他のツール向けに KNXnet/IP サーバーを実行する（USB-IP ブリッジ）"
+
+msgid "Other tools (another editor, Home Assistant, a commissioning tool) connect to it over the network and use this USB interface as a KNXnet/IP interface. Each tunnel gets one of the tunnel addresses, which have to be free addresses of the interface's line. It runs while the editor is connected to the bus through the interface, and opens a network port: turn it on only where that is wanted."
+msgstr "他のツール（別のエディター、Home Assistant、コミッショニングツール）がネットワーク経由で接続し、この USB インターフェイスを KNXnet/IP インターフェイスとして使用します。各トンネルにはトンネルアドレスの 1 つが割り当てられます。トンネルアドレスはインターフェイスのラインの空きアドレスである必要があります。エディターがインターフェイス経由でバスに接続されている間に動作し、ネットワークポートを開きます。必要な場合にのみオンにしてください。"
+
+msgid "Port"
+msgstr "ポート"
+
+msgid "Listen On"
+msgstr "待ち受け先"
+
+msgid "All network interfaces"
+msgstr "すべてのネットワークインターフェイス"
+
+msgid "This computer only"
+msgstr "このコンピューターのみ"
+
+msgid "Answer searches (discovery)"
+msgstr "検索に応答する（ディスカバリー）"
+
+msgid "Offer TCP"
+msgstr "TCP を提供する"
+
+msgid "Tunnel Addresses"
+msgstr "トンネルアドレス"
+
+msgid "Suggest"
+msgstr "提案"
+
+msgid "Name"
+msgstr "名前"
+
+msgid "KNXnet/IP server on port {port}, {count} tunnel"
+msgid_plural "KNXnet/IP server on port {port}, {count} tunnels"
+msgstr[0] "ポート {port} の KNXnet/IP サーバー、トンネル {count} 個"
+
+msgid "The KNXnet/IP server is not running."
+msgstr "KNXnet/IP サーバーは実行されていません。"
+
+msgid "No tunnels open"
+msgstr "開いているトンネルはありません"
+
+msgid "Channel"
+msgstr "チャネル"
+
+msgid "Client"
+msgstr "クライアント"
+
+msgid "Address"
+msgstr "アドレス"
+
+msgid "At least one tunnel address is needed."
+msgstr "トンネルアドレスが少なくとも 1 つ必要です。"
+
+msgid "The tunnel address {address} is given twice."
+msgstr "トンネルアドレス {address} が 2 回指定されています。"
+
+msgid "{address} is the individual address of the interface itself."
+msgstr "{address} はインターフェイス自体の個別アドレスです。"
+
+msgid "{address} is not on the line of the interface ({line})."
+msgstr "{address} はインターフェイスのライン（{line}）上にありません。"
+
+msgid "{address} is the individual address of the device {name}."
+msgstr "{address} はデバイス {name} の個別アドレスです。"
+
+msgid "{port} is not a port (1 to 65535)."
+msgstr "{port} はポートではありません（1 から 65535）。"
+
+msgid "The KNXnet/IP server runs only while the editor is connected through a KNX USB interface."
+msgstr "KNXnet/IP サーバーは、エディターが KNX USB インターフェイス経由で接続されている間のみ動作します。"
+
+msgid "The KNXnet/IP server doesn't run with local device access: the connection reaches only the interface's own device."
+msgstr "KNXnet/IP サーバーはローカルデバイスアクセスでは動作しません。接続はインターフェイス自身のデバイスにのみ到達します。"
+
+msgid "The KNXnet/IP server is being started or stopped."
+msgstr "KNXnet/IP サーバーを起動または停止しています。"
+
+msgid "The KNXnet/IP server could not start: {error}"
+msgstr "KNXnet/IP サーバーを起動できませんでした: {error}"
+
+msgid "Configured Connections…"
+msgstr "構成済みの接続…"
+
+msgid "Configured Connections"
+msgstr "構成済みの接続"
+
+msgid "New"
+msgstr "新規"
+
+msgid "Delete"
+msgstr "削除"
+
+msgid "Import…"
+msgstr "インポート…"
+
+msgid "Export…"
+msgstr "エクスポート…"
+
+msgid "Use as project connection"
+msgstr "プロジェクトの接続として使用"
+
+msgid "Project connection"
+msgstr "プロジェクトの接続"
+
+msgid "IP Address or Host Name"
+msgstr "IP アドレスまたはホスト名"
+
+msgid "Automatic"
+msgstr "自動"
+
+msgid "Use NAT mode"
+msgstr "NAT モードを使用"
+
+msgid "No configured connections yet."
+msgstr "構成済みの接続はまだありません。"
+
+msgid "The address is neither an IP address nor a valid host name."
+msgstr "このアドレスは IP アドレスでも有効なホスト名でもありません。"
+
+msgid "IP Tunneling"
+msgstr "IP トンネリング"
+
+msgid "The file could not be read: {error}"
+msgstr "ファイルを読み取れませんでした: {error}"
+
+msgid "Connections exported to {name}."
+msgstr "接続を {name} にエクスポートしました。"
+
+msgid "XML Files"
+msgstr "XML ファイル"
+
+msgid "Import Connections"
+msgstr "接続のインポート"
+
+msgid "Export Connections"
+msgstr "接続のエクスポート"
+
+msgid "Open a project to use a connection as its connection."
+msgstr "接続をプロジェクトの接続として使用するには、プロジェクトを開いてください。"
+
+msgid "Interfaces entered once by their address: offered in the Gateway menu, in Select Connection and as a project's Bus Connection, also those a gateway search can't find."
+msgstr "アドレスで一度入力したインターフェイス。ゲートウェイ メニュー、接続の選択、プロジェクトのバス接続で選択でき、ゲートウェイ検索で見つからないものも使えます。"
+
+msgid "{count} connection imported."
+msgid_plural "{count} connections imported."
+msgstr[0] "{count} 件の接続をインポートしました。"
+
+msgid "{count} connection"
+msgid_plural "{count} connections"
+msgstr[0] "{count} 件の接続"
+
+msgid "The file could not be written: {error}"
+msgstr "ファイルを書き込めませんでした: {error}"

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
+from xml.etree.ElementTree import iterparse
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -16,11 +18,11 @@ from xknxeditor.catalog.models import (
     HardwareProgram,
     Manufacturer,
 )
+from xknxeditor.prod.archive import Archive
+from xknxeditor.prod.errors import ArchiveError
+from xknxeditor.prod.registry import ApplicationFacts
 
 if TYPE_CHECKING:
-    from xknxeditor.namespaces.intermediate.application_program_t import (
-        ApplicationProgram,
-    )
     from xknxeditor.prod import Application as ProductApplication
 
 logger = logging.getLogger(__name__)
@@ -70,8 +72,6 @@ def get_application_xml(db: Session, program_id: str) -> tuple[bytes, str] | Non
     if not program or not program.application_id:
         return None
 
-    from xknxeditor.prod.archive import Archive
-
     manufacturer_id = program.hardware.manufacturer_id
     # Reads only the application XML, never Catalog.xml, so tolerate archives that omit it
     # (product data embedded in a .knxproj — see upload_knxprod require_catalog).
@@ -91,16 +91,29 @@ def get_application_xml(db: Session, program_id: str) -> tuple[bytes, str] | Non
 
 def _application_attributes(db: Session, program_id: str) -> dict[str, str] | None:
     """The attributes of the ``ApplicationProgram`` element a program loads, read without
-    parsing the rest of its XML; ``None`` when unknown."""
-    source = get_application_xml(db, program_id)
-    if source is None:
-        return None
-    from io import BytesIO
-    from xml.etree.ElementTree import iterparse
+    parsing the rest of its XML (nor unpacking it: the element is at its beginning); ``None``
+    when unknown."""
+    program = db.scalars(
+        select(HardwareProgram)
+        .options(selectinload(HardwareProgram.hardware))
+        .where(HardwareProgram.id == program_id)
+    ).first()
+    return _read_application_attributes(program) if program else None
 
-    for _, element in iterparse(BytesIO(source[0]), events=("start",)):
-        if element.tag.rsplit("}", 1)[-1] == "ApplicationProgram":
-            return dict(element.attrib)
+
+def _read_application_attributes(program: HardwareProgram) -> dict[str, str] | None:
+    if not program.application_id:
+        return None
+    with Archive(program.knxprod_path, require_catalog=False) as archive:
+        stream = archive.open_application_xml(
+            program.hardware.manufacturer_id, program.application_id
+        )
+        if stream is None:
+            return None
+        with stream:
+            for _, element in iterparse(stream, events=("start",)):
+                if element.tag.rsplit("}", 1)[-1] == "ApplicationProgram":
+                    return dict(element.attrib)
     return None
 
 
@@ -138,17 +151,18 @@ def get_application_detail(
         return None
 
     manufacturer_id = program.hardware.manufacturer_id
+    knxprod_path, application_id = program.knxprod_path, program.application_id
     app = _load_application(
-        program.knxprod_path,
+        knxprod_path,
         manufacturer_id,
-        program.application_id,
+        application_id,
         language,
         cache_dir,
+        reserve=True,
     )
     if app is not None:
-        knxprod_path, application_id = program.knxprod_path, program.application_id
 
-        def reload() -> ApplicationProgram:
+        def reload() -> ProductApplication:
             again = _load_application(
                 knxprod_path, manufacturer_id, application_id, language, cache_dir
             )
@@ -156,7 +170,7 @@ def get_application_detail(
                 raise LookupError(
                     f"application {application_id} is no longer available"
                 )
-            return again.program
+            return again
 
         app.set_reloader(reload)
     return app
@@ -177,8 +191,6 @@ def get_second_application_detail(
     ).first()
     if not program:
         return None
-    from xknxeditor.prod.archive import Archive
-    from xknxeditor.prod.errors import ArchiveError
     from xknxeditor.prod.hardware import parse_hardware_xml
 
     manufacturer_id = program.hardware.manufacturer_id
@@ -206,25 +218,61 @@ def _load_application(
     application_id: str,
     language: str | None,
     cache_dir: Path | None,
+    *,
+    reserve: bool = False,
 ) -> ProductApplication | None:
     from xknxeditor.prod import parse_application_xml
-    from xknxeditor.prod.archive import Archive
-
-    # Only the application XML is read (not Catalog.xml), so tolerate project-embedded archives.
-    with Archive(knxprod_path, require_catalog=False) as archive:
-        xml_bytes = archive.get_application_xml(manufacturer_id, application_id)
-    if xml_bytes is None:
-        logger.debug(
-            "application XML not in archive: app=%s manufacturer=%s archive=%s",
-            application_id,
-            manufacturer_id,
-            knxprod_path,
-        )
-        return None
-    apps = parse_application_xml(
-        xml_bytes, manufacturer_id, language, cache_dir=cache_dir
+    from xknxeditor.prod.application import (
+        cached_applications,
+        note_application_size,
+        reserve_application_memory,
     )
-    return next((a for a in apps if a.id == application_id), None)
+
+    # A stored product file and an application in it: another content of the file has another
+    # size or time (the catalog names its files by their content as well).
+    try:
+        stat = Path(knxprod_path).stat()
+        source = f"{knxprod_path}|{stat.st_size}|{stat.st_mtime_ns}|{application_id}"
+    except OSError:
+        source = None
+    # Only the application XML is needed (not Catalog.xml), so tolerate project-embedded archives.
+    with ExitStack() as stack:
+        reserved = False
+
+        def make_room(xml_size: int) -> None:
+            nonlocal reserved
+            if reserve and not reserved:
+                stack.enter_context(
+                    reserve_application_memory(application_id, xml_size=xml_size)
+                )
+                reserved = True
+            else:
+                # A wrapper resolving this program already has a reservation.
+                note_application_size(application_id, xml_size)
+
+        if source is not None:
+            cached = cached_applications(
+                source, manufacturer_id, language, cache_dir, before_load=make_room
+            )
+            found = next((a for a in cached or () if a.id == application_id), None)
+            if found is not None:
+                return found
+        with Archive(knxprod_path, require_catalog=False) as archive:
+            if application_id in archive.application_ids(manufacturer_id):
+                make_room(archive.application_xml_size(manufacturer_id, application_id))
+            xml_bytes = archive.get_application_xml(manufacturer_id, application_id)
+        if xml_bytes is None:
+            logger.debug(
+                "application XML not in archive: app=%s manufacturer=%s archive=%s",
+                application_id,
+                manufacturer_id,
+                knxprod_path,
+            )
+            return None
+        apps = parse_application_xml(
+            xml_bytes, manufacturer_id, language, cache_dir=cache_dir, source=source
+        )
+        return next((a for a in apps if a.id == application_id), None)
 
 
 def get_application_detail_by_id(
@@ -254,15 +302,50 @@ def _application_program(db: Session, application_id: str) -> HardwareProgram | 
     ).first()
 
 
-def load_application_program(
+def get_application_facts(db: Session, application_id: str) -> ApplicationFacts | None:
+    """Read the stored application's header using its catalog row and XML start tag."""
+    program = _application_program(db, application_id)
+    row = db.get(Application, application_id)
+    if program is None or row is None:
+        return None
+    attributes = _read_application_attributes(program)
+    if attributes is None or attributes.get("Id") != application_id:
+        return None
+    return ApplicationFacts(
+        application_number=(
+            row.application_number
+            if row.application_number is not None
+            else int(attributes["ApplicationNumber"])
+        ),
+        application_version=(
+            row.application_version
+            if row.application_version is not None
+            else int(attributes["ApplicationVersion"])
+        ),
+        mask_version=row.mask_version or attributes["MaskVersion"],
+        is_secure_enabled=(
+            row.is_secure_enabled
+            if row.is_secure_enabled is not None
+            else attributes.get("IsSecureEnabled", "false").strip() in ("true", "1")
+        ),
+        additional_addresses_count=int(attributes.get("AdditionalAddressesCount", "0")),
+        replaces_versions=tuple(
+            map(int, attributes.get("ReplacesVersions", "").split())
+        ),
+        context_help_file=attributes.get("ContextHelpFile"),
+        icon_file=attributes.get("IconFile"),
+    )
+
+
+def load_application(
     db: Session,
     application_id: str,
     language: str | None = None,
     cache_dir: Path | None = None,
-) -> ApplicationProgram:
-    """Parse the program of ``application_id`` (as :func:`get_application_detail_by_id` resolves
-    it), without keeping it among the applications held in memory; raises :class:`LookupError`
-    when it cannot be loaded."""
+) -> ProductApplication:
+    """Parse ``application_id`` (as :func:`get_application_detail_by_id` resolves it), with its
+    evaluation tree when the parse cache keeps it, without keeping it among the applications held
+    in memory; raises :class:`LookupError` when it cannot be loaded."""
     program = _application_program(db, application_id)
     if program is None:
         raise LookupError(f"application {application_id} is not in the catalog")
@@ -275,7 +358,7 @@ def load_application_program(
     )
     if app is None:
         raise LookupError(f"application {application_id} could not be loaded")
-    return app.program
+    return app
 
 
 def get_application_source(db: Session, application_id: str) -> str | None:

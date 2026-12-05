@@ -145,6 +145,15 @@ msgstr "Utilizar routing multicast (em vez de tunneling)"
 msgid "Gateway IP"
 msgstr "IP do Gateway"
 
+msgid "An open connection to the gateway connects to the new address once it is entered."
+msgstr "Uma ligação aberta ao gateway liga-se ao novo endereço assim que este for introduzido."
+
+msgid "Use the Project's Bus Connection"
+msgstr "Utilizar a Ligação ao Barramento do Projeto"
+
+msgid "While a project is open whose backbone line has a Bus Connection (Topology), the connection goes through it instead of the gateway set here."
+msgstr "Enquanto estiver aberto um projeto cuja linha principal tenha uma Ligação ao barramento (Topologia), a ligação passa por ela em vez do gateway definido aqui."
+
 msgid "Multicast Group"
 msgstr "Grupo Multicast"
 
@@ -282,6 +291,12 @@ msgstr "O endereço individual {address} já é usado por outro dispositivo no b
 msgid "{address} is not an individual address (area.line.device)."
 msgstr "{address} não é um endereço individual (área.linha.dispositivo)."
 
+msgid "{address} is the address of a coupler (device address 0); a USB interface can't have it."
+msgstr "{address} é o endereço de um acoplador (endereço de dispositivo 0); uma interface USB não o pode ter."
+
+msgid "{address} is the default individual address; a USB interface can't have it."
+msgstr "{address} é o endereço individual predefinido; uma interface USB não o pode ter."
+
 msgid "The individual address of the interface is being set or checked."
 msgstr "O endereço individual da interface está a ser definido ou verificado."
 
@@ -329,3 +344,237 @@ msgstr "Tempo Limite de Resposta (Segundos)"
 
 msgid "How long to wait for a device's answer, e.g. to a memory or property read."
 msgstr "Quanto tempo esperar pela resposta de um dispositivo, p. ex. a uma leitura de memória ou de uma propriedade."
+
+msgid "Medium: {medium}"
+msgstr "Meio: {medium}"
+
+msgid "Domain Address"
+msgstr "Endereço de Domínio"
+
+msgid "From Line"
+msgstr "Da Linha"
+
+msgid "The interface sends with this domain address and receives only the telegrams of devices with it."
+msgstr "A interface envia com este endereço de domínio e recebe apenas os telegramas dos dispositivos que o têm."
+
+msgid "{address} is not an RF domain address (4 and 8 hexadecimal digits, e.g. 0001:23456789)."
+msgstr "{address} não é um endereço de domínio RF (4 e 8 dígitos hexadecimais, p. ex. 0001:23456789)."
+
+msgid "The domain address of the interface is being set."
+msgstr "O endereço de domínio da interface está a ser definido."
+
+msgid "The connected USB interface is not a KNX RF interface."
+msgstr "A interface USB ligada não é uma interface KNX RF."
+
+msgid "The domain address could not be set: {error}"
+msgstr "Não foi possível definir o endereço de domínio: {error}"
+
+msgid "Setting the domain address…"
+msgstr "A definir o endereço de domínio…"
+
+msgid "Local Device Access"
+msgstr "Acesso ao Dispositivo Local"
+
+msgid "Connects to the KNX device the USB interface is part of (e.g. an actuator with a USB port of its own) instead of the bus. Only this device can then be reached, for downloads and readouts; group telegrams, broadcasts and the bus monitor are not available. Needs a cEMI interface."
+msgstr "Liga ao dispositivo KNX de que a interface USB faz parte (p. ex. um atuador com porta USB própria) em vez de ao barramento. Só este dispositivo fica então acessível, para transferências e leituras; os telegramas de grupo, os broadcasts e o monitor de bus não estão disponíveis. Requer uma interface cEMI."
+
+msgid "Connect to the interface's own device (local device access)"
+msgstr "Ligar ao próprio dispositivo da interface (acesso ao dispositivo local)"
+
+msgid "{target}, local device access to {address}"
+msgstr "{target}, acesso ao dispositivo local {address}"
+
+msgid "(address unknown)"
+msgstr "(endereço desconhecido)"
+
+msgid "Local device access: only this device is reached"
+msgstr "Acesso ao dispositivo local: só este dispositivo é alcançado"
+
+msgid "Switching the connection…"
+msgstr "A comutar a ligação…"
+
+msgid "The connection could not be switched: {error}"
+msgstr "Não foi possível comutar a ligação: {error}"
+
+msgid "The connection of the interface is being switched."
+msgstr "A ligação da interface está a ser comutada."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached, not {address}."
+msgstr "Através do acesso ao dispositivo local só é possível alcançar o próprio dispositivo {local} da interface USB, não {address}."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: group telegrams can't be sent."
+msgstr "Através do acesso ao dispositivo local só é possível alcançar o próprio dispositivo {local} da interface USB: não é possível enviar telegramas de grupo."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: broadcasts can't be sent."
+msgstr "Através do acesso ao dispositivo local só é possível alcançar o próprio dispositivo {local} da interface USB: não é possível enviar broadcasts."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: the bus monitor can't run."
+msgstr "Através do acesso ao dispositivo local só é possível alcançar o próprio dispositivo {local} da interface USB: o monitor de bus não pode funcionar."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: scan from {local} to {local}."
+msgstr "Através do acesso ao dispositivo local só é possível alcançar o próprio dispositivo {local} da interface USB: analise de {local} a {local}."
+
+msgid "Protocol"
+msgstr "Protocolo"
+
+msgid "KNXnet/IP Server"
+msgstr "Servidor KNXnet/IP"
+
+msgid "Run a KNXnet/IP server for other tools (USB to IP bridge)"
+msgstr "Executar um servidor KNXnet/IP para outras ferramentas (ponte de USB para IP)"
+
+msgid "Other tools (another editor, Home Assistant, a commissioning tool) connect to it over the network and use this USB interface as a KNXnet/IP interface. Each tunnel gets one of the tunnel addresses, which have to be free addresses of the interface's line. It runs while the editor is connected to the bus through the interface, and opens a network port: turn it on only where that is wanted."
+msgstr "Outras ferramentas (outro editor, Home Assistant, uma ferramenta de colocação em serviço) ligam-se a ele pela rede e usam esta interface USB como interface KNXnet/IP. Cada túnel recebe um dos endereços de túnel, que têm de ser endereços livres da linha da interface. Funciona enquanto o editor estiver ligado ao barramento através da interface e abre uma porta de rede: ative-o apenas onde isso for pretendido."
+
+msgid "Port"
+msgstr "Porta"
+
+msgid "Listen On"
+msgstr "Escutar em"
+
+msgid "All network interfaces"
+msgstr "Todas as interfaces de rede"
+
+msgid "This computer only"
+msgstr "Apenas este computador"
+
+msgid "Answer searches (discovery)"
+msgstr "Responder a pesquisas (discovery)"
+
+msgid "Offer TCP"
+msgstr "Oferecer TCP"
+
+msgid "Tunnel Addresses"
+msgstr "Endereços de Túnel"
+
+msgid "Suggest"
+msgstr "Sugerir"
+
+msgid "Name"
+msgstr "Nome"
+
+msgid "KNXnet/IP server on port {port}, {count} tunnel"
+msgid_plural "KNXnet/IP server on port {port}, {count} tunnels"
+msgstr[0] "Servidor KNXnet/IP na porta {port}, {count} túnel"
+msgstr[1] "Servidor KNXnet/IP na porta {port}, {count} túneis"
+
+msgid "The KNXnet/IP server is not running."
+msgstr "O servidor KNXnet/IP não está em execução."
+
+msgid "No tunnels open"
+msgstr "Nenhum túnel aberto"
+
+msgid "Channel"
+msgstr "Canal"
+
+msgid "Client"
+msgstr "Cliente"
+
+msgid "Address"
+msgstr "Endereço"
+
+msgid "At least one tunnel address is needed."
+msgstr "É necessário pelo menos um endereço de túnel."
+
+msgid "The tunnel address {address} is given twice."
+msgstr "O endereço de túnel {address} foi indicado duas vezes."
+
+msgid "{address} is the individual address of the interface itself."
+msgstr "{address} é o endereço individual da própria interface."
+
+msgid "{address} is not on the line of the interface ({line})."
+msgstr "{address} não está na linha da interface ({line})."
+
+msgid "{address} is the individual address of the device {name}."
+msgstr "{address} é o endereço individual do dispositivo {name}."
+
+msgid "{port} is not a port (1 to 65535)."
+msgstr "{port} não é uma porta (1 a 65535)."
+
+msgid "The KNXnet/IP server runs only while the editor is connected through a KNX USB interface."
+msgstr "O servidor KNXnet/IP só funciona enquanto o editor estiver ligado através de uma interface KNX USB."
+
+msgid "The KNXnet/IP server doesn't run with local device access: the connection reaches only the interface's own device."
+msgstr "O servidor KNXnet/IP não funciona com o acesso ao dispositivo local: a ligação só alcança o próprio dispositivo da interface."
+
+msgid "The KNXnet/IP server is being started or stopped."
+msgstr "O servidor KNXnet/IP está a ser iniciado ou parado."
+
+msgid "The KNXnet/IP server could not start: {error}"
+msgstr "Não foi possível iniciar o servidor KNXnet/IP: {error}"
+
+msgid "Configured Connections…"
+msgstr "Ligações configuradas…"
+
+msgid "Configured Connections"
+msgstr "Ligações configuradas"
+
+msgid "New"
+msgstr "Nova"
+
+msgid "Delete"
+msgstr "Eliminar"
+
+msgid "Import…"
+msgstr "Importar…"
+
+msgid "Export…"
+msgstr "Exportar…"
+
+msgid "Use as project connection"
+msgstr "Utilizar como ligação do projeto"
+
+msgid "Project connection"
+msgstr "Ligação do projeto"
+
+msgid "IP Address or Host Name"
+msgstr "Endereço IP ou nome do anfitrião"
+
+msgid "Automatic"
+msgstr "Automático"
+
+msgid "Use NAT mode"
+msgstr "Utilizar o modo NAT"
+
+msgid "No configured connections yet."
+msgstr "Ainda não há ligações configuradas."
+
+msgid "The address is neither an IP address nor a valid host name."
+msgstr "O endereço não é um endereço IP nem um nome de anfitrião válido."
+
+msgid "IP Tunneling"
+msgstr "IP Tunneling"
+
+msgid "The file could not be read: {error}"
+msgstr "Não foi possível ler o ficheiro: {error}"
+
+msgid "Connections exported to {name}."
+msgstr "Ligações exportadas para {name}."
+
+msgid "XML Files"
+msgstr "Ficheiros XML"
+
+msgid "Import Connections"
+msgstr "Importar ligações"
+
+msgid "Export Connections"
+msgstr "Exportar ligações"
+
+msgid "Open a project to use a connection as its connection."
+msgstr "Abra um projeto para utilizar uma ligação como a ligação dele."
+
+msgid "Interfaces entered once by their address: offered in the Gateway menu, in Select Connection and as a project's Bus Connection, also those a gateway search can't find."
+msgstr "Interfaces introduzidas uma vez pelo seu endereço: disponíveis no menu Gateway, em Selecione a Conexão e como Ligação ao barramento de um projeto, incluindo as que uma pesquisa de gateways não encontra."
+
+msgid "{count} connection imported."
+msgid_plural "{count} connections imported."
+msgstr[0] "{count} ligação importada."
+msgstr[1] "{count} ligações importadas."
+
+msgid "{count} connection"
+msgid_plural "{count} connections"
+msgstr[0] "{count} ligação"
+msgstr[1] "{count} ligações"
+
+msgid "The file could not be written: {error}"
+msgstr "Não foi possível escrever o ficheiro: {error}"

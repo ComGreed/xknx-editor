@@ -145,6 +145,15 @@ msgstr "Använd multicast-routing (i stället för tunneling)"
 msgid "Gateway IP"
 msgstr "Gateway-IP"
 
+msgid "An open connection to the gateway connects to the new address once it is entered."
+msgstr "En öppen anslutning till gatewayen ansluter till den nya adressen så snart den har angetts."
+
+msgid "Use the Project's Bus Connection"
+msgstr "Använd projektets bussanslutning"
+
+msgid "While a project is open whose backbone line has a Bus Connection (Topology), the connection goes through it instead of the gateway set here."
+msgstr "Medan ett projekt är öppet vars stamlinje har en bussanslutning (Topologi) går anslutningen genom den i stället för gatewayen som anges här."
+
 msgid "Multicast Group"
 msgstr "Multicastgrupp"
 
@@ -282,6 +291,12 @@ msgstr "Den individuella adressen {address} används redan av en annan enhet på
 msgid "{address} is not an individual address (area.line.device)."
 msgstr "{address} är ingen individuell adress (område.linje.enhet)."
 
+msgid "{address} is the address of a coupler (device address 0); a USB interface can't have it."
+msgstr "{address} är adressen till en kopplare (enhetsadress 0); ett USB-gränssnitt kan inte ha den."
+
+msgid "{address} is the default individual address; a USB interface can't have it."
+msgstr "{address} är den förvalda individuella adressen; ett USB-gränssnitt kan inte ha den."
+
 msgid "The individual address of the interface is being set or checked."
 msgstr "Gränssnittets individuella adress håller på att ställas in eller kontrolleras."
 
@@ -329,3 +344,237 @@ msgstr "Tidsgräns för svar (sekunder)"
 
 msgid "How long to wait for a device's answer, e.g. to a memory or property read."
 msgstr "Hur länge det ska väntas på en enhets svar, t.ex. på en läsning av minne eller en egenskap."
+
+msgid "Medium: {medium}"
+msgstr "Medium: {medium}"
+
+msgid "Domain Address"
+msgstr "Domänadress"
+
+msgid "From Line"
+msgstr "Från Linje"
+
+msgid "The interface sends with this domain address and receives only the telegrams of devices with it."
+msgstr "Gränssnittet sänder med den här domänadressen och tar bara emot telegrammen från enheter som har den."
+
+msgid "{address} is not an RF domain address (4 and 8 hexadecimal digits, e.g. 0001:23456789)."
+msgstr "{address} är ingen RF-domänadress (4 och 8 hexadecimala siffror, t.ex. 0001:23456789)."
+
+msgid "The domain address of the interface is being set."
+msgstr "Gränssnittets domänadress håller på att ställas in."
+
+msgid "The connected USB interface is not a KNX RF interface."
+msgstr "Det anslutna USB-gränssnittet är inget KNX RF-gränssnitt."
+
+msgid "The domain address could not be set: {error}"
+msgstr "Domänadressen kunde inte ställas in: {error}"
+
+msgid "Setting the domain address…"
+msgstr "Ställer in domänadressen…"
+
+msgid "Local Device Access"
+msgstr "Lokal enhetsåtkomst"
+
+msgid "Connects to the KNX device the USB interface is part of (e.g. an actuator with a USB port of its own) instead of the bus. Only this device can then be reached, for downloads and readouts; group telegrams, broadcasts and the bus monitor are not available. Needs a cEMI interface."
+msgstr "Ansluter till den KNX-enhet som USB-gränssnittet ingår i (t.ex. ett ställdon med en egen USB-port) i stället för till bussen. Då kan bara den här enheten nås, för nedladdningar och avläsningar; grupptelegram, broadcasts och bussövervakaren är inte tillgängliga. Kräver ett cEMI-gränssnitt."
+
+msgid "Connect to the interface's own device (local device access)"
+msgstr "Anslut till gränssnittets egen enhet (lokal enhetsåtkomst)"
+
+msgid "{target}, local device access to {address}"
+msgstr "{target}, lokal enhetsåtkomst till {address}"
+
+msgid "(address unknown)"
+msgstr "(adress okänd)"
+
+msgid "Local device access: only this device is reached"
+msgstr "Lokal enhetsåtkomst: bara den här enheten nås"
+
+msgid "Switching the connection…"
+msgstr "Växlar anslutningen…"
+
+msgid "The connection could not be switched: {error}"
+msgstr "Anslutningen kunde inte växlas: {error}"
+
+msgid "The connection of the interface is being switched."
+msgstr "Gränssnittets anslutning håller på att växlas."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached, not {address}."
+msgstr "Via lokal enhetsåtkomst kan bara USB-gränssnittets egen enhet {local} nås, inte {address}."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: group telegrams can't be sent."
+msgstr "Via lokal enhetsåtkomst kan bara USB-gränssnittets egen enhet {local} nås: grupptelegram kan inte skickas."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: broadcasts can't be sent."
+msgstr "Via lokal enhetsåtkomst kan bara USB-gränssnittets egen enhet {local} nås: broadcasts kan inte skickas."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: the bus monitor can't run."
+msgstr "Via lokal enhetsåtkomst kan bara USB-gränssnittets egen enhet {local} nås: bussövervakaren kan inte köras."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: scan from {local} to {local}."
+msgstr "Via lokal enhetsåtkomst kan bara USB-gränssnittets egen enhet {local} nås: skanna från {local} till {local}."
+
+msgid "Protocol"
+msgstr "Protokoll"
+
+msgid "KNXnet/IP Server"
+msgstr "KNXnet/IP-server"
+
+msgid "Run a KNXnet/IP server for other tools (USB to IP bridge)"
+msgstr "Kör en KNXnet/IP-server för andra verktyg (USB-till-IP-brygga)"
+
+msgid "Other tools (another editor, Home Assistant, a commissioning tool) connect to it over the network and use this USB interface as a KNXnet/IP interface. Each tunnel gets one of the tunnel addresses, which have to be free addresses of the interface's line. It runs while the editor is connected to the bus through the interface, and opens a network port: turn it on only where that is wanted."
+msgstr "Andra verktyg (en annan redigerare, Home Assistant, ett driftsättningsverktyg) ansluter till den över nätverket och använder det här USB-gränssnittet som ett KNXnet/IP-gränssnitt. Varje tunnel får en av tunneladresserna, som måste vara lediga adresser på gränssnittets linje. Den körs medan redigeraren är ansluten till bussen via gränssnittet och öppnar en nätverksport: slå bara på den där det är önskat."
+
+msgid "Port"
+msgstr "Port"
+
+msgid "Listen On"
+msgstr "Lyssna på"
+
+msgid "All network interfaces"
+msgstr "Alla nätverksgränssnitt"
+
+msgid "This computer only"
+msgstr "Endast den här datorn"
+
+msgid "Answer searches (discovery)"
+msgstr "Svara på sökningar (discovery)"
+
+msgid "Offer TCP"
+msgstr "Erbjud TCP"
+
+msgid "Tunnel Addresses"
+msgstr "Tunneladresser"
+
+msgid "Suggest"
+msgstr "Föreslå"
+
+msgid "Name"
+msgstr "Namn"
+
+msgid "KNXnet/IP server on port {port}, {count} tunnel"
+msgid_plural "KNXnet/IP server on port {port}, {count} tunnels"
+msgstr[0] "KNXnet/IP-server på port {port}, {count} tunnel"
+msgstr[1] "KNXnet/IP-server på port {port}, {count} tunnlar"
+
+msgid "The KNXnet/IP server is not running."
+msgstr "KNXnet/IP-servern körs inte."
+
+msgid "No tunnels open"
+msgstr "Inga öppna tunnlar"
+
+msgid "Channel"
+msgstr "Kanal"
+
+msgid "Client"
+msgstr "Klient"
+
+msgid "Address"
+msgstr "Adress"
+
+msgid "At least one tunnel address is needed."
+msgstr "Minst en tunneladress behövs."
+
+msgid "The tunnel address {address} is given twice."
+msgstr "Tunneladressen {address} har angetts två gånger."
+
+msgid "{address} is the individual address of the interface itself."
+msgstr "{address} är gränssnittets egen individuella adress."
+
+msgid "{address} is not on the line of the interface ({line})."
+msgstr "{address} ligger inte på gränssnittets linje ({line})."
+
+msgid "{address} is the individual address of the device {name}."
+msgstr "{address} är den individuella adressen för enheten {name}."
+
+msgid "{port} is not a port (1 to 65535)."
+msgstr "{port} är ingen port (1 till 65535)."
+
+msgid "The KNXnet/IP server runs only while the editor is connected through a KNX USB interface."
+msgstr "KNXnet/IP-servern körs bara medan redigeraren är ansluten via ett KNX USB-gränssnitt."
+
+msgid "The KNXnet/IP server doesn't run with local device access: the connection reaches only the interface's own device."
+msgstr "KNXnet/IP-servern körs inte med lokal enhetsåtkomst: anslutningen når bara gränssnittets egen enhet."
+
+msgid "The KNXnet/IP server is being started or stopped."
+msgstr "KNXnet/IP-servern håller på att startas eller stoppas."
+
+msgid "The KNXnet/IP server could not start: {error}"
+msgstr "KNXnet/IP-servern kunde inte starta: {error}"
+
+msgid "Configured Connections…"
+msgstr "Konfigurerade anslutningar…"
+
+msgid "Configured Connections"
+msgstr "Konfigurerade anslutningar"
+
+msgid "New"
+msgstr "Ny"
+
+msgid "Delete"
+msgstr "Ta bort"
+
+msgid "Import…"
+msgstr "Importera…"
+
+msgid "Export…"
+msgstr "Exportera…"
+
+msgid "Use as project connection"
+msgstr "Använd som projektanslutning"
+
+msgid "Project connection"
+msgstr "Projektanslutning"
+
+msgid "IP Address or Host Name"
+msgstr "IP-adress eller värdnamn"
+
+msgid "Automatic"
+msgstr "Automatiskt"
+
+msgid "Use NAT mode"
+msgstr "Använd NAT-läge"
+
+msgid "No configured connections yet."
+msgstr "Inga konfigurerade anslutningar ännu."
+
+msgid "The address is neither an IP address nor a valid host name."
+msgstr "Adressen är varken en IP-adress eller ett giltigt värdnamn."
+
+msgid "IP Tunneling"
+msgstr "IP Tunneling"
+
+msgid "The file could not be read: {error}"
+msgstr "Filen kunde inte läsas: {error}"
+
+msgid "Connections exported to {name}."
+msgstr "Anslutningar exporterade till {name}."
+
+msgid "XML Files"
+msgstr "XML-filer"
+
+msgid "Import Connections"
+msgstr "Importera anslutningar"
+
+msgid "Export Connections"
+msgstr "Exportera anslutningar"
+
+msgid "Open a project to use a connection as its connection."
+msgstr "Öppna ett projekt för att använda en anslutning som dess anslutning."
+
+msgid "Interfaces entered once by their address: offered in the Gateway menu, in Select Connection and as a project's Bus Connection, also those a gateway search can't find."
+msgstr "Gränssnitt som anges en gång med sin adress: erbjuds i menyn Gateway, i Välj anslutning och som ett projekts bussanslutning, även sådana som en gatewaysökning inte hittar."
+
+msgid "{count} connection imported."
+msgid_plural "{count} connections imported."
+msgstr[0] "{count} anslutning importerad."
+msgstr[1] "{count} anslutningar importerade."
+
+msgid "{count} connection"
+msgid_plural "{count} connections"
+msgstr[0] "{count} anslutning"
+msgstr[1] "{count} anslutningar"
+
+msgid "The file could not be written: {error}"
+msgstr "Filen kunde inte skrivas: {error}"

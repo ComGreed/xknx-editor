@@ -32,7 +32,7 @@ msgid "Bus writes blocked"
 msgstr "Shkrimet në bus të bllokuara"
 
 msgid "Block Bus Writes is on: the editor reads from the bus but changes nothing there. Click to change it in the settings."
-msgstr "Bllokimi i shkrimeve në bus është aktiv: redaktori lexon nga busi, por nuk ndryshon asgjë atje. Klikoni për ta ndryshuar te cilësimet."
+msgstr "Bllokimi i shkrimeve në bus është aktiv: editori lexon nga busi, por nuk dërgon asgjë që mund të ndryshojë gjendjen e busit. Klikoni për ta ndryshuar këtë cilësim."
 
 msgid "Use Serial Number for Downloads"
 msgstr "Përdor numrin serial për programim"
@@ -143,7 +143,16 @@ msgid "Use multicast routing (instead of tunneling)"
 msgstr "Përdor routing multicast (në vend të tunneling)"
 
 msgid "Gateway IP"
-msgstr "IP e gateway-t"
+msgstr "IP e gateway-it"
+
+msgid "An open connection to the gateway connects to the new address once it is entered."
+msgstr "Një lidhje e hapur me gateway-in lidhet me adresën e re sapo të futet."
+
+msgid "Use the Project's Bus Connection"
+msgstr "Përdor lidhjen e projektit me busin"
+
+msgid "While a project is open whose backbone line has a Bus Connection (Topology), the connection goes through it instead of the gateway set here."
+msgstr "Për sa kohë është i hapur një projekt, linja kryesore e të cilit ka një lidhje me busin (Topologjia), lidhja kalon përmes kësaj lidhjeje, në vend të gateway-it të caktuar këtu."
 
 msgid "Multicast Group"
 msgstr "Grupi multicast"
@@ -282,6 +291,12 @@ msgstr "Adresa individuale {address} përdoret tashmë nga një pajisje tjetër 
 msgid "{address} is not an individual address (area.line.device)."
 msgstr "{address} nuk është adresë individuale (zona.linja.pajisja)."
 
+msgid "{address} is the address of a coupler (device address 0); a USB interface can't have it."
+msgstr "{address} është adresa e një bashkuesi (adresa e pajisjes 0); një ndërfaqe USB nuk mund ta ketë."
+
+msgid "{address} is the default individual address; a USB interface can't have it."
+msgstr "{address} është adresa individuale e paracaktuar; një ndërfaqe USB nuk mund ta ketë."
+
 msgid "The individual address of the interface is being set or checked."
 msgstr "Adresa individuale e ndërfaqes po vendoset ose po kontrollohet."
 
@@ -304,13 +319,13 @@ msgid "This interface forgets its individual address when unplugged, so it is se
 msgstr "Kjo ndërfaqe nuk e ruan adresën e saj individuale pas shkëputjes, prandaj adresa vendoset sërish në çdo lidhje."
 
 msgid "Protected Group Addresses"
-msgstr "Adresa Grupi të Mbrojtura"
+msgstr "Adresa grupi të mbrojtura"
 
 msgid "Nothing is ever sent to these group addresses, not even reads, e.g. the ones of gates or an alarm system: addresses like 1/2/3, or groups ending with a slash like 7/0/, separated by spaces. MCP clients can add to the list but not take anything out."
-msgstr "Asgjë nuk dërgohet kurrë në këto adresa grupi, as lexime, p.sh. ato të portave ose të një sistemi alarmi: adresa si 1/2/3 ose grupe që mbarojnë me vijë të pjerrët si 7/0/, të ndara me hapësira. Klientët MCP mund të shtojnë në listë, por jo të heqin diçka."
+msgstr "Asgjë nuk dërgohet kurrë në këto adresa grupi, madje as kërkesa leximi. Këtu mund të vendosen, për shembull, adresat e portave ose të një sistemi alarmi: adresa si 1/2/3 ose grupe që mbarojnë me vijë të pjerrët, si 7/0/. Ndajini me hapësira. Klientët MCP mund të shtojnë adresa në listë, por nuk mund të heqin asnjë."
 
 msgid "Not a group address or group: {entries}"
-msgstr "Nuk është adresë grupi ose grup: {entries}"
+msgstr "Këto hyrje nuk janë as adresa grupi, as grupe: {entries}"
 
 msgid "Confirmation Timeout (Seconds)"
 msgstr "Afati i konfirmimit (sekonda)"
@@ -329,3 +344,237 @@ msgstr "Afati i përgjigjes (sekonda)"
 
 msgid "How long to wait for a device's answer, e.g. to a memory or property read."
 msgstr "Sa gjatë pritet përgjigjja e një pajisjeje, p.sh. për një lexim të memories ose të një vetie."
+
+msgid "Medium: {medium}"
+msgstr "Mediumi: {medium}"
+
+msgid "Domain Address"
+msgstr "Adresa e domenit"
+
+msgid "From Line"
+msgstr "Nga linja"
+
+msgid "The interface sends with this domain address and receives only the telegrams of devices with it."
+msgstr "Ndërfaqja dërgon me këtë adresë domeni dhe merr vetëm telegramet nga pajisjet që kanë këtë adresë."
+
+msgid "{address} is not an RF domain address (4 and 8 hexadecimal digits, e.g. 0001:23456789)."
+msgstr "{address} nuk është adresë domeni RF (4 shifra heksadecimale, të ndjekura nga 8 shifra heksadecimale, p.sh. 0001:23456789)."
+
+msgid "The domain address of the interface is being set."
+msgstr "Adresa e domenit të ndërfaqes po vendoset."
+
+msgid "The connected USB interface is not a KNX RF interface."
+msgstr "Ndërfaqja USB e lidhur nuk është ndërfaqe KNX RF."
+
+msgid "The domain address could not be set: {error}"
+msgstr "Vendosja e adresës së domenit dështoi: {error}"
+
+msgid "Setting the domain address…"
+msgstr "Po vendoset adresa e domenit…"
+
+msgid "Local Device Access"
+msgstr "Qasja në pajisjen lokale"
+
+msgid "Connects to the KNX device the USB interface is part of (e.g. an actuator with a USB port of its own) instead of the bus. Only this device can then be reached, for downloads and readouts; group telegrams, broadcasts and the bus monitor are not available. Needs a cEMI interface."
+msgstr "Lidhet me pajisjen KNX, pjesë e së cilës është ndërfaqja USB (p.sh. një aktuator me portën e vet USB), në vend që të lidhet me busin. Në këtë mënyrë mund të arrihet vetëm kjo pajisje, për programimin e saj dhe leximin e të dhënave; telegramet e grupit, transmetimet broadcast dhe monitori i busit nuk janë të disponueshme. Kërkohet një ndërfaqe cEMI."
+
+msgid "Connect to the interface's own device (local device access)"
+msgstr "Lidhu me pajisjen ku është e integruar vetë ndërfaqja (qasja në pajisjen lokale)"
+
+msgid "{target}, local device access to {address}"
+msgstr "{target}, qasje në pajisjen lokale {address}"
+
+msgid "(address unknown)"
+msgstr "(adresë e panjohur)"
+
+msgid "Local device access: only this device is reached"
+msgstr "Qasja në pajisjen lokale: arrihet vetëm kjo pajisje"
+
+msgid "Switching the connection…"
+msgstr "Po ndërrohet lidhja…"
+
+msgid "The connection could not be switched: {error}"
+msgstr "Ndërrimi i lidhjes dështoi: {error}"
+
+msgid "The connection of the interface is being switched."
+msgstr "Lidhja e ndërfaqes po ndërrohet."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached, not {address}."
+msgstr "Përmes qasjes në pajisjen lokale mund të arrihet vetëm pajisja e vetë ndërfaqes USB {local}, jo {address}."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: group telegrams can't be sent."
+msgstr "Përmes qasjes në pajisjen lokale mund të arrihet vetëm pajisja e vetë ndërfaqes USB {local}: telegramet e grupit nuk mund të dërgohen."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: broadcasts can't be sent."
+msgstr "Përmes qasjes në pajisjen lokale mund të arrihet vetëm pajisja e vetë ndërfaqes USB {local}: transmetimet broadcast nuk mund të dërgohen."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: the bus monitor can't run."
+msgstr "Përmes qasjes në pajisjen lokale mund të arrihet vetëm pajisja e vetë ndërfaqes USB {local}: monitori i busit nuk mund të funksionojë."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: scan from {local} to {local}."
+msgstr "Përmes qasjes në pajisjen lokale mund të arrihet vetëm pajisja e vetë ndërfaqes USB {local}: skanoni nga {local} deri te {local}."
+
+msgid "Protocol"
+msgstr "Protokolli"
+
+msgid "KNXnet/IP Server"
+msgstr "Serveri KNXnet/IP"
+
+msgid "Run a KNXnet/IP server for other tools (USB to IP bridge)"
+msgstr "Nis një server KNXnet/IP për mjete të tjera (urë nga USB në IP)"
+
+msgid "Other tools (another editor, Home Assistant, a commissioning tool) connect to it over the network and use this USB interface as a KNXnet/IP interface. Each tunnel gets one of the tunnel addresses, which have to be free addresses of the interface's line. It runs while the editor is connected to the bus through the interface, and opens a network port: turn it on only where that is wanted."
+msgstr "Mjete të tjera (një editor tjetër, Home Assistant, një mjet për vënien në punë) lidhen me të përmes rrjetit dhe e përdorin këtë ndërfaqe USB si ndërfaqe KNXnet/IP. Çdo tunel merr një nga adresat e tunelit, të cilat duhet të jenë adresa individuale të lira në linjën e ndërfaqes. Funksionon ndërsa editori është i lidhur me busin përmes ndërfaqes dhe hap një port rrjeti: aktivizojeni vetëm kur nevojitet."
+
+msgid "Port"
+msgstr "Porti"
+
+msgid "Listen On"
+msgstr "Dëgjo në"
+
+msgid "All network interfaces"
+msgstr "Të gjitha ndërfaqet e rrjetit"
+
+msgid "This computer only"
+msgstr "Vetëm ky kompjuter"
+
+msgid "Answer searches (discovery)"
+msgstr "Përgjigju kërkimeve (zbulimi)"
+
+msgid "Offer TCP"
+msgstr "Ofro TCP"
+
+msgid "Tunnel Addresses"
+msgstr "Adresat e tunelit"
+
+msgid "Suggest"
+msgstr "Sugjero"
+
+msgid "Name"
+msgstr "Emri"
+
+msgid "KNXnet/IP server on port {port}, {count} tunnel"
+msgid_plural "KNXnet/IP server on port {port}, {count} tunnels"
+msgstr[0] "Serveri KNXnet/IP në portin {port}, {count} tunel"
+msgstr[1] "Serveri KNXnet/IP në portin {port}, {count} tunele"
+
+msgid "The KNXnet/IP server is not running."
+msgstr "Serveri KNXnet/IP nuk është në punë."
+
+msgid "No tunnels open"
+msgstr "Asnjë tunel i hapur"
+
+msgid "Channel"
+msgstr "Kanali"
+
+msgid "Client"
+msgstr "Klienti"
+
+msgid "Address"
+msgstr "Adresa"
+
+msgid "At least one tunnel address is needed."
+msgstr "Nevojitet të paktën një adresë tuneli."
+
+msgid "The tunnel address {address} is given twice."
+msgstr "Adresa e tunelit {address} është dhënë dy herë."
+
+msgid "{address} is the individual address of the interface itself."
+msgstr "{address} është adresa individuale e vetë ndërfaqes."
+
+msgid "{address} is not on the line of the interface ({line})."
+msgstr "{address} nuk është në linjën e ndërfaqes ({line})."
+
+msgid "{address} is the individual address of the device {name}."
+msgstr "{address} është adresa individuale e pajisjes {name}."
+
+msgid "{port} is not a port (1 to 65535)."
+msgstr "{port} nuk është numër porti i vlefshëm (1 deri në 65535)."
+
+msgid "The KNXnet/IP server runs only while the editor is connected through a KNX USB interface."
+msgstr "Serveri KNXnet/IP funksionon vetëm ndërsa editori është i lidhur përmes një ndërfaqeje KNX USB."
+
+msgid "The KNXnet/IP server doesn't run with local device access: the connection reaches only the interface's own device."
+msgstr "Serveri KNXnet/IP nuk funksionon me qasjen në pajisjen lokale: lidhja mund të arrijë vetëm te pajisja e vetë ndërfaqes."
+
+msgid "The KNXnet/IP server is being started or stopped."
+msgstr "Serveri KNXnet/IP po niset ose po ndalet."
+
+msgid "The KNXnet/IP server could not start: {error}"
+msgstr "Nisja e serverit KNXnet/IP dështoi: {error}"
+
+msgid "Configured Connections…"
+msgstr "Lidhjet e konfiguruara…"
+
+msgid "Configured Connections"
+msgstr "Lidhjet e konfiguruara"
+
+msgid "New"
+msgstr "E re"
+
+msgid "Delete"
+msgstr "Fshi"
+
+msgid "Import…"
+msgstr "Importo…"
+
+msgid "Export…"
+msgstr "Eksporto…"
+
+msgid "Use as project connection"
+msgstr "Përdor si lidhjen e projektit"
+
+msgid "Project connection"
+msgstr "Lidhja e projektit"
+
+msgid "IP Address or Host Name"
+msgstr "Adresa IP ose emri i hostit"
+
+msgid "Automatic"
+msgstr "Automatike"
+
+msgid "Use NAT mode"
+msgstr "Përdor modalitetin NAT"
+
+msgid "No configured connections yet."
+msgstr "Ende nuk ka lidhje të konfiguruara."
+
+msgid "The address is neither an IP address nor a valid host name."
+msgstr "Adresa nuk është as adresë IP, as emër i vlefshëm hosti."
+
+msgid "IP Tunneling"
+msgstr "IP Tunneling"
+
+msgid "The file could not be read: {error}"
+msgstr "Leximi i skedarit dështoi: {error}"
+
+msgid "Connections exported to {name}."
+msgstr "Lidhjet u eksportuan te {name}."
+
+msgid "XML Files"
+msgstr "Skedarë XML"
+
+msgid "Import Connections"
+msgstr "Importimi i lidhjeve"
+
+msgid "Export Connections"
+msgstr "Eksportimi i lidhjeve"
+
+msgid "Open a project to use a connection as its connection."
+msgstr "Hapni një projekt për të përdorur një lidhje si lidhjen e tij."
+
+msgid "Interfaces entered once by their address: offered in the Gateway menu, in Select Connection and as a project's Bus Connection, also those a gateway search can't find."
+msgstr "Ndërfaqet që vendosen një herë sipas adresës së tyre ofrohen te menyja Gateway, te “Zgjidh lidhjen” dhe si lidhja me busin e projektit, përfshirë edhe ato që nuk gjenden gjatë kërkimit të gateway-ve."
+
+msgid "{count} connection imported."
+msgid_plural "{count} connections imported."
+msgstr[0] "U importua {count} lidhje."
+msgstr[1] "U importuan {count} lidhje."
+
+msgid "{count} connection"
+msgid_plural "{count} connections"
+msgstr[0] "{count} lidhje"
+msgstr[1] "{count} lidhje"
+
+msgid "The file could not be written: {error}"
+msgstr "Shkrimi i skedarit dështoi: {error}"

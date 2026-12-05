@@ -145,6 +145,15 @@ msgstr "Použít multicastové směrování (místo tunelování)"
 msgid "Gateway IP"
 msgstr "IP brány"
 
+msgid "An open connection to the gateway connects to the new address once it is entered."
+msgstr "Otevřené spojení s bránou se po zadání nové adresy připojí k ní."
+
+msgid "Use the Project's Bus Connection"
+msgstr "Použít spojení se sběrnicí z projektu"
+
+msgid "While a project is open whose backbone line has a Bus Connection (Topology), the connection goes through it instead of the gateway set here."
+msgstr "Když je otevřen projekt, jehož páteřní linie má Spojení se sběrnicí (Topologie), vede spojení přes ně místo brány nastavené zde."
+
 msgid "Multicast Group"
 msgstr "Skupina multicast"
 
@@ -283,6 +292,12 @@ msgstr "Individuální adresu {address} již používá jiné zařízení na sb�
 msgid "{address} is not an individual address (area.line.device)."
 msgstr "{address} není individuální adresa (oblast.linie.zařízení)."
 
+msgid "{address} is the address of a coupler (device address 0); a USB interface can't have it."
+msgstr "{address} je adresa spojky (adresa zařízení 0); rozhraní USB ji mít nemůže."
+
+msgid "{address} is the default individual address; a USB interface can't have it."
+msgstr "{address} je výchozí individuální adresa; rozhraní USB ji mít nemůže."
+
 msgid "The individual address of the interface is being set or checked."
 msgstr "Individuální adresa rozhraní se právě nastavuje nebo kontroluje."
 
@@ -330,3 +345,240 @@ msgstr "Časový limit odpovědi (sekundy)"
 
 msgid "How long to wait for a device's answer, e.g. to a memory or property read."
 msgstr "Jak dlouho čekat na odpověď zařízení, např. na čtení paměti nebo vlastnosti."
+
+msgid "Medium: {medium}"
+msgstr "Médium: {medium}"
+
+msgid "Domain Address"
+msgstr "Adresa domény"
+
+msgid "From Line"
+msgstr "Z linie"
+
+msgid "The interface sends with this domain address and receives only the telegrams of devices with it."
+msgstr "Rozhraní vysílá s touto adresou domény a přijímá jen telegramy zařízení, která ji mají."
+
+msgid "{address} is not an RF domain address (4 and 8 hexadecimal digits, e.g. 0001:23456789)."
+msgstr "{address} není adresa domény RF (4 a 8 šestnáctkových číslic, např. 0001:23456789)."
+
+msgid "The domain address of the interface is being set."
+msgstr "Adresa domény rozhraní se právě nastavuje."
+
+msgid "The connected USB interface is not a KNX RF interface."
+msgstr "Připojené rozhraní USB není rozhraní KNX RF."
+
+msgid "The domain address could not be set: {error}"
+msgstr "Adresu domény se nepodařilo nastavit: {error}"
+
+msgid "Setting the domain address…"
+msgstr "Nastavuje se adresa domény…"
+
+msgid "Local Device Access"
+msgstr "Místní přístup k zařízení"
+
+msgid "Connects to the KNX device the USB interface is part of (e.g. an actuator with a USB port of its own) instead of the bus. Only this device can then be reached, for downloads and readouts; group telegrams, broadcasts and the bus monitor are not available. Needs a cEMI interface."
+msgstr "Připojí se ke KNX zařízení, jehož je rozhraní USB součástí (např. akční člen s vlastním portem USB), místo ke sběrnici. Dosažitelné je pak pouze toto zařízení, pro nahrávání a vyčítání; skupinové telegramy, broadcasty a sběrnicový monitor nejsou k dispozici. Vyžaduje rozhraní cEMI."
+
+msgid "Connect to the interface's own device (local device access)"
+msgstr "Připojit k vlastnímu zařízení rozhraní (místní přístup k zařízení)"
+
+msgid "{target}, local device access to {address}"
+msgstr "{target}, místní přístup k zařízení {address}"
+
+msgid "(address unknown)"
+msgstr "(adresa neznámá)"
+
+msgid "Local device access: only this device is reached"
+msgstr "Místní přístup k zařízení: dosažitelné je pouze toto zařízení"
+
+msgid "Switching the connection…"
+msgstr "Přepíná se připojení…"
+
+msgid "The connection could not be switched: {error}"
+msgstr "Připojení se nepodařilo přepnout: {error}"
+
+msgid "The connection of the interface is being switched."
+msgstr "Připojení rozhraní se právě přepíná."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached, not {address}."
+msgstr "Přes místní přístup k zařízení je dosažitelné pouze vlastní zařízení {local} rozhraní USB, nikoli {address}."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: group telegrams can't be sent."
+msgstr "Přes místní přístup k zařízení je dosažitelné pouze vlastní zařízení {local} rozhraní USB: skupinové telegramy nelze odesílat."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: broadcasts can't be sent."
+msgstr "Přes místní přístup k zařízení je dosažitelné pouze vlastní zařízení {local} rozhraní USB: broadcasty nelze odesílat."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: the bus monitor can't run."
+msgstr "Přes místní přístup k zařízení je dosažitelné pouze vlastní zařízení {local} rozhraní USB: sběrnicový monitor nelze spustit."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: scan from {local} to {local}."
+msgstr "Přes místní přístup k zařízení je dosažitelné pouze vlastní zařízení {local} rozhraní USB: prohledejte rozsah od {local} do {local}."
+
+msgid "Protocol"
+msgstr "Protokol"
+
+msgid "KNXnet/IP Server"
+msgstr "Server KNXnet/IP"
+
+msgid "Run a KNXnet/IP server for other tools (USB to IP bridge)"
+msgstr "Provozovat server KNXnet/IP pro jiné nástroje (most USB na IP)"
+
+msgid "Other tools (another editor, Home Assistant, a commissioning tool) connect to it over the network and use this USB interface as a KNXnet/IP interface. Each tunnel gets one of the tunnel addresses, which have to be free addresses of the interface's line. It runs while the editor is connected to the bus through the interface, and opens a network port: turn it on only where that is wanted."
+msgstr "Jiné nástroje (další editor, Home Assistant, nástroj pro uvedení do provozu) se k němu připojí přes síť a použijí toto rozhraní USB jako rozhraní KNXnet/IP. Každý tunel dostane jednu z adres tunelů, které musí být volnými adresami linie rozhraní. Běží, dokud je editor přes rozhraní připojen ke sběrnici, a otevírá síťový port: zapněte ho jen tam, kde je to žádoucí."
+
+msgid "Port"
+msgstr "Port"
+
+msgid "Listen On"
+msgstr "Naslouchat na"
+
+msgid "All network interfaces"
+msgstr "Všechna síťová rozhraní"
+
+msgid "This computer only"
+msgstr "Pouze tento počítač"
+
+msgid "Answer searches (discovery)"
+msgstr "Odpovídat na vyhledávání (discovery)"
+
+msgid "Offer TCP"
+msgstr "Nabízet TCP"
+
+msgid "Tunnel Addresses"
+msgstr "Adresy tunelů"
+
+msgid "Suggest"
+msgstr "Navrhnout"
+
+msgid "Name"
+msgstr "Název"
+
+msgid "KNXnet/IP server on port {port}, {count} tunnel"
+msgid_plural "KNXnet/IP server on port {port}, {count} tunnels"
+msgstr[0] "Server KNXnet/IP na portu {port}, {count} tunel"
+msgstr[1] "Server KNXnet/IP na portu {port}, {count} tunely"
+msgstr[2] "Server KNXnet/IP na portu {port}, {count} tunelů"
+
+msgid "The KNXnet/IP server is not running."
+msgstr "Server KNXnet/IP neběží."
+
+msgid "No tunnels open"
+msgstr "Žádné otevřené tunely"
+
+msgid "Channel"
+msgstr "Kanál"
+
+msgid "Client"
+msgstr "Klient"
+
+msgid "Address"
+msgstr "Adresa"
+
+msgid "At least one tunnel address is needed."
+msgstr "Je potřeba alespoň jedna adresa tunelu."
+
+msgid "The tunnel address {address} is given twice."
+msgstr "Adresa tunelu {address} je zadána dvakrát."
+
+msgid "{address} is the individual address of the interface itself."
+msgstr "{address} je individuální adresa samotného rozhraní."
+
+msgid "{address} is not on the line of the interface ({line})."
+msgstr "{address} není na linii rozhraní ({line})."
+
+msgid "{address} is the individual address of the device {name}."
+msgstr "{address} je individuální adresa zařízení {name}."
+
+msgid "{port} is not a port (1 to 65535)."
+msgstr "{port} není port (1 až 65535)."
+
+msgid "The KNXnet/IP server runs only while the editor is connected through a KNX USB interface."
+msgstr "Server KNXnet/IP běží pouze tehdy, když je editor připojen přes rozhraní KNX USB."
+
+msgid "The KNXnet/IP server doesn't run with local device access: the connection reaches only the interface's own device."
+msgstr "Server KNXnet/IP neběží s místním přístupem k zařízení: připojení dosáhne pouze vlastního zařízení rozhraní."
+
+msgid "The KNXnet/IP server is being started or stopped."
+msgstr "Server KNXnet/IP se právě spouští nebo zastavuje."
+
+msgid "The KNXnet/IP server could not start: {error}"
+msgstr "Server KNXnet/IP se nepodařilo spustit: {error}"
+
+msgid "Configured Connections…"
+msgstr "Nakonfigurovaná připojení…"
+
+msgid "Configured Connections"
+msgstr "Nakonfigurovaná připojení"
+
+msgid "New"
+msgstr "Nové"
+
+msgid "Delete"
+msgstr "Odstranit"
+
+msgid "Import…"
+msgstr "Importovat…"
+
+msgid "Export…"
+msgstr "Exportovat…"
+
+msgid "Use as project connection"
+msgstr "Použít jako připojení projektu"
+
+msgid "Project connection"
+msgstr "Připojení projektu"
+
+msgid "IP Address or Host Name"
+msgstr "IP adresa nebo název hostitele"
+
+msgid "Automatic"
+msgstr "Automaticky"
+
+msgid "Use NAT mode"
+msgstr "Použít režim NAT"
+
+msgid "No configured connections yet."
+msgstr "Zatím žádná nakonfigurovaná připojení."
+
+msgid "The address is neither an IP address nor a valid host name."
+msgstr "Adresa není IP adresa ani platný název hostitele."
+
+msgid "IP Tunneling"
+msgstr "IP Tunneling"
+
+msgid "The file could not be read: {error}"
+msgstr "Soubor nelze přečíst: {error}"
+
+msgid "Connections exported to {name}."
+msgstr "Připojení exportována do {name}."
+
+msgid "XML Files"
+msgstr "Soubory XML"
+
+msgid "Import Connections"
+msgstr "Importovat připojení"
+
+msgid "Export Connections"
+msgstr "Exportovat připojení"
+
+msgid "Open a project to use a connection as its connection."
+msgstr "Otevřete projekt, abyste mohli připojení použít jako jeho připojení."
+
+msgid "Interfaces entered once by their address: offered in the Gateway menu, in Select Connection and as a project's Bus Connection, also those a gateway search can't find."
+msgstr "Rozhraní zadaná jednou podle adresy: nabízená v nabídce Brána, ve Vybrat připojení a jako Spojení se sběrnicí projektu, i ta, která hledání brány nenajde."
+
+msgid "{count} connection imported."
+msgid_plural "{count} connections imported."
+msgstr[0] "{count} připojení importováno."
+msgstr[1] "{count} připojení importována."
+msgstr[2] "{count} připojení importováno."
+
+msgid "{count} connection"
+msgid_plural "{count} connections"
+msgstr[0] "{count} připojení"
+msgstr[1] "{count} připojení"
+msgstr[2] "{count} připojení"
+
+msgid "The file could not be written: {error}"
+msgstr "Soubor nelze zapsat: {error}"

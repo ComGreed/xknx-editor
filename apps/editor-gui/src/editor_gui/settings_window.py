@@ -20,6 +20,7 @@ from editor_gui.widgets.dialog import (
 )
 from editor_gui.widgets.dpi import px
 from editor_gui.widgets.filter_box import filter_box
+from editor_gui.widgets.text_util import control_hint
 
 Kind = Literal["bool", "choice", "text", "password", "int", "info", "custom"]
 
@@ -65,6 +66,9 @@ class Setting:
     secret: bool = False
     # The values MCP may set (``settings_set``); the rest only the user sets, in the window.
     mcp_may_set: Callable[[Any], bool] = _any_value
+    # A text set once its field is done (Enter, or leaving it), not with every key: setting it
+    # does something (e.g. connects again). MCP sets it at once.
+    applied_when_done: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -309,14 +313,29 @@ def _render_setting(setting: Setting, narrow: bool) -> None:
     imgui.begin_disabled(setting.read_only())
     _render_control(setting, label="" if beside else setting.label())
     imgui.end_disabled()
-    if setting.hint is not None:
-        hint = setting.hint()
-        if hint:
-            imgui.push_text_wrap_pos(0.0)
-            imgui.text_disabled(hint)
-            imgui.pop_text_wrap_pos()
+    hint = setting.hint() if setting.hint is not None else ""
+    if hint:
+        control_hint(hint)
     imgui.end_group()
     imgui.spacing()
+
+
+# The texts typed into the fields of settings applied when done, by key, until they are done.
+_drafts: dict[str, str] = {}
+
+
+def _render_text_applied_when_done(setting: Setting, value: str, flags: int) -> None:
+    """The field of a text ``applied_when_done``: what is typed stays in it, and the setting is
+    set once the field is done (Enter, or leaving it)."""
+    changed, text = imgui.input_text("##value", _drafts.get(setting.key, value), flags)
+    if changed:
+        _drafts[setting.key] = text
+    if imgui.is_item_deactivated_after_edit():
+        done = _drafts.pop(setting.key, text)
+        if setting.set is not None and done != value:
+            setting.set(done)
+    elif not imgui.is_item_active():
+        _drafts.pop(setting.key, None)
 
 
 def _render_control(setting: Setting, label: str) -> None:
@@ -345,6 +364,9 @@ def _render_control(setting: Setting, label: str) -> None:
             end_combo()
     elif setting.kind in ("text", "password"):
         flags = imgui.InputTextFlags_.password if setting.kind == "password" else 0
+        if setting.applied_when_done:
+            _render_text_applied_when_done(setting, str(value or ""), flags)
+            return
         changed, text = imgui.input_text("##value", str(value or ""), flags)
         if changed and change is not None:
             change(text)

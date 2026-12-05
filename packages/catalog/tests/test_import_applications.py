@@ -8,12 +8,21 @@ import pickle
 import re
 import sqlite3
 import zipfile
+from collections import OrderedDict
 from pathlib import Path
+from weakref import WeakValueDictionary
+
+import pytest
 
 from xknxeditor.catalog import CatalogService
+from xknxeditor.catalog.core.applications import _load_application
 from xknxeditor.namespaces import detect_version
+from xknxeditor.prod import application as residency
 from xknxeditor.prod import parse_cache
+from xknxeditor.prod.archive import Archive
 from xknxeditor.prod.data import to_ir
+from xknxeditor.prod.errors import ArchiveError
+from xknxeditor.prod.registry import ApplicationFacts
 
 _FIXTURES = Path(__file__).parents[3] / "packages/prod/tests/fixtures"
 # Hand-made application programs of manufacturer M-00FA, each with its own id.
@@ -163,15 +172,124 @@ def test_import_of_several_applications(tmp_path: Path) -> None:
     ]
 
     # One parse cache entry per application XML: the pickled parse of it.
-    entries = {entry.name: entry.read_bytes() for entry in cache.glob("ir_*.pkl")}
-    expected: dict[str, bytes] = {}
+    entries = {
+        entry.name: pickle.loads(entry.read_bytes()) for entry in cache.glob("ir_*.pkl")
+    }
+    expected: dict[str, object] = {}
     for xml in _xmls():
         version = detect_version(xml)
         path = parse_cache._cache_path(xml, version, cache)  # pyright: ignore[reportPrivateUsage]
-        expected[path.name] = pickle.dumps(
-            to_ir(xml, version), protocol=pickle.HIGHEST_PROTOCOL
-        )
+        expected[path.name] = to_ir(xml, version)
     assert entries == expected
+
+
+@pytest.fixture
+def isolated_residency(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(residency, "_resident", OrderedDict())
+    monkeypatch.setattr(residency, "_loading", {})
+    monkeypatch.setattr(residency, "_evaluated", WeakValueDictionary())
+    monkeypatch.setattr(residency, "_memory", {})
+    monkeypatch.setattr(residency, "_budget", [residency.resident_budget()])
+
+
+@pytest.mark.parametrize("cache_hit", [False, True])
+@pytest.mark.parametrize("eager", [False, True])
+def test_catalog_makes_room_before_decoding_an_application(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_residency: None,
+    cache_hit: bool,
+    eager: bool,
+) -> None:
+    service = CatalogService(tmp_path / "catalog.xknxcatalog", tmp_path / "cache")
+    service.import_knxprod(_product())
+    app_id = "M-00FA_A-0002-01-0000"
+    if cache_hit:
+        service.load_application(app_id)
+    first = service.get_application("M-00FA_A-0001-01-0000")
+    assert first is not None
+    first.resolved()
+    residency._memory.pop(app_id)
+    monkeypatch.setattr(residency, "_UNKNOWN_MEMORY", 1)
+    residency.set_resident_budget(residency._memory[first.id] + 1)
+    observations: list[str] = []
+
+    def decoding() -> None:
+        observations.extend(residency._loading.values())
+        assert first is not None and not first.loaded
+
+    if cache_hit:
+        unpickle = pickle.load
+
+        def load_cache(file):
+            decoding()
+            return unpickle(file)
+
+        def fail_open(*args, **kwargs) -> None:
+            raise ArchiveError("cache hit should not validate the archive")
+
+        monkeypatch.setattr(pickle, "load", load_cache)
+        monkeypatch.setattr(Archive, "__init__", fail_open)
+    else:
+        read_xml = Archive.get_application_xml
+
+        def read(archive: Archive, manufacturer_id: str, app_id: str) -> bytes | None:
+            decoding()
+            return read_xml(archive, manufacturer_id, app_id)
+
+        monkeypatch.setattr(Archive, "get_application_xml", read)
+
+    if eager:
+        second = service.get_application(app_id)
+        assert second is not None and second.id == app_id
+    else:
+
+        def load():
+            assert first is not None and first.loaded
+            return service.load_application(app_id)
+
+        second = residency.Application.unloaded(app_id, "Second", "23", "M-00FA", load)
+        assert second.program.id == app_id
+    assert observations == [app_id]
+    assert not residency._loading
+    service.close()
+
+
+def test_missing_application_does_not_reserve_memory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_residency: None
+) -> None:
+    archive = tmp_path / "app.knxprod"
+    archive.write_bytes(_product())
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("reserved memory for a missing XML entry")
+
+    monkeypatch.setattr(residency, "reserve_application_memory", unexpected)
+    assert (
+        _load_application(
+            str(archive), "M-00FA", "M-00FA_A-missing", None, None, reserve=True
+        )
+        is None
+    )
+
+
+def test_catalog_parse_error_releases_reservation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, isolated_residency: None
+) -> None:
+    import xknxeditor.prod
+
+    archive = tmp_path / "app.knxprod"
+    archive.write_bytes(_product())
+    app_id = "M-00FA_A-0001-01-0000"
+
+    def fail_parse(*args, **kwargs):
+        assert list(residency._loading.values()) == [app_id]
+        raise ValueError("invalid application XML")
+
+    monkeypatch.setattr(xknxeditor.prod, "parse_application_xml", fail_parse)
+    with pytest.raises(ValueError, match="invalid application XML"):
+        _load_application(str(archive), "M-00FA", app_id, None, None, reserve=True)
+    assert not residency._loading
 
 
 def test_a_program_that_names_no_media_has_its_mask_versions(tmp_path: Path) -> None:
@@ -215,3 +333,34 @@ def test_another_file_with_an_application_the_catalog_has_leaves_it(
     second = service.import_knxprod(_product(xmls=other))
     assert service.get_program_source(program) == (str(second), "M-00FA")
     service.close()
+
+
+@pytest.mark.parametrize(
+    "fixture", sorted(_FIXTURES.glob("*.xml")), ids=lambda path: path.name
+)
+def test_header_reader_matches_the_parsed_xml_fixture(
+    tmp_path: Path, fixture: Path
+) -> None:
+    xml = fixture.read_bytes()
+    match = re.search(rb'<ApplicationProgram Id="([^"]+)"', xml)
+    assert match is not None
+    app_id = match.group(1).decode()
+    if fixture.name == "allocator_application.xml":
+        xml = xml.replace(
+            match.group(),
+            match.group()
+            + b' ReplacesVersions="1 3" AdditionalAddressesCount="4" IsSecureEnabled="true"',
+            1,
+        )
+    hardware = _hardware_xml().replace("M-00FA_A-0001-01-0000", app_id)
+    service = CatalogService(tmp_path / "cat.xknxcatalog")
+    service.import_knxprod(_product(hardware=hardware, xmls=[xml]))
+    facts = service.application_facts(app_id)
+    assert facts == ApplicationFacts.from_program(
+        service.load_application(app_id).program
+    )
+    if fixture.name == "allocator_application.xml":
+        assert facts is not None
+        assert facts.replaces_versions == (1, 3)
+        assert facts.additional_addresses_count == 4
+        assert facts.is_secure_enabled

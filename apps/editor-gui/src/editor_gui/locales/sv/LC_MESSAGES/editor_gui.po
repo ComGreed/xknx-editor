@@ -1249,6 +1249,12 @@ msgstr "Webbläsargränssnitt ({url})"
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, skrivning till bussen blockerad"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Startad nu skriver den här editorn till bussen, till skillnad från en editor ovan som blockerar skrivning till bussen. För att blockera den även i den här startar du den med --no-bus-writes eller slår på ”Blockera skrivning till bussen” under Inställningar > Anslutning."
+
 msgid "Switch to It"
 msgstr "Växla till den"
 
@@ -1574,7 +1580,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Automatiskt"
 
 msgid "Importing the project's product data…"
 msgstr "Projektets produktdata importeras…"
@@ -1703,6 +1709,7 @@ msgstr "Sökning"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "Alla verktyg visar AI-verktyget varje verktyg. Sökning visar bara en sökning efter verktygen och ett som anropar dem, för AI-modeller vars kontext är för liten för hela listan. Verktygskatalog lägger till en kompakt översikt över alla verktyg. Ett AI-verktyg ser en ändring när det ansluter igen."
+
 msgid "Delete"
 msgstr "Ta bort"
 
@@ -1739,6 +1746,17 @@ msgstr "När inget projekt anges vid start öppnas det projekt som senast var ö
 msgid "Tool catalog"
 msgstr "Verktygskatalog"
 
+msgid "Memory Use"
+msgstr "Minnesanvändning"
+
+msgid "Low"
+msgstr "Låg"
+
+msgid "High"
+msgstr "Hög"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Hur mycket som förblir inläst för att snabbt växla mellan enheter. Automatiskt anpassar det efter ledigt minne vid start; Låg passar en liten dator som en Raspberry Pi, Hög en dator med gott om minne."
+
 msgid "Without Password"
 msgstr "Utan lösenord"
-

@@ -1321,6 +1321,12 @@ msgstr "Interfață browser ({url})"
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, scrierile pe magistrală sunt blocate"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Pornit acum, acest editor scrie pe magistrală, spre deosebire de un editor de mai sus care blochează scrierile pe magistrală. Pentru a le bloca și în acesta, porniți-l cu --no-bus-writes sau activați „Blocare scrieri pe magistrală” în Setări > Conexiune."
+
 msgid "Switch to It"
 msgstr "Comutare la el"
 
@@ -1646,7 +1652,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Automat"
 
 msgid "Importing the project's product data…"
 msgstr "Se importă datele de produs ale proiectului…"
@@ -1791,6 +1797,7 @@ msgstr "Căutare"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "Toate instrumentele prezintă instrumentului AI fiecare instrument. Căutare prezintă doar o căutare a instrumentelor și unul care le apelează, pentru modele AI al căror context este prea mic pentru întreaga listă. Catalog de instrumente adaugă o prezentare compactă a tuturor instrumentelor. Un instrument AI vede modificarea după ce se reconectează."
+
 msgid "Delete"
 msgstr "Ștergere"
 
@@ -1827,6 +1834,17 @@ msgstr "Când la pornire nu este indicat niciun proiect, deschide ultimul proiec
 msgid "Tool catalog"
 msgstr "Catalog de instrumente"
 
+msgid "Memory Use"
+msgstr "Utilizarea memoriei"
+
+msgid "Low"
+msgstr "Redusă"
+
+msgid "High"
+msgstr "Ridicată"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Cât rămâne încărcat pentru a comuta rapid între dispozitive. Automat o stabilește după memoria liberă la pornire; Redusă se potrivește unui calculator mic, precum un Raspberry Pi, Ridicată unui calculator cu multă memorie."
+
 msgid "Without Password"
 msgstr "Fără parolă"
-

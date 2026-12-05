@@ -146,6 +146,50 @@ def test_operations_connect_while_none_is_open() -> None:
     assert plain.not_connected_notice()
 
 
+@pytest.mark.parametrize("blocked", [False, True])
+@pytest.mark.parametrize("method", ["run_dali", "run_siemens_dali"])
+def test_dali_guard_and_write_block_precede_connection(blocked, method):
+    from unittest.mock import Mock
+
+    service, connector = _service()
+    service.set_logger(Mock())
+    service.block_bus_writes = blocked
+    operation = Mock()
+    operation.validate_device.side_effect = ValueError("changed while queued")
+    device = SimpleNamespace(individual_address="1.1.5", name="Gateway")
+    run = getattr(service, method)
+    if blocked:
+        assert run(device, operation, writes=True) is None
+        operation.validate_device.assert_not_called()
+    else:
+        with pytest.raises(ValueError, match="changed while queued"):
+            run(device, operation, writes=True)
+        operation.validate_device.assert_called_once_with(device)
+    assert connector.users == 0
+
+
+@pytest.mark.parametrize("method", ["run_dali", "run_siemens_dali"])
+def test_dali_guard_runs_again_after_connection_opens(method):
+    from unittest.mock import Mock
+
+    service, connector = _service()
+    service.set_logger(Mock())
+    operation = Mock()
+    operation.validate_device.side_effect = [
+        None,
+        ValueError("changed while connecting"),
+    ]
+    device = SimpleNamespace(individual_address="1.1.5", name="Gateway")
+    result = getattr(service, method)(device, operation, writes=False)
+    assert result is not None and connector.users == 1
+    service._xknx = Mock()
+    connector.opening.set_result(None)
+    with pytest.raises(ValueError, match="changed while connecting"):
+        result.result()
+    assert operation.validate_device.call_count == 2
+    assert connector.users == 0
+
+
 def test_the_host_of_a_bus_connection() -> None:
     assert tunnel_host(_BUS) == "192.168.16.88"
     assert tunnel_host("Type=Usb;Name=USB") is None
@@ -401,3 +445,34 @@ def test_an_operation_waits_for_its_connection_until_it_is_open() -> None:
     assert not service.waiting_for_connection(result)
     assert not service.waiting_for_connection(None)
     assert not service.waiting_for_connection(operation)
+
+
+def test_the_dialog_takes_the_local_device_access_setting(
+    clicks: Clicks, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The connection made for the operations through a USB interface takes the local device
+    access of the connection settings; the dialog itself offers no checkbox for it."""
+    from editor_gui.plugins.connection.xknx_usb import USBDeviceInfo
+
+    plugin = _plugin(None)
+    plugin._usb_local_device = True
+    plugin._save_current_settings = lambda: None
+    device = USBDeviceInfo(
+        0x16DE, 0x008E, b"p", "00C501053FB2", "", "KNX-USB Interface"
+    )
+    plugin._usb_devices = [device]
+    real_checkbox = imgui.checkbox
+    drawn: list[str] = []
+
+    def checkbox(label: str, value: bool) -> tuple[bool, bool]:
+        drawn.append(label)
+        return real_checkbox(label, value)
+
+    monkeypatch.setattr(imgui, "checkbox", checkbox)
+    plugin.open_for_operation()
+    _frames(plugin)
+    assert not any("local" in label for label in drawn)
+    clicks.items.add("KNX-USB Interface  (00C501053FB2)##usb_70")
+    _frames(plugin)
+    assert plugin._usb_target is not None and plugin._usb_local_device
+    assert plugin.started[-1] == "_connect_for_operation_async"

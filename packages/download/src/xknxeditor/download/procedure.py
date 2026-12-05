@@ -104,7 +104,12 @@ from xknxeditor.namespaces.intermediate.resource_addr_space_t import ResourceAdd
 from xknxeditor.namespaces.intermediate.resource_name_t import ResourceName
 
 from . import gaps, load_state
-from .conditions import ConditionalWrite, FinalPropertyRead, PropertyAlternatives
+from .conditions import (
+    ConditionalRead,
+    ConditionalWrite,
+    FinalPropertyRead,
+    PropertyAlternatives,
+)
 from .errors import (
     RESOURCE_READ_PROTECTED_ERROR,
     RESOURCE_WRITE_PROTECTED_ERROR,
@@ -112,6 +117,7 @@ from .errors import (
     DownloadError,
     ImageError,
     PropertyAccessRejected,
+    SegmentNotAllocated,
     UnsupportedProcedureError,
     VerificationError,
     product_message,
@@ -161,7 +167,7 @@ from .tables_system300 import (
 )
 
 if TYPE_CHECKING:
-    from xknxeditor.prod import Application
+    from xknxeditor.prod import Application, MasterData
 
     from .image import DownloadImage, PackedGroupTables, PropertyValue
     from .programmer import ConnectionManager
@@ -315,6 +321,7 @@ _SUPPORTED_CONTROLS = frozenset(
     {
         "PropertyAlternatives",
         "ConditionalWrite",
+        "ConditionalRead",
         "FinalPropertyRead",
         "LdCtrlConnect",
         "LdCtrlDisconnect",
@@ -427,10 +434,14 @@ class MemoryServices:
             )
 
 
-def memory_services(application: Application) -> MemoryServices:
+def memory_services(
+    application: Application, master: MasterData | None = None
+) -> MemoryServices:
     """The memory services of a device of ``application``: extended when the application says
-    so or is a secure one; the fallback and the short standard services for the applications
-    that need them."""
+    so or is a secure one; the fallback for the applications that need it; short standard ones
+    for the applications that need them and for the devices that may not take long ones (see
+    :func:`long_memory_services`, with the mask's resources from ``master`` or the bundled
+    table)."""
     program = getattr(application, "program", None)
     options = getattr(getattr(program, "static", None), "options", None)
     extended = bool(
@@ -445,13 +456,92 @@ def memory_services(application: Application) -> MemoryServices:
     return MemoryServices(
         extended=extended,
         fallback=app_id.startswith(_EXTENDED_MEMORY_FALLBACK),
-        max_count=_SHORT_MEMORY_SERVICE_COUNT if short else None,
+        max_count=_SHORT_MEMORY_SERVICE_COUNT
+        if short or not long_memory_services(application, master)
+        else None,
     )
 
 
+# The mask version of a device whose mask is not known: it may take anything.
+_UNKNOWN_MASK = 0xFFFF
+# Masks of the powerline medium (PL110), whose frames are short.
+_POWERLINE_MASKS = 0x1000
+# Masks that may take long frames but not memory services of more than 12 octets.
+_SHORT_MEMORY_MASKS = frozenset({0x0912, 0x091A})
+
+
+def _mask_number(mask_version_id: str) -> int:
+    """The mask version of a mask version id such as "MV-07B0" (unknown: 0xFFFF)."""
+    try:
+        return int(mask_version_id[3:7], 16)
+    except (TypeError, ValueError):
+        return _UNKNOWN_MASK
+
+
+def supports_interface_objects(mask: int) -> bool:
+    """Whether a device of the mask version ``mask`` has interface objects: not BCU 1 (and
+    the other x01xh masks), the BIM M112 0700h, the couplers 0900h-0911h and 1900h."""
+    if mask & 0x0FF0 == 0x0010:
+        return False
+    if mask < 0x0900:
+        return mask != 0x0700
+    return mask > 0x0911 and mask != 0x1900
+
+
+def long_memory_services(
+    application: Application, master: MasterData | None = None
+) -> bool:
+    """Whether a device of ``application`` may take memory services of more than 12 octets
+    (when its APDU allows them): a secure one, else one that may take long frames (an unknown
+    mask, or a non-powerline one with interface objects or a MaxApduLength resource), except
+    the masks 0912h and 091Ah."""
+    from .merge import device_mask_version
+    from .resources import mask_resources
+
+    program = getattr(application, "program", None)
+    if (
+        program is None
+        or getattr(program, "is_secure_enabled", False)
+        or not getattr(program, "mask_version", None)
+    ):
+        return True
+    mask_id = device_mask_version(application)
+    mask = _mask_number(mask_id)
+    if mask == _UNKNOWN_MASK:
+        return True
+    if mask & 0xF000 == _POWERLINE_MASKS:
+        return False
+    if not supports_interface_objects(mask):
+        resources = mask_resources(master, mask_id)
+        if (
+            resources is None
+            or resources.location(ResourceName.MAX_APDU_LENGTH) is None
+        ):
+            return False
+    return mask not in _SHORT_MEMORY_MASKS
+
+
+# Devices that may take the access key with its octets in reverse order: the manufacturer of
+# their application and their mask version.
+_SWAPPED_ACCESS_KEY = ("M-0001", "MV-07B0")
+
+
+def swapped_access_key(application: Application) -> bool:
+    """Whether a device of ``application`` may take the access key with its octets in reverse
+    order (see :meth:`.programmer.DeviceProgrammer.authorize_best`)."""
+    from .merge import device_mask_version
+
+    program = getattr(application, "program", None)
+    app_id = getattr(application, "id", "") or getattr(program, "id", "") or ""
+    manufacturer = getattr(application, "manufacturer_id", "") or app_id[:6]
+    if program is None or manufacturer != _SWAPPED_ACCESS_KEY[0]:
+        return False
+    return device_mask_version(application) == _SWAPPED_ACCESS_KEY[1]
+
+
 def _application_id(application: Application) -> bytes:
-    """Assemble the 5 octet application id (manufacturer, type, version); the manufacturer of an
-    application another manufacturer sells is the original one (see ``program_manufacturer``)."""
+    """Assemble the 5 octet application id (manufacturer, type, version), with the
+    application's own manufacturer (see ``program_manufacturer``)."""
     from .partial import application_id
 
     return application_id(application, 5)
@@ -861,7 +951,7 @@ class LoadProcedureRunner:
             group_tables=self._writes_group_tables(
                 include_initialized=include_initialized
             ),
-            parameters=self._writes_parameters(include_initialized=include_initialized),
+            parameters=self._writes_parameters(),
         )
         if (
             space is LdCtrlMemAddrSpace.LC_FILTER
@@ -945,6 +1035,8 @@ class LoadProcedureRunner:
                 self._prevalidate(list(control.comparisons))
             elif isinstance(control, ConditionalWrite):
                 self._prevalidate([*control.conditions, control.write])
+            elif isinstance(control, ConditionalRead):
+                self._prevalidate([*control.conditions, control.read])
             elif isinstance(control, FinalPropertyRead):
                 self._prevalidate([control.read])
                 if control.size <= 0 or control.read.count != 1:
@@ -1144,9 +1236,12 @@ class LoadProcedureRunner:
         if self._authorize_levels > 0:
             # Access protection is per connection, so authorize on every open (a
             # Restart drops the connection and the next control reconnects), with the
-            # project's key; a device with no key set grants full access (level 0) for
-            # any key.
-            level = await programmer.authorize(self._access_key)
+            # key that gets the best access: the project's, the free one or, for the
+            # devices that may take it so, the project's with its octets reversed. A device
+            # with no key set grants full access (level 0) for any key.
+            level = await programmer.authorize_best(
+                self._access_key, swapped=swapped_access_key(self.application)
+            )
             if level == 0:
                 logger.debug("authorized with full access (level 0)")
             else:
@@ -1274,19 +1369,19 @@ class LoadProcedureRunner:
         """
         return include_initialized or self.scope is not DownloadScope.PARAMETERS
 
-    def _writes_parameters(self, *, include_initialized: bool = False) -> bool:
+    def _writes_parameters(self) -> bool:
         """Whether writes carry the parameters: memory, an object's relative memory and
         properties.
 
         A download of the group communication alone leaves them as the device holds them:
-        the parameters are applied only for a download that loads them. Inline data of the
-        procedure is written all the same. A write that carries the code seed
-        (``include_initialized``) writes the parameters over it, or the seed's defaults would
-        be written.
+        the parameters are applied only for a download that loads them, and the code
+        segments that hold them are left out with their seed, also where a segment of a
+        memory-mapped mask is allocated again (its seed is written for the group tables
+        only; a product procedure that applies to partial downloads too, allocating the
+        parameters' segment again, M-0234 on MV-0705). Inline data of the procedure is
+        written all the same.
         """
-        return (
-            include_initialized or self.scope is not DownloadScope.GROUP_COMMUNICATION
-        )
+        return self.scope is not DownloadScope.GROUP_COMMUNICATION
 
     def _memory_lsm(self, index: int) -> tuple[int, int | None] | None:
         """Return ``(control_address, status_address)`` for a memory-mapped LSM.
@@ -1454,6 +1549,14 @@ class LoadProcedureRunner:
             self.state_mutated = True
             await self._write_prop(control.write)
             return
+        if isinstance(control, ConditionalRead):
+            for comparison in control.conditions:
+                try:
+                    await self._compare_prop(comparison, literal=True)
+                except CompareMismatch:
+                    return
+            await self._execute(control.read)
+            return
         where = f" [{self._position[0]}/{self._position[1]}]" if self._position else ""
         logger.debug("execute load control: %s%s", type(control).__name__, where)
         if isinstance(control, LdCtrlDeclarePropDesc):
@@ -1574,7 +1677,7 @@ class LoadProcedureRunner:
         if isinstance(control, LdCtrlCompareRelMem):
             index = await self._resolve_index(control)
             programmer = await self._bus()
-            base = await programmer.read_table_reference(index)
+            base = await programmer.read_relative_base(index)
             await self._polled_compare(
                 control,
                 lambda: self._compare_mem(
@@ -1588,11 +1691,8 @@ class LoadProcedureRunner:
             # Read-back into the image (see LoadImageMem); it does not write.
             index = await self._resolve_index(control)
             programmer = await self._bus()
-            base = await programmer.read_table_reference(index)
-            self._capture_memory(
-                index,
-                control.offset,
-                await programmer.read_memory(base + control.offset, control.size),
+            await self._load_image_rel_mem(
+                control, index, await programmer.read_relative_base(index)
             )
             return
         if isinstance(control, LdCtrlWriteProp):
@@ -1794,7 +1894,7 @@ class LoadProcedureRunner:
         """
         index = await self._resolve_index(control)
         programmer = await self._bus()
-        base = await programmer.read_table_reference(index)
+        base = await programmer.read_relative_base(index)
         logger.debug(
             "write_rel_mem: obj-index=%d table-base=%#06x offset=%#06x size=%d",
             index,
@@ -1823,6 +1923,17 @@ class LoadProcedureRunner:
                     base + run_offset, data, verify=control.verify
                 )
                 run_done(len(data))
+
+    async def _load_image_rel_mem(
+        self, control: LdCtrlLoadImageRelMem, index: int, base: int
+    ) -> None:
+        """Read the relative memory of object ``index`` at ``base`` into the image."""
+        programmer = await self._bus()
+        self._capture_memory(
+            index,
+            control.offset,
+            await programmer.read_memory(base + control.offset, control.size),
+        )
 
     @contextlib.contextmanager
     def _reporting_memory(
@@ -1922,9 +2033,7 @@ class LoadProcedureRunner:
                 control.offset,
                 control.size,
                 include_initialized=self._writes_seed(),
-                parameters=self._writes_parameters(
-                    include_initialized=self._writes_seed()
-                ),
+                parameters=self._writes_parameters(),
             )
             return self._overlay_memory_capture(
                 index, control.offset, control.size, runs
@@ -1983,7 +2092,7 @@ class LoadProcedureRunner:
             group_tables=self._writes_group_tables(
                 include_initialized=self._writes_seed()
             ),
-            parameters=self._writes_parameters(include_initialized=self._writes_seed()),
+            parameters=self._writes_parameters(),
         )
         return self._overlay_memory_capture(index, control.offset, control.size, runs)
 
@@ -3477,6 +3586,14 @@ class LoadProcedureRunner:
                     return
             await self._preflight_control(control.write, segments, properties)
             return
+        if isinstance(control, ConditionalRead):
+            for comparison in control.conditions:
+                try:
+                    await self._compare_prop(comparison, literal=True)
+                except CompareMismatch:
+                    return
+            await self._preflight_control(control.read, segments, properties)
+            return
         if isinstance(control, LdCtrlConnect):
             await self._bus()
             return
@@ -3516,11 +3633,11 @@ class LoadProcedureRunner:
             return
         if isinstance(control, LdCtrlWriteRelMem):
             index = await self._resolve_index(control)
-            programmer = await self._bus()
-            base = await programmer.read_table_reference(index)
+            base = await self._preview_base(index)
             await self._diff_masked_rel(base, control, segments, index=index)
-            start = base + control.offset
-            self._preview_memory.append((False, start, start + control.size))
+            if base is not None:
+                start = base + control.offset
+                self._preview_memory.append((False, start, start + control.size))
             return
         if isinstance(control, LdCtrlAbsSegment):
             # An allocation whose range the image covers is an image backed write;
@@ -3582,8 +3699,15 @@ class LoadProcedureRunner:
             return
         if isinstance(control, LdCtrlCompareRelMem):
             index = await self._resolve_index(control)
-            programmer = await self._bus()
-            base = await programmer.read_table_reference(index)
+            base = await self._preview_base(index)
+            if base is None:
+                logger.info(
+                    "preflight: %s compares memory of object %s the download allocates "
+                    "first; not checked",
+                    self._target(),
+                    self._object_label(index),
+                )
+                return
             if self._preview_wrote_memory(base + control.offset, control.size):
                 return
             await self._polled_compare(
@@ -3623,8 +3747,15 @@ class LoadProcedureRunner:
         if isinstance(control, LdCtrlLoadImageProp):
             await self._load_image_prop(control)
             return
-        if isinstance(control, (LdCtrlLoadImageMem, LdCtrlLoadImageRelMem)):
+        if isinstance(control, LdCtrlLoadImageMem):
             await self._execute(control)
+            return
+        if isinstance(control, LdCtrlLoadImageRelMem):
+            index = await self._resolve_index(control)
+            base = await self._preview_base(index)
+            # Without a segment there is nothing loaded to read.
+            if base is not None:
+                await self._load_image_rel_mem(control, index, base)
             return
         # Anything left is either a control with no write to preview (fine) or a
         # step this engine does not implement. Do not fail the read-only preview,
@@ -3778,9 +3909,24 @@ class LoadProcedureRunner:
                 )
             )
 
+    async def _preview_base(self, index: int) -> int | None:
+        """The base of object ``index``'s memory segment as the device holds it now, ``None``
+        when it holds none (see :meth:`DeviceProgrammer.read_table_reference`): the download
+        allocates the segment before it writes there."""
+        programmer = await self._bus()
+        try:
+            return await programmer.read_table_reference(index)
+        except SegmentNotAllocated as error:
+            logger.info(
+                "preflight: %s %s; compared with an empty segment",
+                self._target(),
+                error,
+            )
+            return None
+
     async def _diff_masked_rel(
         self,
-        base: int,
+        base: int | None,
         control: LdCtrlWriteRelMem,
         segments: list[SegmentDiff],
         *,
@@ -3794,7 +3940,9 @@ class LoadProcedureRunner:
         here either.
 
         The download allocates the segment anew, so the device's current one may be
-        smaller than the planned data: it is read as far as the device answers.
+        smaller than the planned data: it is read as far as the device answers. A device
+        without a segment there (``base`` ``None``) holds nothing of it: each run is
+        compared with no octets, at its relative address.
         """
         runs = self._memory_write_runs(control, index=index)
         if not runs:
@@ -3805,15 +3953,19 @@ class LoadProcedureRunner:
             in GROUP_COMMUNICATION_OBJECTS
         )
         for run_offset, planned in runs:
-            current = await programmer.read_memory_until_refused(
-                base + run_offset, len(planned)
-            )
-            await self._note_device_written(
-                programmer, base + run_offset, current, bytes(planned)
-            )
+            if base is None:
+                address, current = run_offset, b""
+            else:
+                address = base + run_offset
+                current = await programmer.read_memory_until_refused(
+                    address, len(planned)
+                )
+                await self._note_device_written(
+                    programmer, address, current, bytes(planned)
+                )
             segments.append(
                 SegmentDiff(
-                    address=base + run_offset,
+                    address=address,
                     current=current,
                     planned=bytes(planned),
                     table_bytes=frozenset(range(len(planned)))

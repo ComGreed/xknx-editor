@@ -19,6 +19,7 @@ from xknx.telegram import GroupAddress, IndividualAddress
 
 from editor_gui import settings as app_settings
 from editor_gui.plugins.connection import plugin as plugin_module
+from editor_gui.plugins.connection.ip_server import IpServer, IpServerSettings
 from editor_gui.plugins.connection.plugin import ConnectionPlugin, ConnectionState
 from editor_gui.plugins.connection.service import LinkInfo
 from editor_gui.plugins.connection.strings import S
@@ -62,7 +63,9 @@ def short_timeouts(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(usb_tunnel, "LOCAL_MANAGEMENT_TIMEOUT", 0.2)
 
 
-def _data_secure() -> DataSecure:
+def _data_secure(
+    local_address: int | None = None, rf_domain_address: int | None = None
+) -> DataSecure:
     return DataSecure(
         group_key_table={GroupAddress("1/2/3"): bytes(16)},
         individual_address_table={IndividualAddress("1.0.4"): 0},
@@ -98,6 +101,20 @@ def _plugin() -> Any:
     plugin._usb_address_checking = False
     plugin._usb_address_error = None
     plugin._usb_address_free = None
+    plugin._usb_domain_text = ""
+    plugin._usb_domain_busy = False
+    plugin._usb_domain_error = None
+    plugin._usb_local_device = False
+    plugin._ip_settings = IpServerSettings()
+    plugin._ip_server = IpServer()
+    plugin._ip_busy = False
+    plugin._ip_port_text = ""
+    plugin._ip_addresses_text = ""
+    plugin._ip_name_text = ""
+    plugin._ip_draft = None
+    plugin._ip_error = None
+    plugin._usb_local_busy = False
+    plugin._usb_local_error = None
     plugin._controller_ip = "192.168.1.10"
     plugin._multicast_group = "224.0.23.12"
     plugin._connection_type = ConnectionType.TUNNELING_TCP
@@ -128,11 +145,15 @@ def _plugin() -> Any:
         connection=SimpleNamespace(
             use_serial_number=True,
             busmonitor_active=False,
+            busy_operation=None,
             block_bus_writes=False,
             writes_blocked=lambda: False,
+            writes_refused=lambda op: False,
+            local_device=None,
+            local_device_refusal=lambda *addresses, **kwargs: None,
             dispatch_raw_cemi=received.append,
             dispatch_sent_cemi=sent.append,
-            data_secure=lambda: None,
+            data_secure=lambda local_address=None, rf_domain_address=None: None,
             set_connection=lambda xknx, loop: events.append(
                 "connection" if xknx is not None else "no connection"
             ),
@@ -423,6 +444,32 @@ class TestConnecting:
         finally:
             await interface.stop()
 
+    async def test_connected_only_once_the_connection_is_in_place(
+        self, fake_hid: FakeHIDModule, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        plugin = _plugin()
+        plugin._usb_target = UsbTarget.of(_DEVICE)
+        seen: list[tuple[ConnectionState, list[str]]] = []
+        query = ObservableUSBInterfaceThreaded.read_max_apdu_length
+
+        async def slow_query(interface: ObservableUSBInterfaceThreaded) -> int | None:
+            # A slow link: the query takes a while, the connection is not handed out yet.
+            seen.append((plugin._state, list(plugin.test_events)))
+            await asyncio.sleep(0.05)
+            return await query(interface)
+
+        monkeypatch.setattr(
+            ObservableUSBInterfaceThreaded, "read_max_apdu_length", slow_query
+        )
+        plugin._state = ConnectionState.CONNECTING
+        await plugin._connect_async()
+        try:
+            assert seen == [(ConnectionState.CONNECTING, [])]
+            assert plugin._state is ConnectionState.CONNECTED, plugin._error_message
+            assert plugin.test_events == ["connection", "connected"]
+        finally:
+            await plugin._disconnect_async()
+
     async def test_connect_without_bus(self, fake_hid: FakeHIDModule) -> None:
         fake_hid.interface.features[DeviceFeature.BUS_CONNECTION_STATUS] = b"\x00"
         plugin = _plugin()
@@ -508,10 +555,10 @@ class TestInterfaceAddress:
             assert plugin.usb_address_busy
             await asyncio.wrap_future(future)
             assert not plugin.usb_address_busy
-            # the connection was opened again and set it on the interface (Device Object)
+            # the connection was opened again and set it on the interface (Device Object):
+            # only the device address, the subnetwork address 1.0 is the same
             assert _property_writes(fake_hid) == [
                 "f600080134100100",  # PID_COMM_MODE
-                "f600000139100110",  # PID_SUBNET_ADDR
                 "f60000013a10010c",  # PID_DEVICE_ADDR
             ]
             assert plugin._state is ConnectionState.CONNECTED
@@ -546,13 +593,14 @@ class TestInterfaceAddress:
             coro.close(),
         )
         # an interface in Security Mode: access denied
-        fake_hid.interface.refused_writes[(0, 57)] = 0x0B
+        fake_hid.interface.refused_writes[(0, 58)] = 0x0B
         try:
             with pytest.raises(ConnectionError, match="could not be set"):
                 await asyncio.wrap_future(plugin.set_usb_interface_address("1.0.12"))
             assert not plugin.usb_address_busy
             assert (
-                "Writing property PID_SUBNET_ADDR failed" in plugin._usb_address_error
+                "Writing property PID_DEVICE_ADDR failed: CEMI_ERROR_ACCESS_DENIED"
+                in plugin._usb_address_error
             )
             # connected again with the address as it was
             assert reopened == ["_reopen"]
@@ -564,6 +612,11 @@ class TestInterfaceAddress:
         plugin = _plugin()
         with pytest.raises(ValueError, match="not an individual address"):
             plugin.set_usb_interface_address("1.0")
+        # refused by the interface as well, but only after the connection was opened again
+        with pytest.raises(ValueError, match=r"^1\.1\.0 is the address of a coupler"):
+            plugin.set_usb_interface_address("1.1.0")
+        with pytest.raises(ValueError, match=r"^15\.15\.255 is the default individual"):
+            plugin.set_usb_interface_address("15.15.255")
         with pytest.raises(ValueError, match="Not connected through a USB interface"):
             plugin.set_usb_interface_address("1.0.12")
         plugin = await _connected(fake_hid)
@@ -871,12 +924,18 @@ async def test_search_offers_any_interface_of_a_knx_usb_vendor(
         device(b"weinzierl-unlisted", 0x0E77, 0x4711),
         device(b"insta-known", 0x135E, 0x0020),
         device(b"other-vendor", 0x1234, 0x0001),
+        device(b"video-star-known", 0x36CE, 0x0001),
+        device(b"legrand-known", 0x36CE, 0x0002),
+        device(b"video-star-unlisted", 0x36CE, 0x0009),
     ]
     # the known ones first, each once; another vendor's HID device is no interface
     assert [d.path for d in await search_usb_interfaces()] == [
         b"usb-path-1",
         b"insta-known",
+        b"video-star-known",
+        b"legrand-known",
         b"weinzierl-unlisted",
+        b"video-star-unlisted",
     ]
 
 
@@ -991,7 +1050,9 @@ class TestConnectionTypeSetting:
     def _setting(plugin: Any) -> Any:
         plugin._connection_type = ConnectionType.TUNNELING
         plugin._api = SimpleNamespace(
-            connection=SimpleNamespace(use_serial_number=True)
+            connection=SimpleNamespace(
+                use_serial_number=True, busmonitor_active=False, busy_operation=None
+            )
         )
         saved: list[bool] = []
         plugin._save_current_settings = lambda: saved.append(True)
@@ -1035,9 +1096,15 @@ class TestConnectionTypeSetting:
         assert "usb" not in dict(setting.choices())
         setting.set("usb")
         assert plugin._usb_target is None
-        # another IP type applies on the next connect, as before
+        # another IP type: the open gateway connection opens anew with it
+        opened: list[str] = []
+        plugin._run_async = lambda coro: (
+            opened.append(coro.cr_code.co_name),
+            coro.close(),
+        )
         setting.set("routing")
         assert plugin._connection_type is ConnectionType.ROUTING
+        assert opened == ["_reopen"]
 
     def test_the_usb_interface_setting(self) -> None:
         plugin = _plugin()

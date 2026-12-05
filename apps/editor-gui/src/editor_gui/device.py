@@ -345,6 +345,11 @@ class Device:
     project_code_page: Callable[[], str | None] | None = field(
         default=None, repr=False, compare=False, init=False
     )
+    # Told each time the device's evaluated parameters are used, so those of a device outside
+    # the selection are released once unused (see ProjectService.release_unused_dynamic_ui).
+    dynamic_ui_used: Callable[[Device], None] | None = field(
+        default=None, repr=False, compare=False, init=False
+    )
     # UI frozen while a script changes this device's parameters on the script worker.
     _script_ui: list[UiNode] | None = field(
         default=None, repr=False, compare=False, init=False
@@ -413,8 +418,7 @@ class Device:
         ):
             from xknxeditor.prod.parser_v2.dynamic import DynamicUI as _DynamicUI
 
-            # Program and tree as one pair: an unused application may have been reloaded.
-            program, tree_builder = self.app.resolved()
+            program, tree_builder, program_pin = self.app.resolved(pin=True)
             # The stored values are what the device's evaluation left (it is built again after
             # each edit and after a release): an Assign target set directly keeps its value,
             # unless the device is calculated anew (see calculate_anew).
@@ -425,6 +429,7 @@ class Device:
                 com_object_instance_refs=self.com_object_instance_refs or None,
                 tree_builder=tree_builder,
                 keep_assigned=True,
+                program_pin=program_pin,
             )
         if self._dynamic_ui is not None and self.project_code_page is not None:
             # Read every time: the project's code page can change (and be undone) any time.
@@ -443,7 +448,11 @@ class Device:
                 self._touched()
             if self.calculated_anew is not None:
                 self.calculated_anew(self, changes, before)
-        return self._dynamic_ui
+        # Read once: the UI thread may release it at any time (release_unused_dynamic_ui).
+        dynamic_ui = self._dynamic_ui
+        if dynamic_ui is not None and self.dynamic_ui_used is not None:
+            self.dynamic_ui_used(self)
+        return dynamic_ui
 
     def release_dynamic_ui(self) -> None:
         """Drop the heavy DynamicUI evaluator to free memory, keeping the lightweight cached views.
@@ -455,7 +464,7 @@ class Device:
     def _create_com_objects_from_app(self) -> list[ComObject]:
         if self._dynamic_ui is None:
             return []
-        from editor_gui.dpt import DPT_UNKNOWN, lookup_or_make_dpt
+        from editor_gui.dpt import lookup_or_make_dpt, primary_dpt
 
         ui_cos = _collect_ui_com_objects(self._dynamic_ui.ui())
         # An imported device carries the exact set of com objects it instantiated
@@ -483,7 +492,7 @@ class Device:
                 if key not in seen:
                     seen.add(key)
                     unique_supported.append(dpt)
-            primary = unique_supported[0] if unique_supported else DPT_UNKNOWN
+            primary = primary_dpt(unique_supported)
             result.append(
                 ComObject(
                     id=ui_co.ref_id,

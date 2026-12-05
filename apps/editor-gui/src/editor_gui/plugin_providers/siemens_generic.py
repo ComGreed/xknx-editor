@@ -32,6 +32,12 @@ from xknxeditor.vendor.siemens_generic.configuration import (
     write_values,
 )
 from xknxeditor.vendor.siemens_generic.presentation import value_format
+from xknxeditor.vendor.siemens_generic.recover import (
+    DeviceImage,
+    MemoryReader,
+    decode_device,
+    read_device_image,
+)
 from xknxeditor.vendor.siemens_generic.view import same_application
 
 from . import NativeConfiguration, NativeObject, PluginCapabilities
@@ -48,16 +54,24 @@ def sources(device: Device) -> Sources:
     extension = device.app.program.static.extension
     baggage_ids = tuple(b.ref_id for b in extension.baggage) if extension else ()
     try:
+        # The XML baggage with its content; the others (the plug-in's setup, which names
+        # its version) by their id alone.
         payloads = tuple(
-            (ref, device.plugin_baggage(ref))
+            (
+                ref,
+                device.plugin_baggage(ref)
+                if ref.lower().endswith((".xml", ".2exml"))
+                else None,
+            )
             for ref in baggage_ids
-            if ref.lower().endswith((".xml", ".2exml"))
         )
     except (OSError, ArchiveError, zipfile.BadZipFile) as exc:
         raise ValueError("Siemens application description is unavailable") from exc
     found = _sources(payloads)
+    # The description names the application by its manufacturer, number and version: an
+    # OEM's application ("..._A-9822-02-DAD4-O0001") by the OEM, whose own it is.
     identity = re.fullmatch(
-        r"M-([0-9A-F]{4})_A-([0-9A-F]{4})-([0-9A-F]{2})-[0-9A-F]{4}",
+        r"M-([0-9A-F]{4})_A-([0-9A-F]{4})-([0-9A-F]{2})-[0-9A-F]{4}(?:-O[0-9A-F]{4})?",
         device.app.id,
         re.IGNORECASE,
     )
@@ -113,6 +127,8 @@ class SiemensGenericProvider:
     id = "siemens-generic"
     blob_name = "BLOB_STRING"
     parameter_prefix = "siemens-generic:"
+    # The configuration holds no object flags: a device read sets them from its tables.
+    keeps_object_flags = False
 
     def capabilities(self, device: Device) -> PluginCapabilities:
         try:
@@ -456,6 +472,40 @@ class SiemensGenericProvider:
             }
 
         return replace(prepared, completion=completion)
+
+    async def read_device(
+        self, programmer: MemoryReader, device: Device
+    ) -> DeviceImage:
+        """The parameter memory a device of ``device``'s product holds (see
+        :func:`xknxeditor.vendor.siemens_generic.recover.read_device_image`)."""
+        return await read_device_image(programmer, sources(device).description)
+
+    def recover(self, device: Device, image: object) -> NativeConfiguration:
+        """The configuration a device read off the bus (``image``, see
+        :meth:`read_device`) was downloaded with, for ``device`` (of the same product):
+        the product's default configuration with the values the memory holds."""
+        if not isinstance(image, DeviceImage):
+            raise ValueError("No Siemens configuration was read off the device")
+        description = sources(device).description
+        data = decode_device(
+            description,
+            default_config(description, _globals(device)),
+            image,
+            _globals(device),
+        )
+        return self._state(device, data)
+
+    def slot_references(self, device: Device) -> dict[int, str]:
+        """The group object reference of each group object number, as the device's
+        configuration places its objects (an association names the number)."""
+        assert device.app is not None
+        catalog = ApplicationIndexer(device.app.program)
+        return {
+            catalog.com_objects[catalog.com_object_refs[o.reference].ref_id].number: (
+                o.reference
+            )
+            for o in self.read(device).objects
+        }
 
 
 PROVIDER = SiemensGenericProvider()

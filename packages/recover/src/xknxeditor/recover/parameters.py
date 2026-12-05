@@ -23,13 +23,14 @@ from __future__ import annotations
 import contextlib
 import threading
 from collections import Counter, OrderedDict
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import Enum
-from functools import partial
+from functools import lru_cache, partial
 from itertools import count
 from typing import TYPE_CHECKING, NamedTuple, cast
 
+from xknxeditor.prod.gc_pause import gc_paused
 from xknxeditor.prod.parser_v2.allocator import AllocatorOverflow
 from xknxeditor.prod.script.errors import ScriptAborted
 from xknxeditor.prod.script.sandbox import AbortToken
@@ -41,7 +42,7 @@ if TYPE_CHECKING:
     from xknxeditor.download.image import PropertyTarget
     from xknxeditor.prod import Application, MasterData
     from xknxeditor.prod.parser_v2.application_indexer import ApplicationIndexer
-    from xknxeditor.prod.parser_v2.context import Gate
+    from xknxeditor.prod.parser_v2.context import EvalMemo, Gate
     from xknxeditor.prod.parser_v2.dynamic import DynamicUI
     from xknxeditor.prod.parser_v2.encode import PropertyLayout, TypedPropertyKey
     from xknxeditor.prod.parser_v2.ui import UiNode, UiParameter
@@ -122,11 +123,17 @@ _REFINE_TRIES = 12
 _REFINE_DEPTH = 3
 _PAIR_TRIES = 64
 _PAIR_ROUNDS = 2
+# Values tried inside the module instances corrections of the fixed values make, all of them
+# together (see _refine_fixed).
+_SETTLE_TRIES = 64
 # Values that fit worse whose own corrections are searched when no value fits better (each the
 # start of a search of its own).
 _DEEP_STARTS = 2
 # The corrections a deeper search makes from its start at most.
 _DEEP_ROUNDS = 1
+# The results of a deeper search taken at most (the corrections go on from each, and the
+# deeper search after the last is left out).
+_DEEP_TAKEN = 2
 # A linked group object a result does not show weighs as many differing bytes.
 _OBJECT_WEIGHT = 3
 # How many times the corrections, the values tried for one and the deeper starts each effort
@@ -204,6 +211,8 @@ class _SearchCache:
     MEMORY_TRIALS = 96
     # UIs whose group objects are kept at most (see objects_of).
     OBJECTS = 16
+    # Readings of written over union members kept at most (see written_over).
+    WRITTEN_OVER = 256
 
     def __init__(
         self,
@@ -244,6 +253,12 @@ class _SearchCache:
         # The code segments the group communication tables are in (``None``: not resolved
         # yet).
         self.table_segments: frozenset[str] | None = None
+        # The absolute code segments outside the user memory (``None``: not resolved yet), and
+        # the octets of them the download of each of the last UIs writes (see written_octets).
+        self.absolute: frozenset[str] | None = None
+        self.octets: OrderedDict[int, tuple[DynamicUI, dict[str, bytes]]] = (
+            OrderedDict()
+        )
         # The UIs values of module instances' settings were tried in for the memory (see
         # _infer_from_memory), by the values they were tried with (see
         # _InstanceValues.kept_key): an inference after another (a correction tried) tries
@@ -253,6 +268,15 @@ class _SearchCache:
         self.objects: OrderedDict[int, tuple[list[UiNode], list[tuple[int, str]]]] = (
             OrderedDict()
         )
+        # The values of union members read as written over (see _written_over_values), by
+        # how the UI they were read in was seeded and the values and the unknown parameters
+        # they were read with: a decode reads them again for the same values (the last ones).
+        self.written_over: OrderedDict[tuple[object, ...], _ValueMap] = OrderedDict()
+        # What the nodes of the UIs the search seeds gave (see EvalMemo): most of a UI is
+        # evaluated as in another the search seeded with nearly the same values.
+        from xknxeditor.prod.parser_v2.context import EvalMemo
+
+        self.eval_memo = EvalMemo()
 
     def objects_of(self, nodes: list[UiNode]) -> list[tuple[int, str]]:
         """The number and the size of each group object the evaluated UI ``nodes`` (a UI's
@@ -298,6 +322,32 @@ class _SearchCache:
                 if table is not None and table.code_segment is not None
             )
         return segment_id in self.table_segments
+
+    def absolute_segments(self) -> frozenset[str]:
+        """The absolute code segments of the application outside the user memory."""
+        if self.absolute is None:
+            code = self.application.program.static.code
+            self.absolute = frozenset(
+                segment.id
+                for segment in (code.absolute_segment if code is not None else ())
+                if not segment.user_memory
+            )
+        return self.absolute
+
+    def written_octets(self, ui: DynamicUI) -> dict[str, bytes]:
+        """The octets of each absolute code segment a full download of ``ui`` writes (see
+        :func:`~xknxeditor.download.image.written_octets`), by the UI itself (kept with its
+        entry, so no other object has its id meanwhile)."""
+        entry = self.octets.get(id(ui))
+        if entry is None or entry[0] is not ui:
+            from xknxeditor.download.image import written_octets
+
+            entry = (ui, written_octets(self.application, ui))
+            self.octets[id(ui)] = entry
+            if len(self.octets) > self.UIS:
+                self.octets.popitem(last=False)
+        self.octets.move_to_end(id(ui))
+        return entry[1]
 
     def table_bits(self, ui: DynamicUI) -> dict[_Cell, int]:
         """The bits of the bytes of the code segments that the group communication tables
@@ -481,9 +531,17 @@ def _seeded(
         project_code_page,
         module_instances=module_instances,
         evaluated=True,
+        eval_memo=cache.eval_memo,
     )
     cache.put(cache.uis, key, ui, cache.UIS)
     return ui
+
+
+def _eval_memo(application: Application) -> EvalMemo | None:
+    """What the nodes gave in the evaluations of the search of ``application`` running in
+    this thread (see :class:`~xknxeditor.prod.parser_v2.context.EvalMemo`), if any."""
+    cache = _search_cache(application)
+    return cache.eval_memo if cache is not None else None
 
 
 def _seeded_for_lookups(
@@ -495,11 +553,14 @@ def _seeded_for_lookups(
     out within a search)."""
     from .recover import seed_dynamic_ui
 
-    first = seed_dynamic_ui(application, values, project_code_page, evaluated=True)
+    cache = _search_cache(application)
+    memo = cache.eval_memo if cache is not None else None
+    first = seed_dynamic_ui(
+        application, values, project_code_page, evaluated=True, eval_memo=memo
+    )
     if first is None or not first.evaluated:
         return first, None
     instances = first.get_module_instances()
-    cache = _search_cache(application)
     if cache is not None:
         cache.put(
             cache.uis,
@@ -511,7 +572,11 @@ def _seeded_for_lookups(
         # Without module instances the seeding is the first build itself.
         return first, first
     plain = seed_dynamic_ui(
-        application, values, project_code_page, module_instances=instances
+        application,
+        values,
+        project_code_page,
+        module_instances=instances,
+        eval_memo=memo,
     )
     return plain, first
 
@@ -615,48 +680,52 @@ def recover_parameters(
     _SEARCH.cache = _SearchCache(
         application, master, factory_image, editable_parameter_refs
     )
-    try:
-        start: Mapping[str, str] = {}
-        if parameter_candidates:
-            trials: list[tuple[RecoveredParameters, Mapping[str, str]]] = []
-            for candidate in (dict[str, str](), *parameter_candidates):
-                trial = _search(
-                    application,
-                    parameter_segments,
-                    property_values,
-                    project_code_page,
-                    linked_objects,
-                    object_sizes,
-                    RecoveryEffort.FAST,
-                    cancel,
-                    candidate,
+    # The search makes millions of objects that live a short while and next to no reference
+    # cycles: a collection while it runs looks at the objects of the application and of the
+    # search's caches again and again for next to nothing.
+    with gc_paused():
+        try:
+            start: Mapping[str, str] = {}
+            if parameter_candidates:
+                trials: list[tuple[RecoveredParameters, Mapping[str, str]]] = []
+                for candidate in (dict[str, str](), *parameter_candidates):
+                    trial = _search(
+                        application,
+                        parameter_segments,
+                        property_values,
+                        project_code_page,
+                        linked_objects,
+                        object_sizes,
+                        RecoveryEffort.FAST,
+                        cancel,
+                        candidate,
+                    )
+                    trials.append((trial, candidate))
+                    if trial.complete or (cancel is not None and cancel()):
+                        return trial
+                best, start = min(
+                    trials,
+                    key=lambda item: (
+                        item[0].differing_objects * _OBJECT_WEIGHT
+                        + item[0].differing_bytes,
+                        len(item[0].unknown),
+                    ),
                 )
-                trials.append((trial, candidate))
-                if trial.complete or (cancel is not None and cancel()):
-                    return trial
-            best, start = min(
-                trials,
-                key=lambda item: (
-                    item[0].differing_objects * _OBJECT_WEIGHT
-                    + item[0].differing_bytes,
-                    len(item[0].unknown),
-                ),
+                if effort is RecoveryEffort.FAST:
+                    return best
+            return _search(
+                application,
+                parameter_segments,
+                property_values,
+                project_code_page,
+                linked_objects,
+                object_sizes,
+                effort,
+                cancel,
+                start,
             )
-            if effort is RecoveryEffort.FAST:
-                return best
-        return _search(
-            application,
-            parameter_segments,
-            property_values,
-            project_code_page,
-            linked_objects,
-            object_sizes,
-            effort,
-            cancel,
-            start,
-        )
-    finally:
-        _SEARCH.cache = previous
+        finally:
+            _SEARCH.cache = previous
 
 
 def _search(
@@ -670,7 +739,48 @@ def _search(
     cancel: Callable[[], bool] | None,
     start: Mapping[str, str] | None = None,
 ) -> RecoveredParameters:
-    """The search of :func:`recover_parameters`."""
+    """The search of :func:`recover_parameters`.
+
+    The selectors further out that hidden settings with a fixed value name behind selectors of
+    their own (see :func:`_nested_from_fixed`) are read in the inference the search starts
+    from, once: what the memory names is read before anything is tried. The corrections after
+    it, each followed by an inference of its own, name only the selectors whose own branches
+    hold such settings: looking further out there would explore the layout of every value
+    tried again. A setting that reading took and that the result hides again keeps the value it
+    had before (see :func:`_unread_hidden`)."""
+    previous = (
+        getattr(_SEARCH, "nested", None),
+        getattr(_SEARCH, "read_further", None),
+    )
+    _SEARCH.nested, _SEARCH.read_further = False, {}
+    try:
+        return _search_once(
+            application,
+            parameter_segments,
+            property_values,
+            project_code_page,
+            linked_objects,
+            object_sizes,
+            effort,
+            cancel,
+            start,
+        )
+    finally:
+        _SEARCH.nested, _SEARCH.read_further = previous
+
+
+def _search_once(
+    application: Application,
+    parameter_segments: Mapping[str, bytes],
+    property_values: Mapping[TypedPropertyKey, bytes] | None,
+    project_code_page: str | None,
+    linked_objects: Collection[int],
+    object_sizes: Mapping[int, str] | None,
+    effort: RecoveryEffort,
+    cancel: Callable[[], bool] | None,
+    start: Mapping[str, str] | None = None,
+) -> RecoveredParameters:
+    """One search of :func:`_search`."""
     ui = application.dynamic_ui()
     if ui is None:
         return RecoveredParameters(values={}, unknown=[])
@@ -678,6 +788,9 @@ def _search(
     sizes = dict(object_sizes or {})
     fixed = _fixed_values(application, ui)
     dead: set[tuple[str, str]] = set()
+    # The inference the search starts from looks further out (see _search).
+    looking = getattr(_SEARCH, "nested", None)
+    _SEARCH.nested = True
     try:
         values, unknown, inferred = _infer_all(
             application,
@@ -707,6 +820,8 @@ def _search(
             )
             inferred = {}
         cancel = _stopped
+    finally:
+        _SEARCH.nested = looking
 
     result = _refine(
         application,
@@ -781,7 +896,85 @@ def _search(
         # The fast search leaves out the search of pairs the other efforts make: with
         # selectors left to try, more effort may find a result that fits.
         result = replace(result, limited=True)
-    return result
+    return _unread_hidden(
+        application,
+        parameter_segments,
+        property_values,
+        project_code_page,
+        linked,
+        sizes,
+        result,
+        cancel,
+    )
+
+
+def _unread_hidden(
+    application: Application,
+    parameter_segments: Mapping[str, bytes],
+    property_values: Mapping[TypedPropertyKey, bytes] | None,
+    project_code_page: str | None,
+    linked: set[int],
+    sizes: Mapping[int, str],
+    result: RecoveredParameters,
+    cancel: Callable[[], bool] | None,
+) -> RecoveredParameters:
+    """``result`` with each setting the inference the search started from took from a selector
+    further out (see :func:`_search`) back at the value it had before, where the result still
+    has the value taken there but hides the setting, and the result writes and shows the same
+    without it: a value nothing shows that explains no byte of the device is no reading."""
+    from xknxeditor.prod.parser_v2.activation import shown_parameters
+
+    read: Mapping[str, tuple[str | None, str]] = (
+        getattr(_SEARCH, "read_further", None) or {}
+    )
+    if not read or (cancel is not None and cancel()):
+        return result
+    values = result.values
+    ui = _seeded(application, values, project_code_page)
+    if ui is None:
+        return result
+    shown = shown_parameters(ui.ui())
+    hidden = [
+        key
+        for key in read
+        if key in values and key not in shown and values[key] == read[key][1]
+    ]
+    if not hidden:
+        return result
+    try:
+        before = _misfit(ui, parameter_segments, linked, sizes, property_values)
+    except AllocatorOverflow:
+        return result
+
+    def without(keys: Collection[str]) -> dict[str, str] | None:
+        """``values`` with ``keys`` back at what they had before, when that writes and shows
+        the same."""
+        restored: dict[str, str] = {}
+        for key, value in values.items():
+            if key not in keys:
+                restored[key] = value
+            elif (earlier := read[key][0]) is not None:
+                restored[key] = earlier
+        trial = _seeded(application, restored, project_code_page)
+        if trial is None:
+            return None
+        try:
+            fit = _misfit(trial, parameter_segments, linked, sizes, property_values)
+        except AllocatorOverflow:
+            return None
+        if fit != before or shown_parameters(trial.ui()).keys() != shown.keys():
+            return None
+        return restored
+
+    restored = without(hidden)
+    if restored is None:
+        # One by one: each that explains nothing goes back.
+        back: list[str] = []
+        for key in hidden:
+            if without([*back, key]) is not None:
+                back.append(key)
+        restored = without(back) if back else None
+    return result if restored is None else replace(result, values=restored)
 
 
 def _pairs_to_try(
@@ -1026,17 +1219,19 @@ def _differing_property_cells(
     """The bytes of the ``properties`` read off the device that ``ui`` does not give back, as
     cells (see :func:`_property_cell`), where a parameter is stored: the bits its active
     parameters write, and the other bits of the byte as the parameters there (no member of a
-    union) write them with their default values. A property holds its parameter's default until a download writes
-    it, so another value there is one a configuration that writes it gave (a setting shown
-    behind a switch the device keeps no copy of). A byte only inactive parameters cover is
-    written with the property's base, zeros (or the factory contents, which the defaults
-    stand for without a factory image): zeros there fit too. Where the search knows the
-    contents the device leaves the factory with (see :meth:`_SearchCache.factory_property`),
-    those fit the bits no active parameter writes as well: a download writes them as the
-    property's base, and a device that was never written holds them. An object addressed by
-    index is one object whatever
-    the occurrence (as :func:`~xknxeditor.prod.parser_v2.encode.property_data` reads it).
-    ``None`` when ``ui`` cannot be encoded."""
+    union) write them with their default values. The bits a parameter covers without writing
+    a value (an inactive one downloaded in the background, or the rest of an active one's
+    byte) a download that writes the property (see :meth:`_SearchCache.unwritten`) writes
+    with the property's base: the contents the device leaves the factory with where the
+    search knows them (see :meth:`_SearchCache.factory_property`), else zeros; only that
+    fits there. A property holds its parameter's default until a download writes it, so
+    another value in the bits nothing covers, or in a property not known to be written, is
+    one a configuration that writes it gave (a setting shown behind a switch the device
+    keeps no copy of); the factory contents fit there as well (a device that was never
+    written holds them), and zeros where a parameter covers the byte. An object addressed by
+    index is one object whatever the occurrence (as
+    :func:`~xknxeditor.prod.parser_v2.encode.property_data` reads it). ``None`` when ``ui``
+    cannot be encoded."""
     from xknxeditor.prod.errors import EncodingError
 
     try:
@@ -1059,32 +1254,52 @@ def _differing_property_cells(
         mine = written.get(key)
         default = layout.defaults.get(key)
         factory = cache.factory_property(key) if cache is not None else None
+        # The download writes the base only where it is known to write the property: one no
+        # load control writes keeps the device's own value (see _unwritten_property_cells),
+        # and without a procedure that resolves, either may be.
+        writes_base = (
+            cache is not None and not cache.unwritten(ui, key) and cache.resolves
+        )
         for offset in stored:
             if offset >= len(device):
                 continue
             held = device[offset]
             ours = 0
-            base = False
+            covered = 0
             if mine is not None and offset < len(mine.mask):
                 ours = mine.mask[offset]
                 if (mine.data[offset] ^ held) & ours:
                     differing.add(_property_cell(key, offset))
                     continue
-                # Covered (by an inactive parameter downloaded in the background, or beside
-                # an active one), the download writes the base where no value is.
-                base = mine.covered[offset] != 0
-            # The bits no active parameter writes: the default, unless a configuration wrote
-            # another value.
+                if offset < len(mine.covered):
+                    covered = mine.covered[offset]
+            # Covered (by an inactive parameter downloaded in the background, or beside an
+            # active one), the download writes the property's base where no value is: the
+            # factory contents, else zeros.
+            base = covered & ~ours if writes_base else 0
+            if base:
+                bits = (
+                    factory[offset]
+                    if factory is not None and offset < len(factory)
+                    else 0
+                )
+                if (bits ^ held) & base:
+                    differing.add(_property_cell(key, offset))
+                    continue
+            # The bits no active parameter writes otherwise: the default, unless a
+            # configuration wrote another value, or the factory contents.
             if default is None or offset >= len(default.mask):
                 continue
-            rest = default.mask[offset] & ~ours
-            if (
+            rest = default.mask[offset] & ~ours & ~base
+            if not rest or (
                 factory is not None
                 and offset < len(factory)
                 and not (factory[offset] ^ held) & rest
             ):
                 continue
-            if (default.data[offset] ^ held) & rest and not (base and not held & rest):
+            if (default.data[offset] ^ held) & rest and not (
+                covered and not writes_base and not held & rest
+            ):
                 differing.add(_property_cell(key, offset))
     return differing
 
@@ -1124,6 +1339,30 @@ def _unwritten_property_cells(ui: DynamicUI, cells: Collection[_Cell]) -> set[_C
         name for name in names if name in keys and cache.unwritten(ui, keys[name])
     }
     return {cell for cell in cells if cell[0] in unwritten}
+
+
+def _unwritten_memory_cells(ui: DynamicUI, cells: Collection[_Cell]) -> set[_Cell]:
+    """Of ``cells``, the bytes of absolute code segments a full download of ``ui`` writes
+    nothing into (see :meth:`_SearchCache.written_octets`): no active setting is stored
+    there, and the download writes neither the segment's data (none in the segment of a
+    group object table) nor a group table there. The device keeps what an earlier download
+    left there, so they only tell apart results that fit the device alike otherwise. None
+    outside a search."""
+    cache: _SearchCache | None = getattr(_SEARCH, "cache", None)
+    if cache is None:
+        return set()
+    absolute = cache.absolute_segments()
+    candidates = [cell for cell in cells if cell[0] in absolute]
+    if not candidates:
+        return set()
+    written = cache.written_octets(ui)
+    return {
+        cell
+        for cell in candidates
+        if cell[0] in written
+        and cell[1] < len(written[cell[0]])
+        and not written[cell[0]][cell[1]]
+    }
 
 
 def _nothing_differs(score: _Score) -> bool:
@@ -1350,7 +1589,11 @@ def _alike_for_reads(
     from .recover import seed_dynamic_ui
 
     trial = seed_dynamic_ui(
-        application, {**values, ref_id: value}, project_code_page, evaluated=True
+        application,
+        {**values, ref_id: value},
+        project_code_page,
+        evaluated=True,
+        eval_memo=_eval_memo(application),
     )
     if trial is None:
         return False
@@ -1563,7 +1806,8 @@ def _refine(
     When no value fits better, the corrections behind the values that fit worse are searched,
     those that fit best first (``_DEEP_STARTS`` of them, ``scale`` times): a channel selector whose
     right value fits worse until the channel's own selectors are corrected as well. One that ends
-    better than the result is taken, and the search goes on from there.
+    better than the result is taken, and the search goes on from there (``_DEEP_TAKEN`` times,
+    ``scale`` times).
     The values the inference found to show nothing (``dead``) are not tried again behind them.
     When ``cancel`` returns true the search stops with the result so far."""
     ui = _seeded(application, values, project_code_page)
@@ -1597,6 +1841,7 @@ def _refine(
     rounds = None if scale is None else _REFINE_ROUNDS * scale
     starts = None if scale is None else _DEEP_STARTS * scale
     deep_rounds = None if scale is None else _DEEP_ROUNDS * scale
+    taken = None if scale is None else _DEEP_TAKEN * scale
 
     def descend(
         state: _State,
@@ -1715,6 +1960,10 @@ def _refine(
             for entry in worse
             if not _calculated_from_reads(entry[2][4], entry[1])
         ]
+        if worse and taken == 0:
+            # The deeper searches behind the result are left to more effort.
+            limited = True
+            break
         for n, (_score, gate, start) in enumerate(worse):
             if starts is not None and n == starts:
                 limited = True
@@ -1729,6 +1978,8 @@ def _refine(
         if better is None or stopped:
             limited = limited or stopped
             break
+        if taken is not None:
+            taken -= 1
     return finish(state[0], state[4], state[1], state[2], limited=limited)
 
 
@@ -1748,13 +1999,16 @@ def _misfit(
         return None
     if differing:
         differing = _compared(seeded, differing)
-    unwritten: set[_Cell] = set()
+    # Bytes no download writes are kept with the others, so the search tries the selectors
+    # behind them too.
+    unwritten = (
+        _unwritten_memory_cells(seeded, differing) if differing else set[_Cell]()
+    )
     if properties:
         in_properties = _differing_property_cells(seeded, properties)
         if in_properties is None:
             return None
-        # Kept with the others, so the search tries the selectors behind them too.
-        unwritten = _unwritten_property_cells(seeded, in_properties)
+        unwritten |= _unwritten_property_cells(seeded, in_properties)
         differing |= in_properties
     objects: set[int] = _shown_objects(seeded) if linked or sizes else set()
     matching = _shown_objects(seeded, sizes) if sizes else objects
@@ -1764,7 +2018,7 @@ def _misfit(
     # channel whose linked objects show is on, however many objects it shows without a link.
     # The differing bytes count next: a channel whose settings the memory holds is on, however
     # many objects it shows without a link. Those only tell apart results alike otherwise, after
-    # the bytes of properties no download writes.
+    # the bytes of properties and memory no download writes.
     contradicted = len((linked - objects) | conflicts)
     contradiction = _OBJECT_WEIGHT * contradicted + len(differing) - len(unwritten)
     unlinked = len(objects - linked) if linked else 0
@@ -2124,12 +2378,14 @@ def _written_over_in_part(ui: DynamicUI, ref_id: str, actives: Collection[str]) 
 
 
 def _gates_and_sources(ui: DynamicUI, ref_id: str) -> set[str]:
-    """The selectors on the way to the param-ref ``ref_id`` (see :func:`_gates_of`), and the
-    param-refs their Assigns copy them from: a module placed behind a hidden copy of a shown
-    setting is shown by that setting."""
+    """The selectors on the way to the param-ref ``ref_id`` (see :func:`_gates_of`), the
+    param-refs their Assigns copy them from and those a parameter calculation computes them
+    from: a module placed behind a hidden copy of a shown setting is shown by that setting, a
+    setting behind a hidden selector calculated from a switch by that switch."""
     gates = _gates_of(ui, ref_id)
     sources = {ui.assigned_source(gate) for gate in gates}
-    return gates | {source for source in sources if source is not None}
+    inputs = {ref for gate in gates for ref in _calculation_inputs(ui, gate)}
+    return gates | inputs | {source for source in sources if source is not None}
 
 
 def _refine_pairs(
@@ -2199,9 +2455,11 @@ def _refine_pairs(
             for gate, value in _refinement_trials(
                 ui, current[1], _contradicting_objects(ui, linked, sizes), cancel
             ):
+                # Before the filter too: it builds a configuration for each value it leaves
+                # out.
+                _check(cancel)
                 if _calculated_from_reads(ui, gate) and not alike(gate, value):
                     continue
-                _check(cancel)
                 if evaluated == budget:
                     limited = True
                     return finish()
@@ -2477,6 +2735,8 @@ def _refine_fixed(
     limited = recovered.limited
     budget = None if scale is None else _PAIR_TRIES * scale
     rounds = count() if scale is None else range(_PAIR_ROUNDS * scale)
+    # The values the corrections inside new module instances (see settle) try, all together.
+    settle_left = None if scale is None else _SETTLE_TRIES * scale
     # Settings of several selectors can share a byte (the bits of two hidden settings with a
     # fixed value each): a value that corrects the bits of one leaves the byte differing until
     # the other is corrected too. Of two results that differ in as many bytes, the one that
@@ -2489,6 +2749,7 @@ def _refine_fixed(
         fit_now: tuple[_Score, set[_Cell], set[int]],
     ) -> (
         tuple[
+            _ValueMap,
             dict[str, str],
             list[str],
             DynamicUI,
@@ -2498,9 +2759,10 @@ def _refine_fixed(
         | None
     ):
         """The values decoded with ``chosen`` and the fixed values kept, when they fit better
-        than the result so far (``now``, as far from the device as ``fit_now``): the values,
-        those left unknown, the UI seeded with them, how far it is from the device and the
-        bits it differs in (when as far as the result)."""
+        than the result so far (``now``, as far from the device as ``fit_now``): the settings
+        chosen (``chosen``, with those of module instances it makes, see :func:`settle`), the
+        values, those left unknown, the UI seeded with them, how far it is from the device
+        and the bits it differs in (when as far as the result)."""
         nonlocal bits
         trial_values, trial_unknown = _decode(
             application,
@@ -2514,6 +2776,10 @@ def _refine_fixed(
         seeded = _seeded(application, trial_values, project_code_page)
         assert seeded is not None
         fit = _misfit(seeded, parameter_segments, linked, sizes, property_values)
+        if fit is not None and fit[0] > fit_now[0]:
+            settled = settle(chosen, now, seeded, fit)
+            if settled is not None:
+                chosen, trial_values, trial_unknown, seeded, fit = settled
         if fit is None or fit[0] > fit_now[0]:
             return None
         trial_bits: int | None = None
@@ -2523,7 +2789,81 @@ def _refine_fixed(
             trial_bits = _differing_bits(seeded, parameter_segments, fit[1])
             if trial_bits >= bits:
                 return None
-        return trial_values, trial_unknown, seeded, fit, trial_bits
+        return chosen, trial_values, trial_unknown, seeded, fit, trial_bits
+
+    def settle(
+        chosen: _ValueMap,
+        now: DynamicUI,
+        seeded: DynamicUI,
+        fit: tuple[_Score, set[_Cell], set[int]],
+    ) -> (
+        tuple[
+            _ValueMap,
+            dict[str, str],
+            list[str],
+            DynamicUI,
+            tuple[_Score, set[_Cell], set[int]],
+        ]
+        | None
+    ):
+        """``chosen`` with the selectors of the module instances it makes (``seeded`` has them,
+        ``now`` not) corrected where only their settings differ, while that fits better: a
+        function that adds a channel differs in all of that channel's bytes until the
+        channel's own mode, which the device keeps no copy of, is corrected too. None when
+        it makes no instance, or no correction inside one fits better. Each value tried, with
+        the whole inference behind it, counts against ``settle_left``, shared by every call
+        (``_SETTLE_TRIES`` values, ``scale`` times; ``None``: no limit)."""
+        nonlocal limited, settle_left
+        before = {instance for instance, _ in now.get_module_instances()}
+        found = None
+        for _ in range(_REFINE_ROUNDS):
+            made = {instance for instance, _ in seeded.get_module_instances()} - before
+            cells = seeded.stored_parameter_cells()
+            inside = {
+                cell
+                for cell in fit[1]
+                if (owners := cells.get(cell))
+                and all(_scope_of(owner) in made for owner in owners)
+            }
+            if not inside:
+                break
+            best = None
+            for gate, value in _refinement_trials(seeded, inside, set(), cancel):
+                if _scope_of(gate) not in made:
+                    continue
+                if settle_left == 0:
+                    limited = True
+                    break
+                if settle_left is not None:
+                    settle_left -= 1
+                _check(cancel)
+                # With the settings the inference finds behind the value (the channel's
+                # mode shows settings of its own the device keeps no copy of either).
+                trial = behind({**chosen, gate: value}) or {**chosen, gate: value}
+                trial_values, trial_unknown = _decode(
+                    application,
+                    parameter_segments,
+                    property_values,
+                    project_code_page,
+                    trial,
+                    cancel,
+                    fixed=fixed,
+                )
+                trial_ui = _seeded(application, trial_values, project_code_page)
+                if trial_ui is None:
+                    continue
+                trial_fit = _misfit(
+                    trial_ui, parameter_segments, linked, sizes, property_values
+                )
+                if trial_fit is not None and trial_fit[0] < (best or (fit,))[-1][0]:
+                    best = (trial, trial_values, trial_unknown, trial_ui, trial_fit)
+            if best is None:
+                break
+            chosen, _values, _unknown, seeded, fit = best
+            found = best
+            if _nothing_differs(fit[0]):
+                break
+        return found
 
     def behind(chosen: _ValueMap) -> _ValueMap | None:
         """``chosen`` with the settings the device keeps no copy of that the inference finds
@@ -2572,6 +2912,9 @@ def _refine_fixed(
             # with them.
             for wide in (False, True):
                 for gate, value in trials:
+                    # Before the filter too: it builds a configuration for each value it
+                    # leaves out, and a selector can have many.
+                    _check(cancel)
                     change = joint.get((gate, value))
                     if (
                         change is None
@@ -2581,7 +2924,6 @@ def _refine_fixed(
                         )
                     ):
                         continue
-                    _check(cancel)
                     if evaluated == budget:
                         exhausted = True
                         break
@@ -2596,7 +2938,7 @@ def _refine_fixed(
                     found = better(chosen, ui, current)
                     if found is None:
                         continue
-                    trial_values, trial_unknown, seeded, fit, trial_bits = found
+                    chosen, trial_values, trial_unknown, seeded, fit, trial_bits = found
                     values, unknown, inferred, ui, current = (
                         trial_values,
                         trial_unknown,
@@ -2644,8 +2986,13 @@ def _with_misfit(
     if misfit is None:
         return RecoveredParameters(values=values, unknown=unknown, lossy=lossy)
     _score, differing, wrong = misfit
-    # The bytes of properties no download writes are the device's own: no result has to match.
-    differing = differing - _unwritten_property_cells(seeded, differing)
+    # The bytes of properties and memory no download writes are the device's own: no result
+    # has to match.
+    differing = (
+        differing
+        - _unwritten_property_cells(seeded, differing)
+        - _unwritten_memory_cells(seeded, differing)
+    )
     return RecoveredParameters(
         values=values,
         unknown=unknown,
@@ -2696,12 +3043,17 @@ def _decode(
     # evaluated (which drops the module instances it does not show): a UI of its own then,
     # and one evaluated alike, if there is one, to decode with.
     alike: DynamicUI | None = None
+    # How ``ui`` was seeded: the readings of written over members are kept by it.
+    seeding: tuple[object, ...]
     if not inferred:
         ui = application.dynamic_ui()
+        seeding = ("default",)
     elif fixed is None or fixed:
         ui, alike = _seeded_for_lookups(application, inferred, project_code_page)
+        seeding = ("lookups", frozenset(inferred.items()))
     else:
         ui = _seeded(application, inferred, project_code_page)
+        seeding = ("seeded", frozenset(inferred.items()))
     assert ui is not None
     ui.project_code_page = project_code_page
     if fixed is None:
@@ -2715,11 +3067,14 @@ def _decode(
         if clean != inferred:
             inferred = clean
             ui = _seeded(application, inferred, project_code_page)
+            seeding = ("seeded", frozenset(inferred.items()))
             assert ui is not None
         elif alike is not None:
             ui = alike
+            seeding = ("alike", *seeding[1:])
     elif alike is not None:
         ui = alike
+        seeding = ("alike", *seeding[1:])
     parameter_to_refs = _parameter_to_refs(application)
     values: _ValueMap = {}
     unknown: list[str] = []
@@ -2773,9 +3128,10 @@ def _decode(
                 and _shadowed(ui, ref_id)
             ):
                 read[ref_id] = value
-        written_over = _written_over_values(
+        written_over = _written_over_read(
             application,
             ui,
+            seeding,
             parameter_segments,
             {**inferred, **read},
             unknown,
@@ -2800,12 +3156,12 @@ def _decode(
         values = read
         # With what the calculations make of them too: a parameter shown behind a calculated
         # switch is decoded once the switch has its value.
-        seeded_ui = _seeded(
-            application, calculated({**inferred, **values}), project_code_page
-        )
+        seeding_values = calculated({**inferred, **values})
+        seeded_ui = _seeded(application, seeding_values, project_code_page)
         if seeded_ui is None:
             break
         ui = seeded_ui
+        seeding = ("seeded", frozenset(seeding_values.items()))
 
     # Module-instance parameters: decode against a UI seeded with the just-recovered
     # top-level values so the module instances match the device. The module decoder
@@ -2846,7 +3202,8 @@ def _decode(
         for ref_id, value in seeded.decode_module_parameters(
             parameter_segments, property_values or {}
         ).items():
-            if seeded.local_ref_id(ref_id) in fixed:
+            # Most decodes keep no fixed values: no ref is looked up then.
+            if fixed and seeded.local_ref_id(ref_id) in fixed:
                 continue
             if value is None:
                 unknown.append(ref_id)
@@ -2938,7 +3295,13 @@ def _calculate(
     guesses_run = False
     while True:
         # Changed below (the calculations run in it): a UI of its own, evaluated first.
-        ui = seed_dynamic_ui(application, result, project_code_page, evaluated=True)
+        ui = seed_dynamic_ui(
+            application,
+            result,
+            project_code_page,
+            evaluated=True,
+            eval_memo=_eval_memo(application),
+        )
         if ui is None:
             return result
         if cancel is not None:
@@ -3005,17 +3368,26 @@ def _shows_no_more(
 ) -> bool:
     """Whether the calculations that wrote ``written`` in ``ui`` cannot show a setting of
     ``others`` (the values not active before) that a calculation computes from: they wrote no
-    selector (the same parameters are active), or none of ``others`` is such a setting. The
-    evaluation that would tell is then left out."""
+    selector (the same parameters are active), none of ``others`` is such a setting, or no
+    evaluation makes one of those active (settings of a module definition no instance names,
+    see :meth:`~xknxeditor.prod.parser_v2.dynamic.DynamicUI.never_active`) and the
+    calculations wrote nothing that can make an allocator overflow. The evaluation that would
+    tell is then left out."""
     kinds = _ref_kinds(ui)
-    return not any(kinds.selector(ref_id) for ref_id in written) or not any(
-        kinds.computed_from(ref_id) for ref_id in others
+    if not any(kinds.selector(ref_id) for ref_id in written):
+        return True
+    computed = [ref_id for ref_id in others if kinds.computed_from(ref_id)]
+    return not computed or (
+        not any(kinds.allocating(ref_id) for ref_id in written)
+        and ui.never_active(computed)
     )
 
 
+@lru_cache(maxsize=1 << 18)
 def _ref_tail(ref_id: str) -> str:
     """The part of a param-ref id that a module instance's qualified id of it keeps: from its
-    parameter (``_P-5_R-5`` of ``..._MD-1_M-2_MI-3_P-5_R-5`` and of ``..._MD-1_P-5_R-5``)."""
+    parameter (``_P-5_R-5`` of ``..._MD-1_M-2_MI-3_P-5_R-5`` and of ``..._MD-1_P-5_R-5``).
+    Asked for millions of times in a search, of the same refs."""
     start = max(ref_id.rfind("_P-"), ref_id.rfind("_UP-"))
     return ref_id if start < 0 else ref_id[start:]
 
@@ -3032,6 +3404,17 @@ class _RefKinds:
     computed: frozenset[str]
     # Those on the left side of a calculation (what it computes).
     left: frozenset[str] = frozenset()
+    # Those whose value can change which allocating module instances the tree makes.
+    allocation: frozenset[str] = frozenset()
+    # What computing told of each ref asked for (searches ask for thousands, again and again).
+    computing_refs: dict[str, bool] = field(
+        default_factory=dict[str, bool], compare=False
+    )
+    # Whether the device keeps no copy of the parameter of each local ref asked for (see
+    # _copies_first).
+    no_copy_refs: dict[str, bool] = field(
+        default_factory=dict[str, bool], compare=False
+    )
 
     def selector(self, ref_id: str) -> bool:
         return _ref_tail(ref_id) in self.selectors
@@ -3039,8 +3422,14 @@ class _RefKinds:
     def computed_from(self, ref_id: str) -> bool:
         return _ref_tail(ref_id) in self.computed
 
+    def allocating(self, ref_id: str) -> bool:
+        return _ref_tail(ref_id) in self.allocation
+
     def computing(self, ref_id: str) -> bool:
-        return _ref_tail(ref_id) in self.left
+        found = self.computing_refs.get(ref_id)
+        if found is None:
+            found = self.computing_refs[ref_id] = _ref_tail(ref_id) in self.left
+        return found
 
 
 def _ref_kinds(ui: DynamicUI) -> _RefKinds:
@@ -3087,6 +3476,7 @@ def _ref_kinds(ui: DynamicUI) -> _RefKinds:
             for ref in indexer.parameter_refs
             if indexer.calculations_for_l(ref)
         ),
+        frozenset(_ref_tail(ref) for ref in ui.allocation_param_refs),
     )
     _REF_KINDS.insert(0, (indexer, kinds))
     del _REF_KINDS[4:]
@@ -3107,8 +3497,9 @@ def _guessed_sources(
     kinds = _ref_kinds(ui)
     sources: list[str] = []
     targets: set[str] = set()
+    computing = kinds.computing
     for ref_id in values:
-        if not kinds.computing(ref_id):
+        if not computing(ref_id):
             # On the left side of no calculation (most settings).
             continue
         local = ui.local_ref_id(ref_id)
@@ -3137,10 +3528,18 @@ def _copies_first(ui: DynamicUI, refs: list[str]) -> list[str]:
     computes its left side from that value, also where a setting it computes the value from
     (an inferred switch) is among the refs too."""
     indexer = ui.indexer
+    local_ref_id = ui.local_ref_id
+    known = _ref_kinds(ui).no_copy_refs
 
     def no_copy(ref_id: str) -> bool:
-        ref = indexer.parameter_refs.get(ui.local_ref_id(ref_id))
-        return ref is not None and _keeps_no_copy(indexer.parameters.get(ref.ref_id))
+        local = local_ref_id(ref_id)
+        found = known.get(local)
+        if found is None:
+            ref = indexer.parameter_refs.get(local)
+            found = known[local] = ref is not None and _keeps_no_copy(
+                indexer.parameters.get(ref.ref_id)
+            )
+        return found
 
     return sorted(refs, key=no_copy)
 
@@ -3375,10 +3774,11 @@ def _shadowed(ui: DynamicUI, ref_id: str) -> bool:
 def _shadow_candidates(ui: DynamicUI, hidden: frozenset[str]) -> frozenset[str]:
     """The param-refs of the application of ``ui`` that :func:`_shadowed` can find: of a
     parameter with several refs, one of them in ``hidden``, and union members with later
-    members (of the last few applications)."""
+    members (of the last few applications). ``hidden`` is compared by its refs: each call
+    of :func:`_hidden_fixed` makes a set of its own."""
     indexer = ui.indexer
     for seen, seen_hidden, candidates in _SHADOW_CANDIDATES:
-        if seen is indexer and seen_hidden is hidden:
+        if seen is indexer and seen_hidden == hidden:
             return candidates
     refs_of: dict[str, list[str]] = {}
     for ref_id, ref in indexer.parameter_refs.items():
@@ -3463,6 +3863,56 @@ def _type_has_value(indexer: ApplicationIndexer, parameter: object, value: str) 
             return False
         return kind.min_inclusive <= number <= kind.max_inclusive
     return False
+
+
+def _written_over_read(
+    application: Application,
+    ui: DynamicUI,
+    seeding: tuple[object, ...],
+    segments: Mapping[str, bytes],
+    values: Mapping[str, str],
+    unknown: Collection[str],
+    project_code_page: str | None,
+    properties: Mapping[TypedPropertyKey, bytes],
+    cancel: Callable[[], bool] | None = None,
+) -> _ValueMap:
+    """:func:`_written_over_values`, read once within a search for the same UI (by how it
+    was ``seeding``: the same values seed the same UI), memory, properties, values and
+    unknown parameters."""
+    cache = _search_cache(application)
+    if cache is None or not unknown:
+        return _written_over_values(
+            application,
+            ui,
+            segments,
+            values,
+            unknown,
+            project_code_page,
+            properties,
+            cancel,
+        )
+    key = (
+        seeding,
+        project_code_page,
+        frozenset(segments.items()),
+        frozenset(properties.items()),
+        frozenset(values.items()),
+        frozenset(unknown),
+    )
+    if key in cache.written_over:
+        return dict(cache.get(cache.written_over, key))
+    found = _written_over_values(
+        application,
+        ui,
+        segments,
+        values,
+        unknown,
+        project_code_page,
+        properties,
+        cancel,
+    )
+    cache.put(cache.written_over, key, dict(found), cache.WRITTEN_OVER)
+    return found
 
 
 def _written_over_values(
@@ -3575,7 +4025,10 @@ def _written_over_values(
             ):
                 continue
             behind = _later_members_read(seeded, ref_id, segments, trial)
-            if behind:
+            if behind and any(
+                seeded.get_value(ref) != value for ref, value in behind.items()
+            ):
+                # Seeded with the values they have already, the UI would be this one again.
                 seeded = _seeded(application, {**trial, **behind}, project_code_page)
                 if seeded is None:
                     continue
@@ -3726,8 +4179,9 @@ def _later_member_can_hold(
 
     - no other parameter writes its bits (no module, no parameter outside the union), and each
       later member writes all of them;
-    - the value of a member comes from ``values`` or its default alone (no Assign in the
-      application, no calculation of it or of ``ref_id``);
+    - the value of a member comes from ``values`` or its default alone (no Assign sets
+      ``ref_id`` or a later member or copies ``ref_id``, no calculation of it or of
+      ``ref_id``, no module definition);
     - each later member either has a restricted type whose choices (from ``values`` and its
       default too) have other bits there, with any setting of its bits around them (see
       :func:`_choice_with_bits`); or it is not active with ``values``, and ``ref_id`` decides
@@ -3736,9 +4190,18 @@ def _later_member_can_hold(
     Whatever its value, the last later member active writes all of the bits then, with other
     bits than those read: the bytes differ."""
     indexer = ui.indexer
-    if ui.has_assigns or indexer.module_defs:
+    if indexer.module_defs:
         return True
     local = ui.local_ref_id(ref_id)
+    if ui.has_assigns:
+        targets, sources = _assign_links(ui)
+        # An Assign that sets the member or a later one, or copies the member's value into
+        # another setting (which can decide whether a later one is shown): the values are
+        # not those of ``values`` alone.
+        if local in sources or any(
+            ui.local_ref_id(ref) in targets for ref in (ref_id, *later)
+        ):
+            return True
     if indexer.calculations_for_l(local) or indexer.calculations_for_r(local):
         return True
     layout = _memory_union_bits(application, indexer)
@@ -3802,6 +4265,40 @@ def _later_member_can_hold(
         if member in actives or deciding is None or local in deciding:
             return True
     return False
+
+
+# The param-refs the Assigns of an application write and those they copy from, per indexer of
+# the last few applications searched (see _assign_links).
+_ASSIGN_LINKS: list[tuple[object, tuple[frozenset[str], frozenset[str]]]] = []
+
+
+def _assign_links(ui: DynamicUI) -> tuple[frozenset[str], frozenset[str]]:
+    """The param-refs any Assign of the application writes, and those any Assign copies from
+    (whatever the values select)."""
+    from xknxeditor.namespaces.intermediate import Assign
+
+    indexer = ui.indexer
+    for seen, known in _ASSIGN_LINKS:
+        if seen is indexer:
+            return known
+    targets: set[str] = set()
+    sources: set[str] = set()
+    stack: list[object] = [getattr(getattr(ui, "_app", None), "dynamic", None)]
+    while stack:
+        element = stack.pop()
+        if element is None:
+            continue
+        if isinstance(element, Assign):
+            targets.add(element.target_param_ref_ref)
+            if element.source_param_ref_ref is not None:
+                sources.add(element.source_param_ref_ref)
+            continue
+        stack.extend(getattr(element, "when", None) or [])
+        stack.extend(getattr(element, "choice", None) or [])
+    known = (frozenset(targets), frozenset(sources))
+    _ASSIGN_LINKS.insert(0, (indexer, known))
+    del _ASSIGN_LINKS[4:]
+    return known
 
 
 def _member_can_hold(
@@ -4139,11 +4636,17 @@ def _later_members_read(
     missing = [ref for ref in sorted(later) if ref not in values]
     if not missing:
         return {}
-    decoded = ui.decode_stored_parameters(segments, {})
+    parameters = {
+        ref: local.ref_id
+        for ref in missing
+        if (local := ui.indexer.parameter_refs.get(ui.local_ref_id(ref))) is not None
+    }
+    # Only these are read (a decode of the whole memory lays out every field).
+    decoded = ui.decode_memory_values(segments, set(parameters.values()))
     read: _ValueMap = {}
     for ref in missing:
-        local = ui.indexer.parameter_refs.get(ui.local_ref_id(ref))
-        value = decoded.get(local.ref_id) if local is not None else None
+        parameter = parameters.get(ref)
+        value = decoded.get(parameter) if parameter is not None else None
         if value is not None:
             read[ref] = value
     return read
@@ -4248,8 +4751,25 @@ _HIDDEN: list[tuple[object, Mapping[str, str]]] = []
 
 def _hidden_fixed(program: object, ui: DynamicUI) -> frozenset[str]:
     """The refs of the application program's hidden settings with a fixed value (see
-    :func:`_fixed_values`): the product's data gives them, not the memory."""
-    return frozenset(_hidden_fixed_values(program, ui))
+    :func:`_fixed_values`): the product's data gives them, not the memory. The same set for
+    the same program and search (a search asks for it with every UI it judges)."""
+    cache: _SearchCache | None = getattr(_SEARCH, "cache", None)
+    editable = (
+        cache.editable_parameter_refs
+        if cache is not None and cache.application.program is program
+        else None
+    )
+    for seen, seen_editable, refs in _HIDDEN_REFS:
+        if seen is program and seen_editable is editable:
+            return refs
+    refs = frozenset(_hidden_fixed_values(program, ui))
+    _HIDDEN_REFS.insert(0, (program, editable, refs))
+    del _HIDDEN_REFS[4:]
+    return refs
+
+
+# The refs of _hidden_fixed of the last programs, with the editable refs of their search.
+_HIDDEN_REFS: list[tuple[object, object, frozenset[str]]] = []
 
 
 def _hidden_fixed_values(program: object, ui: DynamicUI) -> Mapping[str, str]:
@@ -4458,6 +4978,23 @@ def _infer_unstored(
     # told from the UI, once an evaluation of one of its values showed it alike.
     told = ShownObjects(application, ui, sizes, linked)
 
+    def reveals_in(
+        seeded: DynamicUI, parameters: Iterable[tuple[str, UiParameter]]
+    ) -> bool:
+        """Whether of the settings ``parameters`` ``seeded`` shows one is such a setting that
+        is not shown now."""
+        return any(
+            ref_id not in shown_settings
+            and ref_id not in known
+            and seeded.local_ref_id(ref_id) in seeded.object_param_refs
+            and _inferable(seeded, ref_id, parameter)
+            for ref_id, parameter in parameters
+        )
+
+    # What values of module instances' settings tried one at a time show, told from UIs
+    # seeded with a value tried in each of several instances (see _instance_trials).
+    in_instances: dict[tuple[str, str], tuple[set[int], int, bool]] = {}
+
     def shown(trial: Mapping[str, str]) -> tuple[set[int], int, bool]:
         """The linked objects ``values`` with ``trial`` show, how many others, and whether
         they show such settings that are not shown now."""
@@ -4466,6 +5003,9 @@ def _infer_unstored(
             guess = told.guess(*alone)
             if guess is not None:
                 return guess
+            found = in_instances.get(alone)
+            if found is not None:
+                return found
         seeded = _seeded(
             application,
             {**values, **trial},
@@ -4474,13 +5014,7 @@ def _infer_unstored(
         )
         assert seeded is not None
         objects = _shown_objects(seeded, sizes)
-        reveals = any(
-            ref_id not in shown_settings
-            and ref_id not in known
-            and seeded.local_ref_id(ref_id) in seeded.object_param_refs
-            and _inferable(seeded, ref_id, parameter)
-            for ref_id, parameter in shown_parameters(seeded.ui()).items()
-        )
+        reveals = reveals_in(seeded, shown_parameters(seeded.ui()).items())
         result = objects & linked, len(objects - linked), reveals
         if alone is not None:
             told.learn(*alone, seeded, result)
@@ -4503,8 +5037,8 @@ def _infer_unstored(
             uis[key] = seeded
         return _fixed_clashes(uis, segments, fixed)
 
-    best: list[tuple[tuple[int, int], str, str]] = []
-    neutral: list[tuple[str, str]] = []
+    # The settings tried, each with the values tried.
+    tried: list[tuple[str, list[str]]] = []
     for ref_id, parameter in shown_settings.items():
         if (
             ref_id in values
@@ -4514,8 +5048,32 @@ def _infer_unstored(
         ):
             continue
         current = ui.get_value(ref_id) or parameter.default_value
+        tried.append((ref_id, values_to_try(parameter, current)))
+    in_instances.update(
+        _instance_trials(
+            application,
+            ui,
+            values,
+            instances,
+            [
+                (ref_id, candidate)
+                for ref_id, candidates in tried
+                if not told.tells(ref_id)
+                for candidate in candidates
+                if dead is None or (ref_id, candidate) not in dead
+            ],
+            sizes,
+            linked,
+            project_code_page,
+            reveals_in,
+            cancel,
+        )
+    )
+    best: list[tuple[tuple[int, int], str, str]] = []
+    neutral: list[tuple[str, str]] = []
+    for ref_id, candidates in tried:
         gaining: list[tuple[int, int, str]] = []
-        for candidate in values_to_try(parameter, current):
+        for candidate in candidates:
             _check(cancel)
             if dead is not None and (ref_id, candidate) in dead:
                 continue
@@ -4625,6 +5183,89 @@ def _infer_unstored(
             found, found_count, fewest = trial, count, unlinked
         elif count <= len(base) and dead is not None:
             dead.add(key)
+    return found
+
+
+def _instance_trials(
+    application: Application,
+    ui: DynamicUI,
+    values: Mapping[str, str],
+    instances: Sequence[tuple[str, str]],
+    trials: Sequence[tuple[str, str]],
+    sizes: Mapping[int, str],
+    linked: set[int],
+    project_code_page: str | None,
+    reveals_in: Callable[[DynamicUI, Iterable[tuple[str, UiParameter]]], bool],
+    cancel: Callable[[], bool] | None,
+) -> dict[tuple[str, str], tuple[set[int], int, bool]]:
+    """What ``ui`` (seeded with ``values``, making the module ``instances``) shows with each
+    of ``trials`` (a setting of a module instance and a value for it) as
+    :func:`_infer_unstored` tells it: the linked objects, how many others and whether
+    ``reveals_in`` the settings it shows in the instance. Told for the settings of the
+    instances the application places itself that have no instances of their own and values
+    of their own given (see :class:`_InstanceValues`), where several such instances have
+    values to try.
+
+    An instance's evaluation reads only its own values and those of the application's
+    scope, which reads none of an instance's (see
+    :meth:`~xknxeditor.prod.parser_v2.dynamic.DynamicUI.decode_parameters_with_instance`):
+    a UI seeded with a value tried in each of several instances shows in each of them what
+    a UI seeded with that value alone shows there, and that UI shows outside the instance
+    what ``ui`` does, its settings too. So the values are tried a value of each instance at a
+    time. A UI that makes other instances, or more than the product has room for, tells none
+    of its values (they are tried alone then)."""
+    from xknxeditor.prod.parser_v2.activation import shown_parameters
+
+    split = _InstanceValues(values, instances, {})
+    by_instance: dict[str, list[tuple[str, str]]] = {}
+    for ref_id, candidate in trials:
+        instance = split.instance(ref_id)
+        if instance is not None:
+            by_instance.setdefault(instance, []).append((ref_id, candidate))
+    found: dict[tuple[str, str], tuple[set[int], int, bool]] = {}
+    if len(by_instance) < 2:
+        return found
+    outside: dict[str, set[int]] = {}
+    for at in range(max(len(tried) for tried in by_instance.values())):
+        together = {
+            instance: tried[at]
+            for instance, tried in by_instance.items()
+            if at < len(tried)
+        }
+        if len(together) < 2:
+            break
+        _check(cancel)
+        try:
+            seeded = _seeded(
+                application,
+                {**values, **dict(together.values())},
+                project_code_page,
+                module_instances=instances,
+            )
+            assert seeded is not None
+            if frozenset(seeded.get_module_instances()) != split.instances:
+                continue
+            parameters = shown_parameters(seeded.ui())
+        except AllocatorOverflow:
+            continue
+        for instance, trial in together.items():
+            if instance not in outside:
+                outside[instance] = _shown_objects_split(ui, sizes, instance)[0]
+            _, inside = _shown_objects_split(seeded, sizes, instance)
+            objects = outside[instance] | inside
+            prefix = instance + "_"
+            found[trial] = (
+                objects & linked,
+                len(objects - linked),
+                reveals_in(
+                    seeded,
+                    (
+                        (ref_id, parameter)
+                        for ref_id, parameter in parameters.items()
+                        if ref_id.startswith(prefix)
+                    ),
+                ),
+            )
     return found
 
 
@@ -4795,12 +5436,13 @@ def _infer_from_memory(
     best: _ValueMap = {}
     fewest = len(misfits)
     share = fitting / (fitting + fewest)
+    instances = ui.get_module_instances()
     split = (
         None
         if evaluated is None
         else _InstanceValues(
             values,
-            ui.get_module_instances(),
+            instances,
             evaluated,
             _search_cache(application),
         )
@@ -4808,7 +5450,12 @@ def _infer_from_memory(
     # The values doing better than none, each with the union members it leaves with no value
     # of their type.
     doing_better: list[tuple[str, str, int]] = []
-    for _, ref_id, candidate in candidates[:_MEMORY_TRIES]:
+    tried = candidates[:_MEMORY_TRIES]
+    # The UIs values still to try were seeded in together with one tried before (see
+    # _tried_together), by the value.
+    pending: dict[tuple[str, str], _Evaluated] = {}
+
+    for at, (_, ref_id, candidate) in enumerate(tried):
         _check(cancel)
         instance = None if split is None else split.instance(ref_id)
         own: _ValueMap = {}
@@ -4835,6 +5482,40 @@ def _infer_from_memory(
                 continue
             decoded = ui.decode_parameters_with_instance(
                 parameter_segments, property_values or {}, instance, before.ui
+            )
+            assert decoded is not None
+            trial_fitting, trial_misfits = _union_fit(ui, decoded)
+        elif (
+            split is not None
+            and evaluated is not None
+            and instance is not None
+            and (
+                entry := _tried_together(
+                    application,
+                    values,
+                    project_code_page,
+                    instances,
+                    split,
+                    evaluated,
+                    pending,
+                    tried,
+                    at,
+                    own,
+                )
+            )
+            is not None
+        ):
+            # Evaluated with values of other instances, as one seeded with the value alone
+            # would be: kept as that one.
+            evaluated[(ref_id, candidate)] = entry
+            if kept_key is not None and split.kept is not None:
+                split.kept.keep_memory_trial(kept_key, entry)
+            outside, _ = _shown_objects_split(ui, sizes, instance)
+            _, inside = _shown_objects_split(entry.ui, sizes, instance)
+            if not base <= outside | inside:
+                continue
+            decoded = ui.decode_parameters_with_instance(
+                parameter_segments, property_values or {}, instance, entry.ui
             )
             assert decoded is not None
             trial_fitting, trial_misfits = _union_fit(ui, decoded)
@@ -4888,6 +5569,79 @@ def _infer_from_memory(
         sizes,
         cancel,
     )
+
+
+def _tried_together(
+    application: Application,
+    values: Mapping[str, str],
+    project_code_page: str | None,
+    instances: Sequence[tuple[str, str]],
+    split: _InstanceValues,
+    evaluated: Mapping[tuple[str, str], _Evaluated],
+    pending: dict[tuple[str, str], _Evaluated],
+    tried: Sequence[tuple[int, str, str]],
+    at: int,
+    own: _ValueMap,
+) -> _Evaluated | None:
+    """The UI :func:`_infer_from_memory` evaluates the value ``tried[at]`` of a setting of a
+    module instance in (with the values ``own`` of its instance; ``values`` split by
+    ``split``, making the module ``instances``) where it was tried in no UI before
+    (``evaluated``): seeded with it and with the first value still to try of each other
+    instance that was tried in none either, as the values after it are then tried in it
+    (``pending``, by the value). An instance's evaluation reads only its own values and
+    those of the application's scope, which reads none of an instance's (see
+    DynamicUI.decode_parameters_with_instance): each instance of it is what seeding the
+    values with its value alone evaluates to. None where no other instance has such a
+    value, or where the UI makes other instances or more than the product has room for
+    (each value is tried alone then)."""
+    _, ref_id, candidate = tried[at]
+    found = pending.pop((ref_id, candidate), None)
+    if found is not None:
+        return found
+    instance = split.instance(ref_id)
+    others: dict[str, tuple[str, str, _ValueMap]] = {}
+    for _, other_ref, other_value in tried[at + 1 :]:
+        other = split.instance(other_ref)
+        if (
+            other is None
+            or other == instance
+            or other in others
+            or (other_ref, other_value) in pending
+        ):
+            continue
+        other_own = {**split.own[other], other_ref: other_value}
+        before = evaluated.get((other_ref, other_value))
+        if before is not None and before.own == other_own:
+            continue
+        other_key = split.kept_key(other_own, other_ref)
+        if other_key is not None and split.kept is not None:
+            kept = split.kept.memory_trials.get(other_key)
+            if kept is not None and kept.own == other_own:
+                continue
+        others[other] = (other_ref, other_value, other_own)
+    if not others:
+        return None
+    try:
+        seeded = _seeded(
+            application,
+            {
+                **values,
+                ref_id: candidate,
+                **{key: value for key, value, _ in others.values()},
+            },
+            project_code_page,
+            module_instances=instances,
+        )
+        assert seeded is not None
+        if frozenset(seeded.get_module_instances()) != split.instances:
+            return None
+    except AllocatorOverflow:
+        return None
+    for other_ref, other_value, other_own in others.values():
+        pending[(other_ref, other_value)] = _Evaluated(
+            split.instances, split.shared, other_own, seeded
+        )
+    return _Evaluated(split.instances, split.shared, own, seeded)
 
 
 class _AlikeFit(NamedTuple):
@@ -4994,6 +5748,8 @@ def _infer_from_fixed(
     sizes: Mapping[int, str],
     fixed: _ValueMap,
     cancel: Callable[[], bool] | None = None,
+    *,
+    depth: int = 0,
 ) -> _ValueMap:
     """Values for shown settings the device keeps no copy of, read from the hidden settings
     with a fixed value (see :func:`_fixed_values`) their branches hold: a datapoint's type
@@ -5009,7 +5765,10 @@ def _infer_from_fixed(
     and hide no linked group object shown now; empty otherwise, or when nothing differs.
     ``values`` are decoded with no fixed values kept (each reference of a hidden setting of a
     module instance has the value the device holds); the application's own hidden settings
-    are each read as if they were the one written.
+    are each read as if they were the one written. Where no selector's own branches name a
+    value, one further out may (see :func:`_nested_from_fixed`; not in the corrections of a
+    search, see :func:`_search`), with the selectors it shows named in turn (``depth``: how
+    far out this already looks, ``_FIXED_NESTING`` at most).
     """
     from xknxeditor.prod.errors import EncodingError
     from xknxeditor.prod.parser_v2.activation import shown_parameters, values_to_try
@@ -5134,21 +5893,189 @@ def _infer_from_fixed(
         chosen.update(
             _sized(application, clean, project_code_page, sizes, ties, cancel)
         )
+
+    def improves(chosen: _ValueMap) -> bool:
+        """Whether ``chosen`` makes fewer bytes of the hidden settings differ from the memory
+        and hides no linked group object shown now."""
+        _check(cancel)
+        try:
+            trial = _seeded(application, {**clean, **chosen}, project_code_page)
+            assert trial is not None
+            if not _shown_objects(ui, sizes) & linked <= _shown_objects(trial, sizes):
+                return False
+            cells = _fixed_cells(ui, fixed) | _fixed_cells(trial, fixed)
+            before = _mismatches(ui, parameter_segments, cells)
+            after = _mismatches(trial, parameter_segments, cells)
+        except AllocatorOverflow:
+            # More than the product has room for: no configuration of the device.
+            return False
+        return after < before
+
+    if chosen and improves(chosen):
+        return chosen
+    if depth == _FIXED_NESTING:
+        return {}
+    if getattr(_SEARCH, "nested", None) is False:
+        # In a correction of a search (see _search).
+        return {}
+    # No selector names a branch whose own hidden settings fit: one further out may, whose
+    # branches hold them behind selectors of their own the device keeps no copy of either
+    # (the mode of a rocker, then the evaluation of its buttons). Those it shows are named by
+    # their branches in turn, and taken together with it.
+    chosen = _nested_from_fixed(
+        application, ui, values, shown, active, selectors, owning, held, fixed, cancel
+    )
     if not chosen:
         return {}
+    chosen.update(
+        _infer_from_fixed(
+            application,
+            parameter_segments,
+            property_values,
+            project_code_page,
+            {**values, **chosen},
+            linked,
+            sizes,
+            fixed,
+            cancel,
+            depth=depth + 1,
+        )
+    )
+    # A selector the values taken together hide again (one further out picks another branch)
+    # keeps the value it has: only the settings shown with them are taken.
     _check(cancel)
     try:
-        trial = _seeded(application, {**clean, **chosen}, project_code_page)
-        assert trial is not None
-        if not _shown_objects(ui, sizes) & linked <= _shown_objects(trial, sizes):
-            return {}
-        cells = _fixed_cells(ui, fixed) | _fixed_cells(trial, fixed)
-        before = _mismatches(ui, parameter_segments, cells)
-        after = _mismatches(trial, parameter_segments, cells)
+        together = _seeded(application, {**clean, **chosen}, project_code_page)
+        assert together is not None
+        visible = shown_parameters(together.ui())
     except AllocatorOverflow:
-        # More than the product has room for: no configuration of the device.
         return {}
-    return chosen if after < before else {}
+    chosen = {key: value for key, value in chosen.items() if key in visible}
+    if not chosen or not improves(chosen):
+        return {}
+    read: dict[str, tuple[str | None, str]] | None = getattr(
+        _SEARCH, "read_further", None
+    )
+    if depth == 0 and read is not None:
+        # What each setting had before and the value taken, for the end of the search (see
+        # _unread_hidden).
+        for key, value in chosen.items():
+            read.setdefault(key, (values.get(key), value))
+    return chosen
+
+
+# How many selectors further out than the one a hidden setting with a fixed value sits behind
+# _infer_from_fixed looks at most (each one with the selectors it shows named in turn).
+_FIXED_NESTING = 3
+
+
+def _nested_from_fixed(
+    application: Application,
+    ui: DynamicUI,
+    values: Mapping[str, str],
+    shown: Mapping[str, UiParameter],
+    active: Collection[str],
+    selectors: Mapping[str, UiParameter],
+    owning: Collection[str],
+    held: Mapping[str, str | None],
+    fixed: _ValueMap,
+    cancel: Callable[[], bool] | None,
+) -> _ValueMap:
+    """Values for the ``selectors`` (shown settings the device keeps no copy of) of
+    :func:`_infer_from_fixed` whose branches hold hidden settings with a fixed value behind
+    further selectors the device keeps no copy of, which are not shown yet: a branch fits a
+    hidden setting when one of its places there has the value the device holds (``held``, or
+    the instance's value in ``values``), whatever the selectors after it choose. A selector on
+    the way to a hidden setting with a fixed value stored at a byte that differs (``owning``)
+    takes the value whose branches fit the most such settings (those at bytes that differ),
+    when that is one value only and it fits more than the value now; empty when none does."""
+    from xknxeditor.prod.parser_v2.activation import values_to_try
+    from xknxeditor.prod.parser_v2.nodes.choose import satisfies, tested_values
+
+    indexer = ui.indexer
+
+    def setting_of(ref_id: str) -> str:
+        """The setting (of its instance) of the (qualified) param-ref ``ref_id``."""
+        return ref_id[: ref_id.rindex("_R-")] if "_R-" in ref_id else ref_id
+
+    # The hidden settings stored at a byte that differs: only they tell the branches apart.
+    wrong = {setting_of(ref_id) for ref_id in owning}
+    # Per selector and value, the hidden settings (each of each instance once) a branch fits.
+    fitting: dict[str, dict[str, set[str]]] = {}
+    differing: set[str] = set()
+    free: dict[str, bool] = {}
+
+    def is_free(param: str) -> bool:
+        """Whether the selector ``param`` may take any value: the device keeps no copy of it,
+        and it has no value read."""
+        known = free.get(param)
+        if known is None:
+            known = free[param] = param not in values and _is_unstored(ui, param)
+        return known
+
+    for ref_id, gates in _explored(application, ui, cancel):
+        local = ui.local_ref_id(ref_id)
+        own = fixed.get(local)
+        if own is None or not gates:
+            continue
+        if ref_id in owning:
+            differing.update(gate.param for gate in gates if gate.param in selectors)
+        value = (
+            held.get(indexer.parameter_refs[local].ref_id)
+            if ref_id == local
+            else values.get(ref_id)
+        )
+        setting = setting_of(ref_id)
+        if value is None or setting not in wrong or not _same_value(value, own):
+            continue
+        holding = [_gate_holds(ui, gate, shown, active) for gate in gates]
+        for n, gate in enumerate(gates):
+            parameter = selectors.get(gate.param)
+            if parameter is not None and all(
+                holds or (later.param != gate.param and is_free(later.param))
+                for later, holds in zip(gates[n + 1 :], holding[n + 1 :], strict=True)
+            ):
+                current = ui.get_value(gate.param) or parameter.default_value
+                allowed = [
+                    *values_to_try(parameter, current, ui.tested_values(gate.param)),
+                    current,
+                ]
+                # A default branch takes every value its choose tests for nothing else.
+                taken = (
+                    [
+                        name
+                        for name in tested_values(gate.when)
+                        if satisfies(gate.when, name)
+                    ]
+                    if gate.when is not None
+                    else [
+                        name
+                        for name in allowed
+                        if not any(satisfies(other, name) for other in gate.unless)
+                    ]
+                )
+                branches = fitting.setdefault(gate.param, {})
+                for name in taken:
+                    if name in allowed:
+                        branches.setdefault(name, set()).add(setting)
+            if not holding[n]:
+                break
+    _check(cancel)
+    chosen: _ValueMap = {}
+    for selector in differing:
+        branches = fitting.get(selector)
+        if not branches:
+            continue
+        current = ui.get_value(selector) or selectors[selector].default_value
+        most = max(len(settings) for settings in branches.values())
+        best = [name for name, settings in branches.items() if len(settings) == most]
+        if (
+            len(best) == 1
+            and best[0] != current
+            and most > len(branches.get(current, ()))
+        ):
+            chosen[selector] = best[0]
+    return chosen
 
 
 def _offsets_differing(device: bytes, mine: bytes) -> list[int]:

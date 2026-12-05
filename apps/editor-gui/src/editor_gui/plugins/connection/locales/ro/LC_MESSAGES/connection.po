@@ -55,6 +55,15 @@ msgstr "Se utilizează rutarea multicast (în loc de tunelare)"
 msgid "Gateway IP"
 msgstr "IP gateway"
 
+msgid "An open connection to the gateway connects to the new address once it is entered."
+msgstr "O conexiune deschisă la gateway se conectează la noua adresă imediat ce aceasta este introdusă."
+
+msgid "Use the Project's Bus Connection"
+msgstr "Folosire conexiune la magistrală a proiectului"
+
+msgid "While a project is open whose backbone line has a Bus Connection (Topology), the connection goes through it instead of the gateway set here."
+msgstr "Cât timp este deschis un proiect a cărui linie principală are o conexiune la magistrală (Topologie), conexiunea trece prin aceasta în locul gateway-ului setat aici."
+
 msgid "Multicast Group"
 msgstr "Grup multicast"
 
@@ -283,6 +292,12 @@ msgstr "Adresa fizică {address} este deja folosită de alt dispozitiv de pe mag
 msgid "{address} is not an individual address (area.line.device)."
 msgstr "{address} nu este o adresă fizică (zonă.linie.dispozitiv)."
 
+msgid "{address} is the address of a coupler (device address 0); a USB interface can't have it."
+msgstr "{address} este adresa unui cuplor (adresa dispozitivului 0); o interfață USB nu o poate avea."
+
+msgid "{address} is the default individual address; a USB interface can't have it."
+msgstr "{address} este adresa fizică implicită; o interfață USB nu o poate avea."
+
 msgid "The individual address of the interface is being set or checked."
 msgstr "Adresa fizică a interfeței este în curs de setare sau verificare."
 
@@ -330,3 +345,240 @@ msgstr "Timp limită de răspuns (secunde)"
 
 msgid "How long to wait for a device's answer, e.g. to a memory or property read."
 msgstr "Cât se așteaptă răspunsul unui dispozitiv, de ex. la o citire de memorie sau a unei proprietăți."
+
+msgid "Medium: {medium}"
+msgstr "Mediu: {medium}"
+
+msgid "Domain Address"
+msgstr "Adresă de domeniu"
+
+msgid "From Line"
+msgstr "Din Linie"
+
+msgid "The interface sends with this domain address and receives only the telegrams of devices with it."
+msgstr "Interfața transmite cu această adresă de domeniu și primește doar telegramele dispozitivelor care o au."
+
+msgid "{address} is not an RF domain address (4 and 8 hexadecimal digits, e.g. 0001:23456789)."
+msgstr "{address} nu este o adresă de domeniu RF (4 și 8 cifre hexazecimale, de ex. 0001:23456789)."
+
+msgid "The domain address of the interface is being set."
+msgstr "Adresa de domeniu a interfeței este în curs de setare."
+
+msgid "The connected USB interface is not a KNX RF interface."
+msgstr "Interfața USB conectată nu este o interfață KNX RF."
+
+msgid "The domain address could not be set: {error}"
+msgstr "Adresa de domeniu nu a putut fi setată: {error}"
+
+msgid "Setting the domain address…"
+msgstr "Se setează adresa de domeniu…"
+
+msgid "Local Device Access"
+msgstr "Acces la dispozitivul local"
+
+msgid "Connects to the KNX device the USB interface is part of (e.g. an actuator with a USB port of its own) instead of the bus. Only this device can then be reached, for downloads and readouts; group telegrams, broadcasts and the bus monitor are not available. Needs a cEMI interface."
+msgstr "Se conectează la dispozitivul KNX din care face parte interfața USB (de ex. un actuator cu propriul port USB) în loc de magistrală. Doar acest dispozitiv poate fi atunci accesat, pentru programări și citiri; telegramele de grup, broadcast-urile și monitorul de magistrală nu sunt disponibile. Necesită o interfață cEMI."
+
+msgid "Connect to the interface's own device (local device access)"
+msgstr "Conectare la dispozitivul propriu al interfeței (acces la dispozitivul local)"
+
+msgid "{target}, local device access to {address}"
+msgstr "{target}, acces la dispozitivul local {address}"
+
+msgid "(address unknown)"
+msgstr "(adresă necunoscută)"
+
+msgid "Local device access: only this device is reached"
+msgstr "Acces la dispozitivul local: este accesat doar acest dispozitiv"
+
+msgid "Switching the connection…"
+msgstr "Se comută conexiunea…"
+
+msgid "The connection could not be switched: {error}"
+msgstr "Conexiunea nu a putut fi comutată: {error}"
+
+msgid "The connection of the interface is being switched."
+msgstr "Conexiunea interfeței este în curs de comutare."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached, not {address}."
+msgstr "Prin accesul la dispozitivul local poate fi accesat doar dispozitivul propriu {local} al interfeței USB, nu {address}."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: group telegrams can't be sent."
+msgstr "Prin accesul la dispozitivul local poate fi accesat doar dispozitivul propriu {local} al interfeței USB: telegramele de grup nu pot fi trimise."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: broadcasts can't be sent."
+msgstr "Prin accesul la dispozitivul local poate fi accesat doar dispozitivul propriu {local} al interfeței USB: broadcast-urile nu pot fi trimise."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: the bus monitor can't run."
+msgstr "Prin accesul la dispozitivul local poate fi accesat doar dispozitivul propriu {local} al interfeței USB: monitorul de magistrală nu poate rula."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: scan from {local} to {local}."
+msgstr "Prin accesul la dispozitivul local poate fi accesat doar dispozitivul propriu {local} al interfeței USB: scanați de la {local} la {local}."
+
+msgid "Protocol"
+msgstr "Protocol"
+
+msgid "KNXnet/IP Server"
+msgstr "Server KNXnet/IP"
+
+msgid "Run a KNXnet/IP server for other tools (USB to IP bridge)"
+msgstr "Rulează un server KNXnet/IP pentru alte instrumente (punte USB către IP)"
+
+msgid "Other tools (another editor, Home Assistant, a commissioning tool) connect to it over the network and use this USB interface as a KNXnet/IP interface. Each tunnel gets one of the tunnel addresses, which have to be free addresses of the interface's line. It runs while the editor is connected to the bus through the interface, and opens a network port: turn it on only where that is wanted."
+msgstr "Alte instrumente (un alt editor, Home Assistant, un instrument de punere în funcțiune) se conectează la el prin rețea și folosesc această interfață USB ca interfață KNXnet/IP. Fiecare tunel primește una dintre adresele de tunel, care trebuie să fie adrese libere ale liniei interfeței. Rulează cât timp editorul este conectat la magistrală prin interfață și deschide un port de rețea: activați-l doar acolo unde se dorește acest lucru."
+
+msgid "Port"
+msgstr "Port"
+
+msgid "Listen On"
+msgstr "Ascultare pe"
+
+msgid "All network interfaces"
+msgstr "Toate interfețele de rețea"
+
+msgid "This computer only"
+msgstr "Doar acest computer"
+
+msgid "Answer searches (discovery)"
+msgstr "Răspunde la căutări (discovery)"
+
+msgid "Offer TCP"
+msgstr "Oferă TCP"
+
+msgid "Tunnel Addresses"
+msgstr "Adrese de tunel"
+
+msgid "Suggest"
+msgstr "Sugerează"
+
+msgid "Name"
+msgstr "Nume"
+
+msgid "KNXnet/IP server on port {port}, {count} tunnel"
+msgid_plural "KNXnet/IP server on port {port}, {count} tunnels"
+msgstr[0] "Server KNXnet/IP pe portul {port}, {count} tunel"
+msgstr[1] "Server KNXnet/IP pe portul {port}, {count} tuneluri"
+msgstr[2] "Server KNXnet/IP pe portul {port}, {count} de tuneluri"
+
+msgid "The KNXnet/IP server is not running."
+msgstr "Serverul KNXnet/IP nu rulează."
+
+msgid "No tunnels open"
+msgstr "Niciun tunel deschis"
+
+msgid "Channel"
+msgstr "Canal"
+
+msgid "Client"
+msgstr "Client"
+
+msgid "Address"
+msgstr "Adresă"
+
+msgid "At least one tunnel address is needed."
+msgstr "Este necesară cel puțin o adresă de tunel."
+
+msgid "The tunnel address {address} is given twice."
+msgstr "Adresa de tunel {address} este dată de două ori."
+
+msgid "{address} is the individual address of the interface itself."
+msgstr "{address} este adresa fizică a interfeței înseși."
+
+msgid "{address} is not on the line of the interface ({line})."
+msgstr "{address} nu se află pe linia interfeței ({line})."
+
+msgid "{address} is the individual address of the device {name}."
+msgstr "{address} este adresa fizică a dispozitivului {name}."
+
+msgid "{port} is not a port (1 to 65535)."
+msgstr "{port} nu este un port (1 până la 65535)."
+
+msgid "The KNXnet/IP server runs only while the editor is connected through a KNX USB interface."
+msgstr "Serverul KNXnet/IP rulează doar cât timp editorul este conectat printr-o interfață KNX USB."
+
+msgid "The KNXnet/IP server doesn't run with local device access: the connection reaches only the interface's own device."
+msgstr "Serverul KNXnet/IP nu rulează cu acces la dispozitivul local: conexiunea ajunge doar la dispozitivul propriu al interfeței."
+
+msgid "The KNXnet/IP server is being started or stopped."
+msgstr "Serverul KNXnet/IP este în curs de pornire sau oprire."
+
+msgid "The KNXnet/IP server could not start: {error}"
+msgstr "Serverul KNXnet/IP nu a putut porni: {error}"
+
+msgid "Configured Connections…"
+msgstr "Conexiuni configurate…"
+
+msgid "Configured Connections"
+msgstr "Conexiuni configurate"
+
+msgid "New"
+msgstr "Nouă"
+
+msgid "Delete"
+msgstr "Ștergere"
+
+msgid "Import…"
+msgstr "Import…"
+
+msgid "Export…"
+msgstr "Export…"
+
+msgid "Use as project connection"
+msgstr "Folosire ca conexiune a proiectului"
+
+msgid "Project connection"
+msgstr "Conexiunea proiectului"
+
+msgid "IP Address or Host Name"
+msgstr "Adresă IP sau nume de gazdă"
+
+msgid "Automatic"
+msgstr "Automat"
+
+msgid "Use NAT mode"
+msgstr "Folosire mod NAT"
+
+msgid "No configured connections yet."
+msgstr "Încă nu există conexiuni configurate."
+
+msgid "The address is neither an IP address nor a valid host name."
+msgstr "Adresa nu este nici o adresă IP, nici un nume de gazdă valid."
+
+msgid "IP Tunneling"
+msgstr "IP Tunneling"
+
+msgid "The file could not be read: {error}"
+msgstr "Fișierul nu a putut fi citit: {error}"
+
+msgid "Connections exported to {name}."
+msgstr "Conexiuni exportate în {name}."
+
+msgid "XML Files"
+msgstr "Fișiere XML"
+
+msgid "Import Connections"
+msgstr "Import conexiuni"
+
+msgid "Export Connections"
+msgstr "Export conexiuni"
+
+msgid "Open a project to use a connection as its connection."
+msgstr "Deschideți un proiect pentru a folosi o conexiune drept conexiunea lui."
+
+msgid "Interfaces entered once by their address: offered in the Gateway menu, in Select Connection and as a project's Bus Connection, also those a gateway search can't find."
+msgstr "Interfețe introduse o singură dată prin adresa lor: oferite în meniul Gateway, în Selectare conexiune și drept Conexiune la magistrală a unui proiect, inclusiv cele pe care o căutare de gateway nu le găsește."
+
+msgid "{count} connection imported."
+msgid_plural "{count} connections imported."
+msgstr[0] "{count} conexiune importată."
+msgstr[1] "{count} conexiuni importate."
+msgstr[2] "{count} de conexiuni importate."
+
+msgid "{count} connection"
+msgid_plural "{count} connections"
+msgstr[0] "{count} conexiune"
+msgstr[1] "{count} conexiuni"
+msgstr[2] "{count} de conexiuni"
+
+msgid "The file could not be written: {error}"
+msgstr "Fișierul nu a putut fi scris: {error}"

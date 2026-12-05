@@ -14,6 +14,7 @@ from editor_gui.plugins.project.service import ProjectService
 from editor_gui.plugins.project.strings import S
 from xknxeditor.prod import Application
 from xknxeditor.prod.application import parse_application_xml
+from xknxeditor.prod.registry import ApplicationFacts
 
 
 def _fixture() -> Path:
@@ -112,6 +113,8 @@ def test_the_multicast_address_on_an_ip_medium_or_a_coupler(
     assert settings.multicast_address == "224.0.23.12"
     monkeypatch.setattr(proj, "segment_medium", lambda _segment: ("MT-0", True))
     app.program.mask_version = "MV-091A"
+    # Header facts are taken when the application is built; take them again.
+    app._facts = ApplicationFacts.from_program(app.program)
     proj._bump(structural=False)
     settings = proj.ip_settings(node_id)
     assert settings is not None
@@ -123,6 +126,9 @@ def test_a_download_finds_an_automatic_address_once(
 ) -> None:
     node_id = _ip_device(proj, app, monkeypatch)
     # Without a serial number there is nothing to search for.
+    assert proj.serial_to_find_ip(node_id) is None
+    # Nor with one that cannot tell the device apart: it is not recorded.
+    proj.record_download(node_id, "full", bytes.fromhex("00fa00000000"))
     assert proj.serial_to_find_ip(node_id) is None
     serial = bytes.fromhex("00fa12345678")
     proj.record_download(node_id, "full", serial)

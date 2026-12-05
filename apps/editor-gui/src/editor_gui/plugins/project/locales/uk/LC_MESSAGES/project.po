@@ -1117,7 +1117,6 @@ msgstr "Порівняння пристроїв"
 msgid "Open a project with at least two devices to compare."
 msgstr "Для порівняння відкрийте проєкт щонайменше з двома пристроями."
 
-
 msgid "Filter devices by address, name or description…"
 msgstr "Фільтрувати пристрої за адресою, ім'ям або описом…"
 
@@ -1453,6 +1452,15 @@ msgstr "Очікування підтвердження"
 
 msgid "The application program currently loaded in the device is different from the projected application program"
 msgstr "Прикладна програма, завантажена в пристрій, відрізняється від програми в проєкті"
+
+msgid "The device in programming mode has the serial number {found}, the project has {stored} for this device."
+msgstr "Пристрій у режимі програмування має серійний номер {found}, у проєкті для цього пристрою вказано {stored}."
+
+msgid "Do you want to take over its serial number? The download then starts again with it and asks for its device certificate if the project does not have it."
+msgstr "Прийняти його серійний номер? Тоді програмування почнеться знову з ним і запитає сертифікат пристрою, якщо його немає в проєкті."
+
+msgid "Serial number {serial} taken over: the download starts again with it."
+msgstr "Серійний номер {serial} прийнято: програмування починається знову з ним."
 
 msgid "Do you want to overwrite the application program (this may take several minutes)?"
 msgstr "Ви бажаєте перезаписати прикладну програму (це може зайняти кілька хвилин)?"
@@ -2099,14 +2107,14 @@ msgstr "Налаштування плагіна"
 msgid "Press 'Read DALI Bus' to list the ECGs on the gateway."
 msgstr "Натисніть «Прочитати шину DALI», щоб побачити ECG на шлюзі."
 
+msgid "Press 'Read from Device' or 'Scan Bus' to list the DALI devices."
+msgstr "Натисніть «Прочитати з пристрою» або «Сканувати шину», щоб побачити пристрої DALI."
+
 msgid "Random Address"
 msgstr "Випадкова адреса"
 
 msgid "Read DALI Bus"
 msgstr "Прочитати шину DALI"
-
-msgid "Read-only snapshot. Writing group assignments, scenes or firmware is not available yet and remains in the manufacturer's plugin."
-msgstr "Знімок лише для читання. Запис призначень груп, сцен або прошивки поки недоступний і залишається у плагіні виробника."
 
 msgid "Read-only view. The hierarchy is a best-effort reconstruction from parameter name prefixes; names and groupings may be rough. Writing values is not available yet."
 msgstr "Перегляд лише для читання. Ієрархія — найкраща можлива реконструкція з префіксів імен параметрів; імена та групування можуть бути приблизними. Запис значень поки недоступний."
@@ -2122,9 +2130,6 @@ msgstr "Слот"
 
 msgid "The application has no static parameters."
 msgstr "У застосунку немає статичних параметрів."
-
-msgid "This gateway's commissioning protocol has not been verified against a capture; writes may misbehave. Proceed with care."
-msgstr "Протокол введення цього шлюзу в експлуатацію не перевірено за записом; записи можуть поводитися некоректно. Дійте обережно."
 
 msgid "Program DCA State"
 msgstr "Запрограмувати стан DCA"
@@ -3283,6 +3288,7 @@ msgstr "Виберіть у списку інший крок, щоб повер�
 
 msgid "Current state of the project"
 msgstr "Поточний стан проєкту"
+
 msgid "Configuration Comparison"
 msgstr "Порівняння конфігурацій"
 
@@ -3376,7 +3382,6 @@ msgstr "Показати пам’ять пристрою"
 msgid "Read this segment from the device and compare it with the image. Writes nothing."
 msgstr "Читає цей сегмент із пристрою та порівнює його з образом. Нічого не записує."
 
-
 msgid "Compare device memory without changing the saved configuration."
 msgstr "Порівняйте пам’ять пристрою без зміни збереженої конфігурації."
 
@@ -3394,6 +3399,7 @@ msgstr "Виберіть два пристрої для порівняння."
 
 msgid "Loading application programs… {done}/{total}"
 msgstr "Завантаження прикладних програм… {done}/{total}"
+
 msgid "Symbol"
 msgstr "Символ"
 
@@ -3598,12 +3604,12 @@ msgstr "Час читання"
 msgid "Catalog: {source} (latest entry: {date})."
 msgstr "Каталог: {source} (останній запис: {date})."
 
-
 msgid "Latest Compatible Version"
 msgstr "Остання сумісна версія"
 
 msgid "Not determined"
 msgstr "Не визначена"
+
 msgid "Compares the device's hardware/software identity with this catalog. Does not install firmware. Catalog import: MDT Firmware Update .etsapp or Firmware.zip."
 msgstr "Порівнює ідентифікатор обладнання/ПЗ пристрою з цим каталогом. Не встановлює прошивку. Імпорт каталогу: MDT Firmware Update .etsapp або Firmware.zip."
 
@@ -3756,3 +3762,801 @@ msgstr "Інтерфейс не підтвердив надсилання вча
 
 msgid "A slow connection, such as a remote tunnel or a VPN, needs longer waits: raise the Confirmation Timeout in Settings > Connection."
 msgstr "Повільному підключенню, наприклад віддаленому тунелю або VPN, потрібне довше очікування: збільште тайм-аут підтвердження в розділі Налаштування > Підключення."
+
+msgid "The communication path through the coupler {coupler} could not be opened ({detail}). Check the coupler and its security settings."
+msgstr "Не вдалося відкрити шлях зв'язку через з'єднувач {coupler} ({detail}). Перевірте з'єднувач і його налаштування безпеки."
+
+msgid "The domain address of this secure device could not be loaded because the coupler {coupler} does not support security."
+msgstr "Не вдалося завантажити адресу домену цього захищеного пристрою, оскільки з'єднувач {coupler} не підтримує захист."
+
+msgid "Actions"
+msgstr "Дії"
+
+msgid "Add Command"
+msgstr "Додати команду"
+
+msgid "Assigned Groups and ECGs"
+msgstr "Призначені групи та ЕПРА"
+
+msgid "Colour"
+msgstr "Колір"
+
+msgid "Control Gear and Groups"
+msgstr "ЕПРА та групи"
+
+msgid "Delay"
+msgstr "Затримка"
+
+msgid "ECG"
+msgstr "ЕПРА"
+
+msgid "Effects"
+msgstr "Ефекти"
+
+msgid "Fade Time"
+msgstr "Час переходу"
+
+msgid "Flag"
+msgstr "Прапорець"
+
+msgid "General Inputs"
+msgstr "Універсальні входи"
+
+msgid "Input Devices"
+msgstr "Пристрої введення"
+
+msgid "Instance"
+msgstr "Екземпляр"
+
+msgid "KNX Scene"
+msgstr "Сцена KNX"
+
+msgid "Keep Colour"
+msgstr "Зберегти колір"
+
+msgid "Keep Value"
+msgstr "Зберегти значення"
+
+msgid "Loop"
+msgstr "Зациклити"
+
+msgid "Manual Override"
+msgstr "Ручне керування"
+
+msgid "Midnight Reset"
+msgstr "Скидання опівночі"
+
+msgid "Mo Tu We Th Fr Sa Su"
+msgstr "Пн Вт Ср Чт Пт Сб Нд"
+
+msgid "Mode"
+msgstr "Режим"
+
+msgid "Motion / Brightness"
+msgstr "Рух / освітленість"
+
+msgid "No Entries"
+msgstr "Немає записів"
+
+msgid "Origin"
+msgstr "Джерело"
+
+msgid "Physical Devices Without a Unique Assignment"
+msgstr "Фізичні пристрої без однозначної прив’язки"
+
+msgid "Physical Inputs"
+msgstr "Фізичні входи"
+
+msgid "Push-Buttons"
+msgstr "Кнопки"
+
+msgid "Reference"
+msgstr "Посилання"
+
+msgid "Single ECG"
+msgstr "Окремий ЕПРА"
+
+msgid "Target"
+msgstr "Ціль"
+
+msgid "Time"
+msgstr "Час"
+
+msgid "Time Control"
+msgstr "Керування за часом"
+
+msgid "View"
+msgstr "Перегляд"
+
+msgid "Weekdays"
+msgstr "Дні тижня"
+
+msgid "Add Target"
+msgstr "Додати ціль"
+
+msgid "Apply"
+msgstr "Застосувати"
+
+msgid "Approximate Preview"
+msgstr "Приблизний попередній перегляд"
+
+msgid "Colour Temperature"
+msgstr "Колірна температура"
+
+msgid "Groups"
+msgstr "Групи"
+
+msgid "Search"
+msgstr "Пошук"
+
+msgid "White"
+msgstr "Білий"
+
+msgid "Brightness"
+msgstr "Яскравість"
+
+msgid "Min. Brightness"
+msgstr "Мін. яскравість"
+
+msgid "Max. Brightness"
+msgstr "Макс. яскравість"
+
+msgid "Switch-on Limit"
+msgstr "Ліміт увімкнення"
+
+msgid "DCA Details"
+msgstr "Відомості DCA"
+
+msgid "Import DCA XML…"
+msgstr "Імпортувати XML DCA…"
+
+msgid "Export DCA XML…"
+msgstr "Експортувати XML DCA…"
+
+msgid "Replace the DCA configuration of {device} with the selected XML file?"
+msgstr "Замінити конфігурацію DCA пристрою {device} вибраним файлом XML?"
+
+msgid "DCA configuration imported."
+msgstr "Конфігурацію DCA імпортовано."
+
+msgid "DCA configuration exported."
+msgstr "Конфігурацію DCA експортовано."
+
+msgid "Color Temperature"
+msgstr "Колірна температура"
+
+msgid "Keep Color"
+msgstr "Зберегти колір"
+
+msgid "No entries"
+msgstr "Немає записів"
+
+msgid "Assigned Groups and ECGs…"
+msgstr "Призначені групи та ЕПРА…"
+
+msgid "Add Target…"
+msgstr "Додати ціль…"
+
+msgid "Approximate preview"
+msgstr "Приблизний попередній перегляд"
+
+msgid "Manual override"
+msgstr "Ручне керування"
+
+msgid "Midnight reset"
+msgstr "Скидання опівночі"
+
+msgid "Import DCA Configuration"
+msgstr "Імпортувати конфігурацію DCA"
+
+msgid "Edit DCA configuration"
+msgstr "Редагувати конфігурацію DCA"
+
+msgid "Import DCA configuration"
+msgstr "Імпортувати конфігурацію DCA"
+
+msgid "Invalid DCA configuration."
+msgstr "Неприпустима конфігурація DCA."
+
+msgid "Expected a complete DCA device configuration."
+msgstr "Потрібна повна конфігурація пристрою DCA."
+
+msgid "DALI project data changed. Reopen the selection and try again."
+msgstr "Дані проєкту DALI змінилися. Відкрийте вибір знову та повторіть спробу."
+
+msgid "The selected DCA item is unavailable. Reopen the selection."
+msgstr "Вибраний елемент DCA недоступний. Відкрийте вибір знову."
+
+msgid "Invalid value."
+msgstr "Неприпустиме значення."
+
+msgid "Invalid or unsupported color value."
+msgstr "Неприпустиме або непідтримуване значення кольору."
+
+msgid "This DCA operation is not supported."
+msgstr "Ця операція DCA не підтримується."
+
+msgid "Expected {minimum}-{maximum}."
+msgstr "Очікується: {minimum}-{maximum}."
+
+msgid "Expected HH:MM."
+msgstr "Очікується: HH:MM."
+
+msgid "Select seven weekdays."
+msgstr "Виберіть сім днів тижня."
+
+msgid "The target already belongs to the scene."
+msgstr "Ціль уже належить до сцени."
+
+msgid "At most 300 time control commands are supported."
+msgstr "Підтримується не більше 300 команд керування за часом."
+
+msgid "At most 500 effect steps are supported."
+msgstr "Підтримується не більше 500 кроків ефектів."
+
+msgid "Descriptions can contain at most {maximum} characters."
+msgstr "Описи можуть містити не більше {maximum} символів."
+
+msgid "Mo"
+msgstr "пн"
+
+msgid "Tu"
+msgstr "вт"
+
+msgid "We"
+msgstr "ср"
+
+msgid "Th"
+msgstr "чт"
+
+msgid "Fr"
+msgstr "пт"
+
+msgid "Sa"
+msgstr "сб"
+
+msgid "Su"
+msgstr "нд"
+
+msgid "A test is pending."
+msgstr "Тест очікує виконання."
+
+msgid "Battery"
+msgstr "Батарея"
+
+msgid "Brightness sensor"
+msgstr "Датчик освітленості"
+
+msgid "Converters"
+msgstr "Перетворювачі"
+
+msgid "Descriptions"
+msgstr "Описи"
+
+msgid "Diagnostic Report"
+msgstr "Діагностичний звіт"
+
+msgid "Duration"
+msgstr "Тривалість"
+
+msgid "Duration test running"
+msgstr "Виконується тест тривалості"
+
+msgid "Edit several descriptions and apply them together in one undo step."
+msgstr "Змініть кілька описів і застосуйте їх разом однією скасовуваною дією."
+
+msgid "Emergency"
+msgstr "Аварійний режим"
+
+msgid "Emergency Failure"
+msgstr "Помилка аварійного освітлення"
+
+msgid "Emergency Mode"
+msgstr "Режим аварійного освітлення"
+
+msgid "Emergency Status"
+msgstr "Стан аварійного освітлення"
+
+msgid "Errors"
+msgstr "Помилки"
+
+msgid "Event sensor"
+msgstr "Датчик подій"
+
+msgid "Extended emergency"
+msgstr "Подовжений аварійний режим"
+
+msgid "Failure Rate"
+msgstr "Частка відмов"
+
+msgid "Fixed inhibit"
+msgstr "Постійне блокування"
+
+msgid "Function test running"
+msgstr "Виконується функціональний тест"
+
+msgid "Generic sensor"
+msgstr "Універсальний датчик"
+
+msgid "Inhibit"
+msgstr "Блокування"
+
+msgid "Lamps"
+msgstr "Лампи"
+
+msgid "Motion sensor"
+msgstr "Датчик руху"
+
+msgid "Normal"
+msgstr "Нормальний"
+
+msgid "Push button"
+msgstr "Кнопка"
+
+msgid "Read Report"
+msgstr "Прочитати звіт"
+
+msgid "Read the diagnostic report from the gateway to display its current counters and saved test results."
+msgstr "Прочитайте діагностичний звіт шлюзу, щоб побачити поточні лічильники та збережені результати тестів."
+
+msgid "Replace the selected slot with the XML configuration? Other slots remain unchanged."
+msgstr "Замінити вибрану позицію конфігурацією XML? Інші позиції залишаться без змін."
+
+msgid "Rest"
+msgstr "Спокій"
+
+msgid "Result"
+msgstr "Результат"
+
+msgid "Test"
+msgstr "Тест"
+
+msgid "The input types are not compatible."
+msgstr "Типи входів несумісні."
+
+msgid "This physical input is already assigned."
+msgstr "Цей фізичний вхід уже призначено."
+
+msgid "Total Failure Rate"
+msgstr "Загальна частка відмов"
+
+msgid "Value input"
+msgstr "Вхід значення"
+
+msgid "Call scene"
+msgstr "Викликати сцену"
+
+msgid "Call effect"
+msgstr "Викликати ефект"
+
+msgid "Start"
+msgstr "Запустити"
+
+msgid "Controlled by effect object"
+msgstr "Керування об’єктом ефекту"
+
+msgid "Import Descriptions…"
+msgstr "Імпортувати описи…"
+
+msgid "Export Descriptions…"
+msgstr "Експортувати описи…"
+
+msgid "Replace the descriptions included in the file? You can undo this change."
+msgstr "Замінити описи, що містяться у файлі? Цю зміну можна скасувати."
+
+msgid "Clear Descriptions"
+msgstr "Очистити описи"
+
+msgid "These descriptions cannot be preserved as TXT. Choose XML."
+msgstr "Ці описи неможливо зберегти у форматі TXT. Виберіть XML."
+
+msgid "Insert Before"
+msgstr "Вставити перед"
+
+msgid "Sort by Time"
+msgstr "Сортувати за часом"
+
+msgid "Sort by Function"
+msgstr "Сортувати за функцією"
+
+msgid "Clear Actions"
+msgstr "Очистити дії"
+
+msgid "Discover Inputs"
+msgstr "Знайти входи"
+
+msgid "Stop Blinking"
+msgstr "Зупинити блимання"
+
+msgid "Function Test"
+msgstr "Функціональний тест"
+
+msgid "Duration Test"
+msgstr "Тест тривалості"
+
+msgid "Battery Test"
+msgstr "Тест батареї"
+
+msgid "Read Calibration"
+msgstr "Прочитати калібрування"
+
+msgid "Set Calibration Level"
+msgstr "Встановити рівень калібрування"
+
+msgid "Save Calibration"
+msgstr "Зберегти калібрування"
+
+msgid "Read Memory Byte"
+msgstr "Прочитати байт пам’яті"
+
+msgid "Write Memory Byte"
+msgstr "Записати байт пам’яті"
+
+msgid "Read Names"
+msgstr "Прочитати назви"
+
+msgid "Write Names"
+msgstr "Записати назви"
+
+msgid "Read Motion Diagnostics"
+msgstr "Прочитати діагностику руху"
+
+msgid "Inhibit Converters"
+msgstr "Заблокувати перетворювачі"
+
+msgid "Replace ECGs…"
+msgstr "Замінити ЕПРА…"
+
+msgid "Service"
+msgstr "Обслуговування"
+
+msgid "Calibration"
+msgstr "Калібрування"
+
+msgid "Memory Bank"
+msgstr "Банк пам’яті"
+
+msgid "Measured Illuminance (lx)"
+msgstr "Виміряна освітленість (лк)"
+
+msgid "Enable memory write lock"
+msgstr "Увімкнути блокування запису пам’яті"
+
+msgid "Start automatic ECG replacement on this gateway? This changes the DALI assignments and cannot be undone in the project."
+msgstr "Запустити автоматичну заміну ЕПРА на цьому шлюзі? Це змінить призначення DALI, і скасувати це в проєкті неможливо."
+
+msgid "Restore Gateway…"
+msgstr "Відновити шлюз…"
+
+msgid "Restore the saved physical inventory and configuration to this gateway and restart it? This overwrites its DALI state and cannot be undone in the project."
+msgstr "Відновити збережені фізичні пристрої та конфігурацію на цьому шлюзі й перезапустити його? Це перезапише стан DALI, і скасувати це в проєкті неможливо."
+
+msgid "Template members"
+msgstr "Учасники шаблону"
+
+msgid "Read Values"
+msgstr "Читати значення"
+
+msgid "Copy Name"
+msgstr "Копіювати назву"
+
+msgid "Copy Path"
+msgstr "Копіювати шлях"
+
+msgid "Show Filter Table…"
+msgstr "Показати таблицю фільтрації…"
+
+msgid "Filter Table"
+msgstr "Таблиця фільтрації"
+
+msgid "This coupler routes no group addresses."
+msgstr "Цей з'єднувач не маршрутизує жодних групових адрес."
+
+msgid "The filter table needs downloading."
+msgstr "Таблицю фільтрації потрібно завантажити."
+
+msgid "DALI (Gira)"
+msgstr "DALI (Gira)"
+
+msgid "Sync to Project"
+msgstr "Синхронізувати з проєктом"
+
+msgid "Sync Gira DALI configuration to project"
+msgstr "Синхронізувати конфігурацію Gira DALI з проєктом"
+
+msgid "Read Live State"
+msgstr "Зчитати поточний стан"
+
+msgid "Bus and project are in sync."
+msgstr "Шина та проєкт синхронізовані."
+
+msgid "Bus differs from project."
+msgstr "Шина відрізняється від проєкту."
+
+msgid "Press 'Read DALI Bus' to compare against the saved project."
+msgstr "Натисніть «Зчитати шину DALI», щоб порівняти зі збереженим проєктом."
+
+msgid "Bus Project ID"
+msgstr "ID проєкту шини"
+
+msgid "Saved Project ID"
+msgstr "Збережений ID проєкту"
+
+msgid "Control Devices"
+msgstr "Пристрої керування"
+
+msgid "Synced"
+msgstr "Синхронізовано"
+
+msgid "Only on bus"
+msgstr "Лише на шині"
+
+msgid "Only in project"
+msgstr "Лише в проєкті"
+
+msgid "Gear fault"
+msgstr "Несправність ПРА"
+
+msgid "Lamp fault"
+msgstr "Несправність лампи"
+
+msgid "Missing"
+msgstr "Відсутній"
+
+msgid "Identify"
+msgstr "Ідентифікувати"
+
+msgid "Learn Scene"
+msgstr "Запам'ятати сцену"
+
+msgid "Edit Project Configuration"
+msgstr "Редагувати конфігурацію проєкту"
+
+msgid "Edit Gira DALI configuration"
+msgstr "Редагувати конфігурацію Gira DALI"
+
+msgid "Move or Swap Short Address"
+msgstr "Перемістити або поміняти коротку адресу"
+
+msgid "Target Short Address"
+msgstr "Цільова коротка адреса"
+
+msgid "Commissioning"
+msgstr "Введення в експлуатацію"
+
+msgid "Search New ECGs"
+msgstr "Пошук нових ЕПРА"
+
+msgid "Full Search ECGs…"
+msgstr "Повний пошук ЕПРА…"
+
+msgid "Program Short Addresses…"
+msgstr "Запрограмувати короткі адреси…"
+
+msgid "Delete Group Assignments…"
+msgstr "Видалити групові призначення…"
+
+msgid "Reset ECGs…"
+msgstr "Скинути ЕПРА…"
+
+msgid "Search New Control Devices"
+msgstr "Пошук нових пристроїв керування"
+
+msgid "Full Search Control Devices…"
+msgstr "Повний пошук пристроїв керування…"
+
+msgid "Reset Control Devices…"
+msgstr "Скинути пристрої керування…"
+
+msgid "Re-discover all ECGs on this DALI line? Existing unreferenced addresses may be reassigned."
+msgstr "Повторно виявити всі ЕПРА на цій лінії DALI? Існуючі непов'язані адреси можуть бути перепризначені."
+
+msgid "Write the project group assignments to the DALI gateway?"
+msgstr "Записати групові призначення проєкту в шлюз DALI?"
+
+msgid "Write the project short addresses and group assignments to the DALI gateway?"
+msgstr "Записати короткі адреси та групові призначення проєкту в шлюз DALI?"
+
+msgid "Delete all group assignments on this DALI line?"
+msgstr "Видалити всі групові призначення на цій лінії DALI?"
+
+msgid "Factory reset all ECGs on this DALI line? All short addresses and group assignments will be lost."
+msgstr "Скинути всі ЕПРА на цій лінії DALI до заводських налаштувань? Усі короткі адреси та групові призначення буде втрачено."
+
+msgid "Re-discover all DALI-2 control devices on this line?"
+msgstr "Повторно виявити всі пристрої керування DALI-2 на цій лінії?"
+
+msgid "Factory reset all DALI-2 control devices on this line?"
+msgstr "Скинути всі пристрої керування DALI-2 на цій лінії до заводських налаштувань?"
+
+msgid "Connect to a KNX interface to communicate with the DALI gateway."
+msgstr "Підключіться до інтерфейсу KNX для зв'язку зі шлюзом DALI."
+
+msgid "The gateway's Project ID differs from the saved project. Search for new ECGs anyway?"
+msgstr "Ідентифікатор проєкту шлюзу відрізняється від збереженого проєкту. Все одно шукати нові ЕПРА?"
+
+msgid "Central addressing mode is active. Group and single-device assignments are locked."
+msgstr "Активний режим центральної адресації. Призначення груп і окремих пристроїв заблоковано."
+
+msgid "Gateway commissioning is currently busy."
+msgstr "Шлюз наразі зайнятий введенням в експлуатацію."
+
+msgid "Bus Project ID differs from the saved project. Confirm before overwriting."
+msgstr "Ідентифікатор проєкту на шині відрізняється від збереженого проєкту. Підтвердьте перед перезаписом."
+
+msgid "Project parameters changed. Download the application to apply changes to the gateway."
+msgstr "Параметри проєкту змінилися. Завантажте застосунок, щоб застосувати зміни до шлюзу."
+
+msgid "Allow multiple group assignments"
+msgstr "Дозволити призначення до кількох груп"
+
+msgid "Assign"
+msgstr "Призначити"
+
+msgid "Unassign"
+msgstr "Зняти призначення"
+
+msgid "Auto-blink selected ECG"
+msgstr "Автоматично блимати вибраним ЕПРА"
+
+msgid "Auto-identify selected control device"
+msgstr "Автоматично ідентифікувати вибраний пристрій керування"
+
+msgid "Emergency Ident"
+msgstr "Аварійна ідентифікація"
+
+msgid "Dim Up"
+msgstr "Збільшити яскравість"
+
+msgid "Dim Down"
+msgstr "Зменшити яскравість"
+
+msgid "Compatibility mode"
+msgstr "Режим сумісності"
+
+msgid "Adapt brightness"
+msgstr "Адаптувати яскравість"
+
+msgid "Limit error"
+msgstr "Помилка межі"
+
+msgid "Fading"
+msgstr "Плавна зміна"
+
+msgid "Reset state"
+msgstr "Стан скидання"
+
+msgid "Power cycle"
+msgstr "Перезапуск живлення"
+
+msgid "SA {sa}"
+msgstr "КА {sa}"
+
+msgid "Type {code}"
+msgstr "Тип {code}"
+
+msgid "Fluorescent"
+msgstr "Люмінесцентна"
+
+msgid "Discharge"
+msgstr "Газорозрядна"
+
+msgid "Halogen"
+msgstr "Галогенна"
+
+msgid "Dimmer"
+msgstr "Димер"
+
+msgid "0-10V"
+msgstr "0–10 В"
+
+msgid "Switch"
+msgstr "Перемикач"
+
+msgid "Sequencer"
+msgstr "Секвенсор"
+
+msgid "DT0 Fluorescent"
+msgstr "DT0 Люмінесцентна"
+
+msgid "DT2 Discharge"
+msgstr "DT2 Газорозрядна"
+
+msgid "DT3 Halogen"
+msgstr "DT3 Галогенна"
+
+msgid "DT4 Incandescent"
+msgstr "DT4 Лампа розжарювання"
+
+msgid "DT6 LED"
+msgstr "DT6 LED"
+
+msgid "DT7 Switch"
+msgstr "DT7 Перемикач"
+
+msgid "DT8 Tc"
+msgstr "DT8 Tc"
+
+msgid "DT8 RGB"
+msgstr "DT8 RGB"
+
+msgid "DT8 RGBW"
+msgstr "DT8 RGBW"
+
+msgid "Universal"
+msgstr "Універсальний"
+
+msgid "Push-button"
+msgstr "Кнопка"
+
+msgid "Absolute input"
+msgstr "Абсолютний вхід"
+
+msgid "Presence"
+msgstr "Датчик присутності"
+
+msgid "Light sensor"
+msgstr "Датчик освітленості"
+
+msgid "Group must be in 1..{max_group}."
+msgstr "Номер групи має бути в діапазоні 1..{max_group}."
+
+msgid "ECG {sa} is already assigned to a single-device channel."
+msgstr "ЕПРА {sa} вже призначено каналу окремого пристрою."
+
+msgid "ECG {sa} is already in group {groups}. Enable multiple group assignments to add it to another group."
+msgstr "ЕПРА {sa} вже входить до групи {groups}. Увімкніть призначення до кількох груп, щоб додати його до іншої групи."
+
+msgid "Group {group} supports at most {max_ecgs} ECGs."
+msgstr "Група {group} підтримує щонайбільше {max_ecgs} ЕПРА."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (TW)."
+msgstr "ЕПРА {sa} ({device_type}) не підтримує колірну температуру DT8 (TW)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (Tc)."
+msgstr "ЕПРА {sa} ({device_type}) не підтримує колірну температуру DT8 (Tc)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGB colour."
+msgstr "ЕПРА {sa} ({device_type}) не підтримує колір DT8 RGB."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGBW colour."
+msgstr "ЕПРА {sa} ({device_type}) не підтримує колір DT8 RGBW."
+
+msgid "ECG {sa} is assigned to group {groups}; unassign it from groups before assigning as a single device."
+msgstr "ЕПРА {sa} призначено групі {groups}; видаліть його з груп перед призначенням як окремий пристрій."
+
+msgid "ECG {sa} ({device_type}) does not match configured type {expected_type}."
+msgstr "ЕПРА {sa} ({device_type}) не відповідає налаштованому типу {expected_type}."
+
+msgid "Single device {device_no} is not configured on line {line}."
+msgstr "Окремий пристрій {device_no} не налаштовано на лінії {line}."
+
+msgid "ECG {sa} is already assigned to single device {device_no}."
+msgstr "ЕПРА {sa} вже призначено окремому пристрою {device_no}."
+
+msgid "ECG name exceeds maximum length of {max_bytes} bytes."
+msgstr "Назва ЕПРА перевищує максимальну довжину {max_bytes} байтів."
+
+msgid "Sensor name exceeds maximum length of {max_bytes} bytes."
+msgstr "Назва датчика перевищує максимальну довжину {max_bytes} байтів."
+
+msgid "Invalid DALI group number: {token}."
+msgstr "Неприпустимий номер групи DALI: {token}."
+
+msgid "DALI group number must be in 1..{max_group}, got {group}."
+msgstr "Номер групи DALI має бути в діапазоні 1..{max_group}, отримано {group}."
+
+msgid "Device application has no ECG name parameter for line {line} short address {sa}."
+msgstr "У програмі пристрою немає параметра назви ЕПРА для лінії {line}, коротка адреса {sa}."
+
+msgid "Device application has no sensor name parameter for line {line} short address {sa}."
+msgstr "У програмі пристрою немає параметра назви датчика для лінії {line}, коротка адреса {sa}."
+
+msgid "Device application has no readable Gira IBN parameters."
+msgstr "Програма пристрою не містить читабельних параметрів Gira IBN."
+
+msgid "Short address must be in 0..{max_sa}, got {sa}."
+msgstr "Коротка адреса має бути в діапазоні 0..{max_sa}, отримано {sa}."
+
+msgid "Single device number must be in 1..{max_device}, got {device_no}."
+msgstr "Номер окремого пристрою має бути в діапазоні 1..{max_device}, отримано {device_no}."

@@ -1249,6 +1249,12 @@ msgstr "Tarayıcı Arayüzü ({url})"
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, hatta yazma engellendi"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Şimdi başlatılırsa bu düzenleyici hatta yazar; yukarıdaki, hatta yazmayı engelleyen düzenleyiciden farklıdır. Bunda da engellemek için --no-bus-writes ile başlatın veya Ayarlar > Bağlantı altında “Hatta Yazmayı Engelle” seçeneğini açın."
+
 msgid "Switch to It"
 msgstr "Ona Geç"
 
@@ -1574,7 +1580,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Otomatik"
 
 msgid "Importing the project's product data…"
 msgstr "Projenin ürün verileri içe aktarılıyor…"
@@ -1687,6 +1693,7 @@ msgstr "Arama"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "Tüm araçlar, yapay zekâ aracına her aracı listeler. Arama yalnızca araçlar için bir arama ve onları çağıran bir araç listeler; bağlamı tüm liste için çok küçük olan yapay zekâ modelleri içindir. Araç kataloğu, tüm araçların kısa bir dökümünü ekler. Yapay zekâ aracı değişikliği yeniden bağlandığında görür."
+
 msgid "Delete"
 msgstr "Sil"
 
@@ -1723,6 +1730,17 @@ msgstr "Başlangıçta proje belirtilmezse en son açık olan projeyi açar. Kor
 msgid "Tool catalog"
 msgstr "Araç kataloğu"
 
+msgid "Memory Use"
+msgstr "Bellek kullanımı"
+
+msgid "Low"
+msgstr "Düşük"
+
+msgid "High"
+msgstr "Yüksek"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Cihazlar arasında hızlı geçiş için ne kadarının yüklü kalacağı. Otomatik bunu başlangıçtaki boş belleğe göre belirler; Düşük, Raspberry Pi gibi küçük bir bilgisayara, Yüksek bol belleği olan bir bilgisayara uygundur."
+
 msgid "Without Password"
 msgstr "Parolasız"
-

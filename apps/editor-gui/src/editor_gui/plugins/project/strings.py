@@ -8,6 +8,583 @@ _ = create_translator("project", _locale_dir)
 
 class ProjectStrings:
     @property
+    def E64_BUS_ACTIONS(self) -> dict[str, str]:
+        return {
+            "read": _("Read from Device"),
+            "write": _("Write"),
+            "test": _("Test"),
+            "start": _("Start"),
+            "stop": _("Stop"),
+            "discover": _("Discover Inputs"),
+            "identify": _("Blink"),
+            "stop_identify": _("Stop Blinking"),
+            "function": _("Function Test"),
+            "duration": _("Duration Test"),
+            "battery": _("Battery Test"),
+            "read_calibration": _("Read Calibration"),
+            "set_calibration": _("Set Calibration Level"),
+            "save_calibration": _("Save Calibration"),
+            "read_memory": _("Read Memory Byte"),
+            "write_memory": _("Write Memory Byte"),
+            "read_names": _("Read Names"),
+            "write_names": _("Write Names"),
+            "read_motion": _("Read Motion Diagnostics"),
+            "inhibit": _("Inhibit Converters"),
+            "replace": _("Replace ECGs…"),
+            "restore": _("Restore Gateway…"),
+        }
+
+    @property
+    def E64_SERVICE(self) -> str:
+        return _("Service")
+
+    @property
+    def E64_CALIBRATION(self) -> str:
+        return _("Calibration")
+
+    @property
+    def E64_MEMORY_BANK(self) -> str:
+        return _("Memory Bank")
+
+    @property
+    def E64_LUX(self) -> str:
+        return _("Measured Illuminance (lx)")
+
+    @property
+    def E64_MEMORY_LOCK(self) -> str:
+        return _("Enable memory write lock")
+
+    @property
+    def E64_REPLACE_CONFIRM(self) -> str:
+        return _(
+            "Start automatic ECG replacement on this gateway? This changes the DALI assignments and cannot be undone in the project."
+        )
+
+    @property
+    def E64_RESTORE_CONFIRM(self) -> str:
+        return _(
+            "Restore the saved physical inventory and configuration to this gateway and restart it? This overwrites its DALI state and cannot be undone in the project."
+        )
+
+    @property
+    def E64_IMPORT_DESCRIPTIONS(self) -> str:
+        return _("Import Descriptions…")
+
+    @property
+    def E64_EXPORT_DESCRIPTIONS(self) -> str:
+        return _("Export Descriptions…")
+
+    @property
+    def E64_IMPORT_DESCRIPTIONS_CONFIRM(self) -> str:
+        return _(
+            "Replace the descriptions included in the file? You can undo this change."
+        )
+
+    @property
+    def E64_CLEAR_DESCRIPTIONS(self) -> str:
+        return _("Clear Descriptions")
+
+    @property
+    def E64_DESCRIPTION_TEXT_LOSS(self) -> str:
+        return _("These descriptions cannot be preserved as TXT. Choose XML.")
+
+    @property
+    def E64_INSERT(self) -> str:
+        return _("Insert Before")
+
+    @property
+    def E64_SORT_TIME(self) -> str:
+        return _("Sort by Time")
+
+    @property
+    def E64_SORT_FUNCTION(self) -> str:
+        return _("Sort by Function")
+
+    @property
+    def E64_CLEAR_COMMANDS(self) -> str:
+        return _("Clear Actions")
+
+    @property
+    def E64_INPUT_TYPES(self) -> dict[int, str]:
+        return {
+            0: _("Generic sensor"),
+            1: _("Push button"),
+            2: _("Value input"),
+            3: _("Motion sensor"),
+            4: _("Brightness sensor"),
+            6: _("Event sensor"),
+            255: _("Unknown"),
+        }
+
+    @property
+    def E64_CONVERTER_STATES(self) -> dict[int, str]:
+        return {
+            0: _("Unknown"),
+            1: _("Normal"),
+            2: _("Inhibit"),
+            3: _("Fixed inhibit"),
+            4: _("Rest"),
+            5: _("Emergency"),
+            6: _("Extended emergency"),
+            7: _("Function test running"),
+            8: _("Duration test running"),
+        }
+
+    @property
+    def E64_EMERGENCY_STATUS(self) -> str:
+        return _("Emergency Status")
+
+    @property
+    def E64_EMERGENCY_MODE(self) -> str:
+        return _("Emergency Mode")
+
+    @property
+    def E64_EMERGENCY_FAILURE(self) -> str:
+        return _("Emergency Failure")
+
+    @property
+    def E64_INPUT_INCOMPATIBLE(self) -> str:
+        return _("The input types are not compatible.")
+
+    @property
+    def E64_INPUT_ASSIGNED(self) -> str:
+        return _("This physical input is already assigned.")
+
+    @property
+    def E64_IMPORT_SLOT_CONFIRM(self) -> str:
+        return _(
+            "Replace the selected slot with the XML configuration? Other slots remain unchanged."
+        )
+
+    @property
+    def E64_DESCRIPTIONS(self) -> str:
+        return _("Descriptions")
+
+    @property
+    def E64_DESCRIPTIONS_HINT(self) -> str:
+        return _("Edit several descriptions and apply them together in one undo step.")
+
+    @property
+    def E64_REPORT(self) -> str:
+        return _("Diagnostic Report")
+
+    @property
+    def E64_READ_REPORT(self) -> str:
+        return _("Read Report")
+
+    @property
+    def E64_NO_REPORT(self) -> str:
+        return _(
+            "Read the diagnostic report from the gateway to display its current counters and saved test results."
+        )
+
+    @property
+    def E64_COUNT(self) -> str:
+        return _("Count")
+
+    @property
+    def E64_ERRORS(self) -> str:
+        return _("Errors")
+
+    @property
+    def E64_FAILURE_RATE(self) -> str:
+        return _("Failure Rate")
+
+    @property
+    def E64_TOTAL_FAILURE_RATE(self) -> str:
+        return _("Total Failure Rate")
+
+    @property
+    def E64_LAMPS(self) -> str:
+        return _("Lamps")
+
+    @property
+    def E64_CONVERTERS(self) -> str:
+        return _("Converters")
+
+    @property
+    def E64_DATE(self) -> str:
+        return _("Date")
+
+    @property
+    def E64_RESULT(self) -> str:
+        return _("Result")
+
+    @property
+    def E64_STATUS(self) -> str:
+        return _("Status")
+
+    @property
+    def E64_DURATION(self) -> str:
+        return _("Duration")
+
+    @property
+    def E64_BATTERY(self) -> str:
+        return _("Battery")
+
+    @property
+    def E64_TEST(self) -> str:
+        return _("Test")
+
+    @property
+    def E64_TEMPLATE_MEMBERS(self) -> str:
+        return _("Template members")
+
+    @property
+    def E64_TEST_PENDING(self) -> str:
+        return _("A test is pending.")
+
+    @property
+    def E64_ACTIONS(self) -> str:
+        return _("Actions")
+
+    @property
+    def E64_ACTIVE(self) -> str:
+        return _("Active")
+
+    @property
+    def E64_ADDRESS(self) -> str:
+        return _("Address")
+
+    @property
+    def E64_ADD_COMMAND(self) -> str:
+        return _("Add Command")
+
+    @property
+    def E64_ADD_TARGET(self) -> str:
+        return _("Add Target…")
+
+    @property
+    def E64_ALL(self) -> str:
+        return _("All")
+
+    @property
+    def E64_APPLY(self) -> str:
+        return _("Apply")
+
+    @property
+    def E64_APPROXIMATE_PREVIEW(self) -> str:
+        return _("Approximate preview")
+
+    @property
+    def E64_ASSIGNED_GROUPS_AND_ECGS(self) -> str:
+        return _("Assigned Groups and ECGs…")
+
+    @property
+    def E64_BRIGHTNESS(self) -> str:
+        return _("Brightness")
+
+    @property
+    def E64_CANCEL(self) -> str:
+        return _("Cancel")
+
+    @property
+    def E64_COLOR(self) -> str:
+        return _("Color")
+
+    @property
+    def E64_COLOR_TEMPERATURE(self) -> str:
+        return _("Color Temperature")
+
+    @property
+    def E64_CONTROL_GEAR_AND_GROUPS(self) -> str:
+        return _("Control Gear and Groups")
+
+    @property
+    def E64_COPY(self) -> str:
+        return _("Copy")
+
+    @property
+    def E64_DELAY(self) -> str:
+        return _("Delay")
+
+    @property
+    def E64_DESCRIPTION(self) -> str:
+        return _("Description")
+
+    @property
+    def E64_DEVICE(self) -> str:
+        return _("Device")
+
+    @property
+    def E64_ECG(self) -> str:
+        return _("ECG")
+
+    @property
+    def E64_EFFECTS(self) -> str:
+        return _("Effects")
+
+    @property
+    def E64_FADE_TIME(self) -> str:
+        return _("Fade Time")
+
+    @property
+    def E64_FLAG(self) -> str:
+        return _("Flag")
+
+    @property
+    def E64_FUNCTION(self) -> str:
+        return _("Function")
+
+    @property
+    def E64_GENERAL_INPUTS(self) -> str:
+        return _("General Inputs")
+
+    @property
+    def E64_GROUP(self) -> str:
+        return _("Group")
+
+    @property
+    def E64_GROUPS(self) -> str:
+        return _("Groups")
+
+    @property
+    def E64_INPUT_DEVICES(self) -> str:
+        return _("Input Devices")
+
+    @property
+    def E64_INSTANCE(self) -> str:
+        return _("Instance")
+
+    @property
+    def E64_KEEP_COLOR(self) -> str:
+        return _("Keep Color")
+
+    @property
+    def E64_KEEP_VALUE(self) -> str:
+        return _("Keep Value")
+
+    @property
+    def E64_KNX_SCENE(self) -> str:
+        return _("KNX Scene")
+
+    @property
+    def E64_LONG_ADDRESS(self) -> str:
+        return _("Long Address")
+
+    @property
+    def E64_LOOP(self) -> str:
+        return _("Loop")
+
+    @property
+    def E64_MANUAL_OVERRIDE(self) -> str:
+        return _("Manual override")
+
+    @property
+    def E64_MAX_BRIGHTNESS(self) -> str:
+        return _("Max. Brightness")
+
+    @property
+    def E64_MIDNIGHT_RESET(self) -> str:
+        return _("Midnight reset")
+
+    @property
+    def E64_MIN_BRIGHTNESS(self) -> str:
+        return _("Min. Brightness")
+
+    @property
+    def E64_CALL_SCENE(self) -> str:
+        return _("Call scene")
+
+    @property
+    def E64_CALL_EFFECT(self) -> str:
+        return _("Call effect")
+
+    @property
+    def E64_START(self) -> str:
+        return _("Start")
+
+    @property
+    def E64_CONTROLLED(self) -> str:
+        return _("Controlled by effect object")
+
+    @property
+    def E64_MODE(self) -> str:
+        return _("Mode")
+
+    @property
+    def E64_MOTION_BRIGHTNESS(self) -> str:
+        return _("Motion / Brightness")
+
+    @property
+    def E64_NO_ENTRIES(self) -> str:
+        return _("No entries")
+
+    @property
+    def E64_OFF(self) -> str:
+        return _("Off")
+
+    @property
+    def E64_PHYSICAL_DEVICES_WITHOUT_A_UNIQUE_ASSIGNMENT(self) -> str:
+        return _("Physical Devices Without a Unique Assignment")
+
+    @property
+    def E64_PHYSICAL_INPUTS(self) -> str:
+        return _("Physical Inputs")
+
+    @property
+    def E64_PUSH_BUTTONS(self) -> str:
+        return _("Push-Buttons")
+
+    @property
+    def E64_REMOVE(self) -> str:
+        return _("Remove")
+
+    @property
+    def E64_SCENES(self) -> str:
+        return _("Scenes")
+
+    @property
+    def E64_SEARCH(self) -> str:
+        return _("Search")
+
+    @property
+    def E64_SHORT_ADDRESS(self) -> str:
+        return _("Short Address")
+
+    @property
+    def E64_SINGLE_ECG(self) -> str:
+        return _("Single ECG")
+
+    @property
+    def E64_SWITCH_ON_LIMIT(self) -> str:
+        return _("Switch-on Limit")
+
+    @property
+    def E64_TARGET(self) -> str:
+        return _("Target")
+
+    @property
+    def E64_TIME(self) -> str:
+        return _("Time")
+
+    @property
+    def E64_TIME_CONTROL(self) -> str:
+        return _("Time Control")
+
+    @property
+    def E64_TYPE(self) -> str:
+        return _("Type")
+
+    @property
+    def E64_UNASSIGNED(self) -> str:
+        return _("Unassigned")
+
+    @property
+    def E64_VALUE(self) -> str:
+        return _("Value")
+
+    @property
+    def E64_WHITE(self) -> str:
+        return _("White")
+
+    @property
+    def E64_IMPORT_TITLE(self) -> str:
+        return _("Import DCA Configuration")
+
+    @property
+    def E64_HISTORY_EDIT(self) -> str:
+        return _("Edit DCA configuration")
+
+    @property
+    def E64_HISTORY_IMPORT(self) -> str:
+        return _("Import DCA configuration")
+
+    @property
+    def E64_INVALID_CONFIGURATION(self) -> str:
+        return _("Invalid DCA configuration.")
+
+    @property
+    def E64_INCOMPLETE_CONFIGURATION(self) -> str:
+        return _("Expected a complete DCA device configuration.")
+
+    @property
+    def E64_CONFIGURATION_CHANGED(self) -> str:
+        return _("DALI project data changed. Reopen the selection and try again.")
+
+    @property
+    def E64_INVALID_SELECTION(self) -> str:
+        return _("The selected DCA item is unavailable. Reopen the selection.")
+
+    @property
+    def E64_INVALID_VALUE(self) -> str:
+        return _("Invalid value.")
+
+    @property
+    def E64_INVALID_COLOR(self) -> str:
+        return _("Invalid or unsupported color value.")
+
+    @property
+    def E64_UNSUPPORTED_OPERATION(self) -> str:
+        return _("This DCA operation is not supported.")
+
+    @property
+    def E64_NUMBER_RANGE(self) -> str:
+        return _("Expected {minimum}-{maximum}.")
+
+    @property
+    def E64_TIME_FORMAT(self) -> str:
+        return _("Expected HH:MM.")
+
+    @property
+    def E64_WEEKDAYS_FORMAT(self) -> str:
+        return _("Select seven weekdays.")
+
+    @property
+    def E64_DUPLICATE_TARGET(self) -> str:
+        return _("The target already belongs to the scene.")
+
+    @property
+    def E64_COMMAND_LIMIT(self) -> str:
+        return _("At most 300 time control commands are supported.")
+
+    @property
+    def E64_EFFECT_LIMIT(self) -> str:
+        return _("At most 500 effect steps are supported.")
+
+    @property
+    def E64_DESCRIPTION_LIMIT(self) -> str:
+        return _("Descriptions can contain at most {maximum} characters.")
+
+    @property
+    def E64_WEEKDAYS(self) -> dict[str, str]:
+        return {
+            "0": _("Mo"),
+            "1": _("Tu"),
+            "2": _("We"),
+            "3": _("Th"),
+            "4": _("Fr"),
+            "5": _("Sa"),
+            "6": _("Su"),
+        }
+
+    @property
+    def E64_DCA_DETAILS(self) -> str:
+        return _("DCA Details")
+
+    @property
+    def E64_IMPORT_XML(self) -> str:
+        return _("Import DCA XML…")
+
+    @property
+    def E64_EXPORT_XML(self) -> str:
+        return _("Export DCA XML…")
+
+    @property
+    def E64_IMPORT_CONFIRM(self) -> str:
+        return _(
+            "Replace the DCA configuration of {device} with the selected XML file?"
+        )
+
+    @property
+    def E64_IMPORTED(self) -> str:
+        return _("DCA configuration imported.")
+
+    @property
+    def E64_EXPORTED(self) -> str:
+        return _("DCA configuration exported.")
+
+    @property
     def MDT_FIRMWARE_READ(self) -> str:
         return _("Read Firmware Version")
 
@@ -2498,6 +3075,10 @@ class ProjectStrings:
         return _("DALI (Siemens)")
 
     @property
+    def EDITOR_TAB_GIRA_DALI(self) -> str:
+        return _("DALI (Gira)")
+
+    @property
     def EDITOR_TAB_PLUGIN_PARAMS(self) -> str:
         return _("Plugin Config")
 
@@ -2758,18 +3339,15 @@ class ProjectStrings:
     def SIEMENS_DALI_NO_SCAN(self) -> str:
         return _("Press 'Read DALI Bus' to list the ECGs on the gateway.")
 
+    @property
+    def SIEMENS_DALI2_NO_SCAN(self) -> str:
+        return _("Press 'Read from Device' or 'Scan Bus' to list the DALI devices.")
+
     def SIEMENS_DALI_PRESENT_COUNT(self, count: int) -> str:
         return _.plural(
             "{count} ECG present on line {line}",
             "{count} ECGs present on line {line}",
             count,
-        )
-
-    @property
-    def SIEMENS_DALI_READ_ONLY_NOTE(self) -> str:
-        return _(
-            "Read-only snapshot. Writing group assignments, scenes or firmware is not "
-            "available yet and remains in the manufacturer's plugin."
         )
 
     @property
@@ -2795,6 +3373,404 @@ class ProjectStrings:
     @property
     def SIEMENS_DALI_COL_COLOUR(self) -> str:
         return _("Colour Temp (K)")
+
+    @property
+    def GIRA_DALI_CONNECT_FIRST(self) -> str:
+        return _("Connect to a KNX interface to communicate with the DALI gateway.")
+
+    @property
+    def GIRA_DALI_SYNC_TO_PROJECT(self) -> str:
+        return _("Sync to Project")
+
+    @property
+    def GIRA_DALI_SYNC_LABEL(self) -> str:
+        return _("Sync Gira DALI configuration to project")
+
+    @property
+    def GIRA_DALI_READ_LIVE_STATE(self) -> str:
+        return _("Read Live State")
+
+    @property
+    def GIRA_DALI_IN_SYNC(self) -> str:
+        return _("Bus and project are in sync.")
+
+    @property
+    def GIRA_DALI_DIFFERS(self) -> str:
+        return _("Bus differs from project.")
+
+    @property
+    def GIRA_DALI_NO_BUS_SCAN(self) -> str:
+        return _("Press 'Read DALI Bus' to compare against the saved project.")
+
+    @property
+    def GIRA_DALI_BUS_PROJECT_ID(self) -> str:
+        return _("Bus Project ID")
+
+    @property
+    def GIRA_DALI_SAVED_PROJECT_ID(self) -> str:
+        return _("Saved Project ID")
+
+    @property
+    def GIRA_DALI_CONTROL_DEVICES(self) -> str:
+        return _("Control Devices")
+
+    @property
+    def GIRA_DALI_STATUS_MATCH(self) -> str:
+        return _("Synced")
+
+    @property
+    def GIRA_DALI_STATUS_ONLY_BUS(self) -> str:
+        return _("Only on bus")
+
+    @property
+    def GIRA_DALI_STATUS_ONLY_PROJECT(self) -> str:
+        return _("Only in project")
+
+    @property
+    def GIRA_DALI_STATUS_CHANGED(self) -> str:
+        return _("Changed")
+
+    @property
+    def GIRA_DALI_LAMP_ON(self) -> str:
+        return _("On")
+
+    @property
+    def GIRA_DALI_FAULT_GEAR(self) -> str:
+        return _("Gear fault")
+
+    @property
+    def GIRA_DALI_FAULT_LAMP(self) -> str:
+        return _("Lamp fault")
+
+    @property
+    def GIRA_DALI_FAULT_MISSING(self) -> str:
+        return _("Missing")
+
+    @property
+    def GIRA_DALI_IDENTIFY(self) -> str:
+        return _("Identify")
+
+    @property
+    def GIRA_DALI_LEARN_SCENE(self) -> str:
+        return _("Learn Scene")
+
+    @property
+    def GIRA_DALI_PROJECT_EDIT(self) -> str:
+        return _("Edit Project Configuration")
+
+    @property
+    def GIRA_DALI_EDIT_LABEL(self) -> str:
+        return _("Edit Gira DALI configuration")
+
+    @property
+    def GIRA_DALI_MOVE_OR_SWAP(self) -> str:
+        return _("Move or Swap Short Address")
+
+    @property
+    def GIRA_DALI_TARGET_SA(self) -> str:
+        return _("Target Short Address")
+
+    @property
+    def GIRA_DALI_COMMISSIONING(self) -> str:
+        return _("Commissioning")
+
+    @property
+    def GIRA_DALI_SEARCH_NEW(self) -> str:
+        return _("Search New ECGs")
+
+    @property
+    def GIRA_DALI_SEARCH_FULL(self) -> str:
+        return _("Full Search ECGs…")
+
+    @property
+    def GIRA_DALI_PROGRAM_SHORT_ADDRESSES(self) -> str:
+        return _("Program Short Addresses…")
+
+    @property
+    def GIRA_DALI_DELETE_GROUPS(self) -> str:
+        return _("Delete Group Assignments…")
+
+    @property
+    def GIRA_DALI_RESET_EVGS(self) -> str:
+        return _("Reset ECGs…")
+
+    @property
+    def GIRA_DALI_SEARCH_SENSORS_NEW(self) -> str:
+        return _("Search New Control Devices")
+
+    @property
+    def GIRA_DALI_SEARCH_SENSORS_FULL(self) -> str:
+        return _("Full Search Control Devices…")
+
+    @property
+    def GIRA_DALI_RESET_SENSORS(self) -> str:
+        return _("Reset Control Devices…")
+
+    @property
+    def GIRA_DALI_CONFIRM_SEARCH_FULL(self) -> str:
+        return _(
+            "Re-discover all ECGs on this DALI line? Existing unreferenced addresses may be reassigned."
+        )
+
+    @property
+    def GIRA_DALI_CONFIRM_PROGRAM_GROUPS(self) -> str:
+        return _("Write the project group assignments to the DALI gateway?")
+
+    @property
+    def GIRA_DALI_CONFIRM_PROGRAM_ADDRESSES(self) -> str:
+        return _(
+            "Write the project short addresses and group assignments to the DALI gateway?"
+        )
+
+    @property
+    def GIRA_DALI_CONFIRM_DELETE_GROUPS(self) -> str:
+        return _("Delete all group assignments on this DALI line?")
+
+    @property
+    def GIRA_DALI_CONFIRM_RESET_EVGS(self) -> str:
+        return _(
+            "Factory reset all ECGs on this DALI line? All short addresses and group assignments will be lost."
+        )
+
+    @property
+    def GIRA_DALI_CONFIRM_SEARCH_SENSORS_FULL(self) -> str:
+        return _("Re-discover all DALI-2 control devices on this line?")
+
+    @property
+    def GIRA_DALI_CONFIRM_RESET_SENSORS(self) -> str:
+        return _("Factory reset all DALI-2 control devices on this line?")
+
+    @property
+    def GIRA_DALI_CONFIRM_SEARCH_NEW(self) -> str:
+        return _(
+            "The gateway's Project ID differs from the saved project. Search for new ECGs anyway?"
+        )
+
+    @property
+    def GIRA_DALI_CENTRAL_MODE(self) -> str:
+        return _(
+            "Central addressing mode is active. Group and single-device assignments are locked."
+        )
+
+    @property
+    def GIRA_DALI_GATEWAY_BUSY(self) -> str:
+        return _("Gateway commissioning is currently busy.")
+
+    @property
+    def GIRA_DALI_PROJECT_ID_MISMATCH(self) -> str:
+        return _(
+            "Bus Project ID differs from the saved project. Confirm before overwriting."
+        )
+
+    @property
+    def GIRA_DALI_DOWNLOAD_NEEDED(self) -> str:
+        return _(
+            "Project parameters changed. Download the application to apply changes to the gateway."
+        )
+
+    @property
+    def GIRA_DALI_ALLOW_MULTI_GROUP(self) -> str:
+        return _("Allow multiple group assignments")
+
+    @property
+    def GIRA_DALI_ASSIGN(self) -> str:
+        return _("Assign")
+
+    @property
+    def GIRA_DALI_UNASSIGN(self) -> str:
+        return _("Unassign")
+
+    @property
+    def GIRA_DALI_AUTO_BLINK(self) -> str:
+        return _("Auto-blink selected ECG")
+
+    @property
+    def GIRA_DALI_AUTO_IDENTIFY(self) -> str:
+        return _("Auto-identify selected control device")
+
+    @property
+    def GIRA_DALI_EMERGENCY_IDENT(self) -> str:
+        return _("Emergency Ident")
+
+    @property
+    def GIRA_DALI_DIM_UP(self) -> str:
+        return _("Dim Up")
+
+    @property
+    def GIRA_DALI_DIM_DOWN(self) -> str:
+        return _("Dim Down")
+
+    @property
+    def GIRA_DALI_COMPAT_MODE(self) -> str:
+        return _("Compatibility mode")
+
+    @property
+    def GIRA_DALI_ADAPT_BRIGHTNESS(self) -> str:
+        return _("Adapt brightness")
+
+    @property
+    def GIRA_DALI_FLAG_LIMIT_ERROR(self) -> str:
+        return _("Limit error")
+
+    @property
+    def GIRA_DALI_FLAG_FADE_RUNNING(self) -> str:
+        return _("Fading")
+
+    @property
+    def GIRA_DALI_FLAG_RESET_STATE(self) -> str:
+        return _("Reset state")
+
+    @property
+    def GIRA_DALI_FLAG_POWER_CYCLE(self) -> str:
+        return _("Power cycle")
+
+    @property
+    def GIRA_DALI_SHORT_ADDRESS(self) -> str:
+        return _("SA {sa}")
+
+    @property
+    def GIRA_DALI_TYPE_FALLBACK(self) -> str:
+        return _("Type {code}")
+
+    @property
+    def GIRA_DALI_DEVICE_TYPES(self) -> dict[int, str]:
+        return {
+            0: _("Fluorescent"),
+            1: _("Emergency"),
+            2: _("Discharge"),
+            3: _("Halogen"),
+            4: _("Dimmer"),
+            5: _("0-10V"),
+            6: _("LED"),
+            7: _("Switch"),
+            8: _("Colour"),
+            9: _("Sequencer"),
+        }
+
+    @property
+    def GIRA_DALI_SINGLE_DEVICE_TYPES(self) -> dict[int, str]:
+        return {
+            0: _("DT0 Fluorescent"),
+            1: _("DT2 Discharge"),
+            2: _("DT3 Halogen"),
+            3: _("DT4 Incandescent"),
+            4: _("DT6 LED"),
+            5: _("DT7 Switch"),
+            6: _("DT8 Tc"),
+            7: _("DT8 RGB"),
+            8: _("DT8 RGBW"),
+            254: _("Universal"),
+        }
+
+    @property
+    def GIRA_DALI_INSTANCE_TYPES(self) -> dict[int, str]:
+        return {
+            0: _("Manufacturer"),
+            1: _("Push-button"),
+            2: _("Absolute input"),
+            3: _("Presence"),
+            4: _("Light sensor"),
+        }
+
+    @property
+    def GIRA_DALI_ERR_GROUP_RANGE(self) -> str:
+        return _("Group must be in 1..{max_group}.")
+
+    @property
+    def GIRA_DALI_ERR_ECG_IN_SINGLE_DEVICE(self) -> str:
+        return _("ECG {sa} is already assigned to a single-device channel.")
+
+    @property
+    def GIRA_DALI_ERR_ECG_MULTI_GROUP(self) -> str:
+        return _(
+            "ECG {sa} is already in group {groups}. "
+            "Enable multiple group assignments to add it to another group."
+        )
+
+    @property
+    def GIRA_DALI_ERR_HIGH_GROUP_LIMIT(self) -> str:
+        return _("Group {group} supports at most {max_ecgs} ECGs.")
+
+    @property
+    def GIRA_DALI_ERR_NO_DT8_TW(self) -> str:
+        return _(
+            "ECG {sa} ({device_type}) does not support DT8 colour temperature (TW)."
+        )
+
+    @property
+    def GIRA_DALI_ERR_NO_DT8_TC(self) -> str:
+        return _(
+            "ECG {sa} ({device_type}) does not support DT8 colour temperature (Tc)."
+        )
+
+    @property
+    def GIRA_DALI_ERR_NO_DT8_RGB(self) -> str:
+        return _("ECG {sa} ({device_type}) does not support DT8 RGB colour.")
+
+    @property
+    def GIRA_DALI_ERR_NO_DT8_RGBW(self) -> str:
+        return _("ECG {sa} ({device_type}) does not support DT8 RGBW colour.")
+
+    @property
+    def GIRA_DALI_ERR_ECG_IN_GROUPS(self) -> str:
+        return _(
+            "ECG {sa} is assigned to group {groups}; "
+            "unassign it from groups before assigning as a single device."
+        )
+
+    @property
+    def GIRA_DALI_ERR_SINGLE_TYPE_MISMATCH(self) -> str:
+        return _(
+            "ECG {sa} ({device_type}) does not match configured type {expected_type}."
+        )
+
+    @property
+    def GIRA_DALI_ERR_SINGLE_DEVICE_NOT_CONFIGURED(self) -> str:
+        return _("Single device {device_no} is not configured on line {line}.")
+
+    @property
+    def GIRA_DALI_ERR_SINGLE_DEVICE_IN_USE(self) -> str:
+        return _("ECG {sa} is already assigned to single device {device_no}.")
+
+    @property
+    def GIRA_DALI_ERR_ECG_NAME_TOO_LONG(self) -> str:
+        return _("ECG name exceeds maximum length of {max_bytes} bytes.")
+
+    @property
+    def GIRA_DALI_ERR_SENSOR_NAME_TOO_LONG(self) -> str:
+        return _("Sensor name exceeds maximum length of {max_bytes} bytes.")
+
+    @property
+    def GIRA_DALI_ERR_INVALID_GROUP_NUMBER(self) -> str:
+        return _("Invalid DALI group number: {token}.")
+
+    @property
+    def GIRA_DALI_ERR_GROUP_NUMBER_RANGE(self) -> str:
+        return _("DALI group number must be in 1..{max_group}, got {group}.")
+
+    @property
+    def GIRA_DALI_ERR_NO_ECG_NAME_PARAM(self) -> str:
+        return _(
+            "Device application has no ECG name parameter for line {line} short address {sa}."
+        )
+
+    @property
+    def GIRA_DALI_ERR_NO_SENSOR_NAME_PARAM(self) -> str:
+        return _(
+            "Device application has no sensor name parameter for line {line} short address {sa}."
+        )
+
+    @property
+    def GIRA_DALI_ERR_NO_IBN_PARAMS(self) -> str:
+        return _("Device application has no readable Gira IBN parameters.")
+
+    @property
+    def GIRA_DALI_ERR_SHORT_ADDRESS_RANGE(self) -> str:
+        return _("Short address must be in 0..{max_sa}, got {sa}.")
+
+    @property
+    def GIRA_DALI_ERR_DEVICE_NO_RANGE(self) -> str:
+        return _("Single device number must be in 1..{max_device}, got {device_no}.")
 
     @property
     def GA_NO_PROJECT(self) -> str:
@@ -3706,6 +4682,16 @@ class ProjectStrings:
         return _("Copy Group Address")
 
     @property
+    def CONTEXT_COPY_NAME(self) -> str:
+        # Any tree row's menu: the element's own name to the clipboard.
+        return _("Copy Name")
+
+    @property
+    def CONTEXT_COPY_PATH(self) -> str:
+        # Any tree row's menu: the element's full path (names joined with "/") to the clipboard.
+        return _("Copy Path")
+
+    @property
     def CONTEXT_DUPLICATE(self) -> str:
         return _("Duplicate")
 
@@ -4435,6 +5421,26 @@ class ProjectStrings:
         return _("Waiting for confirmation")
 
     @property
+    def SERIAL_NUMBER_DIFFERENT(self) -> str:
+        return _(
+            "The device in programming mode has the serial number {found}, the project has "
+            "{stored} for this device."
+        )
+
+    @property
+    def SERIAL_NUMBER_QUESTION(self) -> str:
+        return _(
+            "Do you want to take over its serial number? The download then starts again with it "
+            "and asks for its device certificate if the project does not have it."
+        )
+
+    @property
+    def SERIAL_NUMBER_TAKEN_OVER(self) -> str:
+        return _(
+            "Serial number {serial} taken over: the download starts again with it."
+        )
+
+    @property
     def FULL_DOWNLOAD_DIFFERENT(self) -> str:
         return _(
             "The application program currently loaded in the device is different from "
@@ -4467,6 +5473,22 @@ class ProjectStrings:
     @property
     def INTERFACE_NOT_CONFIRMING(self) -> str:
         return _("The interface did not confirm sending in time ({detail}).")
+
+    @property
+    def SECURE_SYSTEM_BROADCAST_BLOCKED(self) -> str:
+        # {coupler}: the individual address of the coupler on the way to the device
+        return _(
+            "The domain address of this secure device could not be loaded because the coupler "
+            "{coupler} does not support security."
+        )
+
+    @property
+    def COMMUNICATION_PATH_NOT_OPENED(self) -> str:
+        # {coupler}: the individual address of a coupler on the way to the device; {detail}: why
+        return _(
+            "The communication path through the coupler {coupler} could not be opened "
+            "({detail}). Check the coupler and its security settings."
+        )
 
     @property
     def SLOW_CONNECTION_HINT(self) -> str:
@@ -4566,6 +5588,10 @@ class ProjectStrings:
         return _("Read Value")
 
     @property
+    def GA_READ_VALUES(self) -> str:
+        return _("Read Values")
+
+    @property
     def GA_WRITE_VALUE(self) -> str:
         return _("Write Value…")
 
@@ -4661,6 +5687,37 @@ class ProjectStrings:
     @property
     def GA_IMPORT_BUTTON(self) -> str:
         return _("Import")
+
+    @property
+    def FILTER_TABLE_MENU(self) -> str:
+        # A coupler's menu: show the group addresses it routes.
+        return _("Show Filter Table…")
+
+    @property
+    def FILTER_TABLE_TITLE(self) -> str:
+        return _("Filter Table")
+
+    @property
+    def FILTER_TABLE_GROUP_ADDRESSES(self) -> str:
+        # Section label above the routed-address table, with the count beside it.
+        return _("Group Addresses")
+
+    @property
+    def FILTER_TABLE_NAME(self) -> str:
+        return _("Name")
+
+    @property
+    def FILTER_TABLE_EMPTY(self) -> str:
+        return _("This coupler routes no group addresses.")
+
+    @property
+    def FILTER_TABLE_EXPORT(self) -> str:
+        return _("Export…")
+
+    @property
+    def FILTER_TABLE_PENDING(self) -> str:
+        # Tooltip of the download marker on a coupler whose filter table is out of date.
+        return _("The filter table needs downloading.")
 
     @property
     def DEVICE_CERTIFICATE_PLAIN(self) -> str:
@@ -4822,13 +5879,6 @@ class ProjectStrings:
     @property
     def DALI_CONNECT_HINT(self) -> str:
         return _("Connect to a KNX interface to commission the DALI bus.")
-
-    @property
-    def DALI_UNVERIFIED_WARNING(self) -> str:
-        return _(
-            "This gateway's commissioning protocol has not been verified against a "
-            "capture; writes may misbehave. Proceed with care."
-        )
 
     @property
     def DALI_PROJECT_NOT_UPDATED(self) -> str:

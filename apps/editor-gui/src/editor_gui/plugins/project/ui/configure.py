@@ -39,6 +39,8 @@ from editor_gui.widgets.icon_button import ICON_COPY, copy_button, icon_button_w
 from editor_gui.widgets.spinner import loading
 from editor_gui.widgets.tables import begin_data_table, data_table_headers
 from editor_gui.widgets.tree import collapsing_header, tree_node
+from xknxeditor.dali.gira_model import line_count as gira_dali_line_count
+from xknxeditor.dali.profiles import is_dali_dca_app, siemens_dali2_line_count
 from xknxeditor.download.scope import DownloadScope
 from xknxeditor.prod.app_id import parse_app_id
 from xknxeditor.prod.parser_v2.ui import UiNode
@@ -55,9 +57,11 @@ if TYPE_CHECKING:
     from xknxeditor.catalog import ProductSummary, ProgramSummary
     from xknxeditor.proj.core.addressing import GroupAddressStyle
     from xknxeditor.proj.core.service import DeviceInfo
+from editor_gui.plugin_blob_readers.siemens_dali.layout import (
+    line_count as siemens_classic_line_count,
+)
 from editor_gui.plugin_params import mapping_for_device
 from editor_gui.plugin_providers import PluginCapabilities, provider_for
-from editor_gui.programming_dali import is_dali_dca_app, is_siemens_n141_03
 from editor_gui.settings import load_settings, save_settings
 from editor_gui.theme import status_color
 from editor_gui.widgets import (
@@ -90,6 +94,7 @@ from editor_gui.widgets.module_table import (
     render_module_tables,
 )
 from editor_gui.widgets.tabs import begin_tab_bar
+from editor_gui.widgets.text_selection import TextSelection
 
 _log = structlog.get_logger("configure")
 
@@ -314,6 +319,7 @@ class ConfigurePanel:
         get_selected_node_ids: Callable[[], set[int]] | None = None,
         on_param_change_selected: Callable[[list[int], str, str], None] | None = None,
         render_dali: Callable[[Device], None] | None = None,
+        render_gira_dali: Callable[[Device], None] | None = None,
         render_siemens_dali: Callable[[Device], None] | None = None,
         render_plugin_params: Callable[[Device], None] | None = None,
         has_plugin_params: Callable[[Device], bool] | None = None,
@@ -369,6 +375,8 @@ class ConfigurePanel:
         # Dragged heights of the help pane, by the setting that keeps them (see _help_setting).
         self._help_pane_h: dict[str, float] = {}
         self._help: tuple[int, str] | None = None
+        # The text selected in the help pane (it can be copied).
+        self._help_selection = TextSelection("param_help")
         self.show_help = True
         # "Multi fill": when on, a parameter edit is applied to every device that runs
         # the same application program, not just the selected one.
@@ -499,6 +507,7 @@ class ConfigurePanel:
         self._render_dali = (
             render_dali  # DALI commissioning tab body (MDT DALI devices only)
         )
+        self._render_gira_dali = render_gira_dali
         self._render_siemens_dali = render_siemens_dali
         self._render_plugin_params = render_plugin_params
         self._has_plugin_params = has_plugin_params
@@ -767,9 +776,18 @@ class ConfigurePanel:
         if plugins.external_software:
             notices.append(S.PLUGIN_EXTERNAL_SOFTWARE)
         if plugins.configuration_app is not None:
-            # When the app's functionality is ported (device in the DALI whitelist) say so;
+            # When the app's functionality is ported (supported DALI gateway) say so;
             # otherwise state that only the standard parameters are programmable.
-            ported = device.app is not None and is_dali_dca_app(device.app.id)
+            app_id = device.app.id if device.app is not None else None
+            ported = bool(
+                app_id
+                and (
+                    is_dali_dca_app(app_id)
+                    or gira_dali_line_count(app_id)
+                    or siemens_classic_line_count(app_id)
+                    or siemens_dali2_line_count(app_id)
+                )
+            )
             template = (
                 S.PLUGIN_CONFIGURATION_APP_PORTED
                 if ported
@@ -1290,16 +1308,29 @@ class ConfigurePanel:
                 self._render_dali(device)
                 imgui.end_tab_item()
 
-            # "DALI (Siemens)" tab: read-only bus snapshot for Siemens KNX/DALI Gateway plus N 141/03.
             if (
                 self._render_siemens_dali is not None
                 and device.app is not None
-                and is_siemens_n141_03(device.app.id)
+                and (
+                    siemens_classic_line_count(device.app.id)
+                    or siemens_dali2_line_count(device.app.id)
+                )
                 and imgui.begin_tab_item(
                     f"{S.EDITOR_TAB_SIEMENS_DALI}###editor_tab_siemens_dali"
                 )[0]
             ):
                 self._render_siemens_dali(device)
+                imgui.end_tab_item()
+
+            if (
+                self._render_gira_dali is not None
+                and device.app is not None
+                and gira_dali_line_count(device.app.id)
+                and imgui.begin_tab_item(
+                    f"{S.EDITOR_TAB_GIRA_DALI}###editor_tab_gira_dali"
+                )[0]
+            ):
+                self._render_gira_dali(device)
                 imgui.end_tab_item()
 
             if (
@@ -1384,7 +1415,7 @@ class ConfigurePanel:
         return (
             parsed.version
             if parsed is not None
-            else device.app.program.application_version
+            else device.app.facts.application_version
         )
 
     def _ui_derived_tables(
@@ -1629,7 +1660,7 @@ class ConfigurePanel:
             )
         imgui.pop_style_var()
         if help_open:
-            render_markdown(text)
+            render_markdown(text, selection=self._help_selection)
         imgui.end_child()
 
     def _dispatch_param(self, device: Device, ref_id: str, value: str) -> None:
@@ -1940,7 +1971,7 @@ class ConfigurePanel:
                     )
                 )
             imgui.table_next_column()
-            imgui.text(str(interface.user_id))
+            imgui.text("-" if interface.user_id is None else str(interface.user_id))
             imgui.table_next_column()
             self._ip_secure_input(
                 device,
@@ -2185,6 +2216,11 @@ class ConfigurePanel:
         )
 
     def _capabilities(self, device: Device) -> PluginCapabilities | None:
+        """What the device's plug-in allows; ValueError when it cannot be used, and also while
+        the device's application loads in the background (it may name the plug-in): the
+        application is not loaded on the UI thread for this."""
+        if not self._ready(device):
+            raise ValueError("Application program is loading")
         if self._plugin_capabilities is not None:
             return self._plugin_capabilities(device)
         provider = provider_for(device)

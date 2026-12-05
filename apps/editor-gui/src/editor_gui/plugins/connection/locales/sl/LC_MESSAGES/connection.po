@@ -55,6 +55,15 @@ msgstr "Uporabi usmerjanje multicast (namesto tuneliranja)"
 msgid "Gateway IP"
 msgstr "IP prehoda"
 
+msgid "An open connection to the gateway connects to the new address once it is entered."
+msgstr "Odprta povezava s prehodom se poveže z novim naslovom, takoj ko je vnesen."
+
+msgid "Use the Project's Bus Connection"
+msgstr "Uporabi povezavo z vodilom iz projekta"
+
+msgid "While a project is open whose backbone line has a Bus Connection (Topology), the connection goes through it instead of the gateway set here."
+msgstr "Dokler je odprt projekt, katerega hrbtenična linija ima povezavo z vodilom (Topologija), povezava poteka prek nje namesto prek tukaj nastavljenega prehoda."
+
 msgid "Multicast Group"
 msgstr "Skupina multicast"
 
@@ -284,6 +293,12 @@ msgstr "Fizični naslov {address} že uporablja druga naprava na vodilu."
 msgid "{address} is not an individual address (area.line.device)."
 msgstr "{address} ni fizični naslov (področje.linija.naprava)."
 
+msgid "{address} is the address of a coupler (device address 0); a USB interface can't have it."
+msgstr "{address} je naslov spojnika (naslov naprave 0); vmesnik USB ga ne more imeti."
+
+msgid "{address} is the default individual address; a USB interface can't have it."
+msgstr "{address} je privzeti fizični naslov; vmesnik USB ga ne more imeti."
+
 msgid "The individual address of the interface is being set or checked."
 msgstr "Fizični naslov vmesnika se nastavlja ali preverja."
 
@@ -331,3 +346,243 @@ msgstr "Časovna omejitev odgovora (sekunde)"
 
 msgid "How long to wait for a device's answer, e.g. to a memory or property read."
 msgstr "Kako dolgo se čaka na odgovor naprave, npr. na branje pomnilnika ali lastnosti."
+
+msgid "Medium: {medium}"
+msgstr "Medij: {medium}"
+
+msgid "Domain Address"
+msgstr "Naslov domene"
+
+msgid "From Line"
+msgstr "Iz linije"
+
+msgid "The interface sends with this domain address and receives only the telegrams of devices with it."
+msgstr "Vmesnik oddaja s tem naslovom domene in sprejema le telegrame naprav, ki ga imajo."
+
+msgid "{address} is not an RF domain address (4 and 8 hexadecimal digits, e.g. 0001:23456789)."
+msgstr "{address} ni naslov domene RF (4 in 8 šestnajstiških števk, npr. 0001:23456789)."
+
+msgid "The domain address of the interface is being set."
+msgstr "Naslov domene vmesnika se nastavlja."
+
+msgid "The connected USB interface is not a KNX RF interface."
+msgstr "Povezani vmesnik USB ni vmesnik KNX RF."
+
+msgid "The domain address could not be set: {error}"
+msgstr "Naslova domene ni bilo mogoče nastaviti: {error}"
+
+msgid "Setting the domain address…"
+msgstr "Nastavljanje naslova domene…"
+
+msgid "Local Device Access"
+msgstr "Dostop do lokalne naprave"
+
+msgid "Connects to the KNX device the USB interface is part of (e.g. an actuator with a USB port of its own) instead of the bus. Only this device can then be reached, for downloads and readouts; group telegrams, broadcasts and the bus monitor are not available. Needs a cEMI interface."
+msgstr "Namesto z vodilom se poveže z napravo KNX, katere del je vmesnik USB (npr. aktuator z lastnimi vrati USB). Takrat je dosegljiva samo ta naprava, za prenose in branja; skupinski telegrami, oddajanja in monitor vodila niso na voljo. Zahteva vmesnik cEMI."
+
+msgid "Connect to the interface's own device (local device access)"
+msgstr "Poveži z lastno napravo vmesnika (dostop do lokalne naprave)"
+
+msgid "{target}, local device access to {address}"
+msgstr "{target}, dostop do lokalne naprave {address}"
+
+msgid "(address unknown)"
+msgstr "(naslov neznan)"
+
+msgid "Local device access: only this device is reached"
+msgstr "Dostop do lokalne naprave: dosegljiva je samo ta naprava"
+
+msgid "Switching the connection…"
+msgstr "Preklapljanje povezave…"
+
+msgid "The connection could not be switched: {error}"
+msgstr "Povezave ni bilo mogoče preklopiti: {error}"
+
+msgid "The connection of the interface is being switched."
+msgstr "Povezava vmesnika se preklaplja."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached, not {address}."
+msgstr "Prek dostopa do lokalne naprave je dosegljiva samo lastna naprava {local} vmesnika USB, ne {address}."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: group telegrams can't be sent."
+msgstr "Prek dostopa do lokalne naprave je dosegljiva samo lastna naprava {local} vmesnika USB: skupinskih telegramov ni mogoče pošiljati."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: broadcasts can't be sent."
+msgstr "Prek dostopa do lokalne naprave je dosegljiva samo lastna naprava {local} vmesnika USB: oddajanj ni mogoče pošiljati."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: the bus monitor can't run."
+msgstr "Prek dostopa do lokalne naprave je dosegljiva samo lastna naprava {local} vmesnika USB: monitor vodila ne more delovati."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: scan from {local} to {local}."
+msgstr "Prek dostopa do lokalne naprave je dosegljiva samo lastna naprava {local} vmesnika USB: preiščite od {local} do {local}."
+
+msgid "Protocol"
+msgstr "Protokol"
+
+msgid "KNXnet/IP Server"
+msgstr "Strežnik KNXnet/IP"
+
+msgid "Run a KNXnet/IP server for other tools (USB to IP bridge)"
+msgstr "Zaženi strežnik KNXnet/IP za druga orodja (most USB v IP)"
+
+msgid "Other tools (another editor, Home Assistant, a commissioning tool) connect to it over the network and use this USB interface as a KNXnet/IP interface. Each tunnel gets one of the tunnel addresses, which have to be free addresses of the interface's line. It runs while the editor is connected to the bus through the interface, and opens a network port: turn it on only where that is wanted."
+msgstr "Druga orodja (drug urejevalnik, Home Assistant, orodje za zagon) se z njim povežejo prek omrežja in ta vmesnik USB uporabljajo kot vmesnik KNXnet/IP. Vsak tunel dobi enega od naslovov tunelov, ki morajo biti prosti naslovi linije vmesnika. Deluje, dokler je urejevalnik prek vmesnika povezan z vodilom, in odpre omrežna vrata: vklopite ga samo tam, kjer je to zaželeno."
+
+msgid "Port"
+msgstr "Vrata"
+
+msgid "Listen On"
+msgstr "Poslušaj na"
+
+msgid "All network interfaces"
+msgstr "Vsi omrežni vmesniki"
+
+msgid "This computer only"
+msgstr "Samo ta računalnik"
+
+msgid "Answer searches (discovery)"
+msgstr "Odgovarjaj na iskanja (discovery)"
+
+msgid "Offer TCP"
+msgstr "Ponudi TCP"
+
+msgid "Tunnel Addresses"
+msgstr "Naslovi tunelov"
+
+msgid "Suggest"
+msgstr "Predlagaj"
+
+msgid "Name"
+msgstr "Ime"
+
+msgid "KNXnet/IP server on port {port}, {count} tunnel"
+msgid_plural "KNXnet/IP server on port {port}, {count} tunnels"
+msgstr[0] "Strežnik KNXnet/IP na vratih {port}, {count} tunel"
+msgstr[1] "Strežnik KNXnet/IP na vratih {port}, {count} tunela"
+msgstr[2] "Strežnik KNXnet/IP na vratih {port}, {count} tuneli"
+msgstr[3] "Strežnik KNXnet/IP na vratih {port}, {count} tunelov"
+
+msgid "The KNXnet/IP server is not running."
+msgstr "Strežnik KNXnet/IP ne deluje."
+
+msgid "No tunnels open"
+msgstr "Ni odprtih tunelov"
+
+msgid "Channel"
+msgstr "Kanal"
+
+msgid "Client"
+msgstr "Odjemalec"
+
+msgid "Address"
+msgstr "Naslov"
+
+msgid "At least one tunnel address is needed."
+msgstr "Potreben je vsaj en naslov tunela."
+
+msgid "The tunnel address {address} is given twice."
+msgstr "Naslov tunela {address} je naveden dvakrat."
+
+msgid "{address} is the individual address of the interface itself."
+msgstr "{address} je fizični naslov samega vmesnika."
+
+msgid "{address} is not on the line of the interface ({line})."
+msgstr "{address} ni na liniji vmesnika ({line})."
+
+msgid "{address} is the individual address of the device {name}."
+msgstr "{address} je fizični naslov naprave {name}."
+
+msgid "{port} is not a port (1 to 65535)."
+msgstr "{port} niso vrata (1 do 65535)."
+
+msgid "The KNXnet/IP server runs only while the editor is connected through a KNX USB interface."
+msgstr "Strežnik KNXnet/IP deluje samo, dokler je urejevalnik povezan prek vmesnika KNX USB."
+
+msgid "The KNXnet/IP server doesn't run with local device access: the connection reaches only the interface's own device."
+msgstr "Strežnik KNXnet/IP ne deluje z dostopom do lokalne naprave: povezava doseže samo lastno napravo vmesnika."
+
+msgid "The KNXnet/IP server is being started or stopped."
+msgstr "Strežnik KNXnet/IP se zaganja ali ustavlja."
+
+msgid "The KNXnet/IP server could not start: {error}"
+msgstr "Strežnika KNXnet/IP ni bilo mogoče zagnati: {error}"
+
+msgid "Configured Connections…"
+msgstr "Konfigurirane povezave…"
+
+msgid "Configured Connections"
+msgstr "Konfigurirane povezave"
+
+msgid "New"
+msgstr "Nova"
+
+msgid "Delete"
+msgstr "Izbriši"
+
+msgid "Import…"
+msgstr "Uvozi…"
+
+msgid "Export…"
+msgstr "Izvozi…"
+
+msgid "Use as project connection"
+msgstr "Uporabi kot povezavo projekta"
+
+msgid "Project connection"
+msgstr "Povezava projekta"
+
+msgid "IP Address or Host Name"
+msgstr "Naslov IP ali ime gostitelja"
+
+msgid "Automatic"
+msgstr "Samodejno"
+
+msgid "Use NAT mode"
+msgstr "Uporabi način NAT"
+
+msgid "No configured connections yet."
+msgstr "Konfiguriranih povezav še ni."
+
+msgid "The address is neither an IP address nor a valid host name."
+msgstr "Naslov ni niti naslov IP niti veljavno ime gostitelja."
+
+msgid "IP Tunneling"
+msgstr "IP Tunneling"
+
+msgid "The file could not be read: {error}"
+msgstr "Datoteke ni bilo mogoče prebrati: {error}"
+
+msgid "Connections exported to {name}."
+msgstr "Povezave izvožene v {name}."
+
+msgid "XML Files"
+msgstr "Datoteke XML"
+
+msgid "Import Connections"
+msgstr "Uvozi povezave"
+
+msgid "Export Connections"
+msgstr "Izvozi povezave"
+
+msgid "Open a project to use a connection as its connection."
+msgstr "Odprite projekt, da povezavo uporabite kot njegovo povezavo."
+
+msgid "Interfaces entered once by their address: offered in the Gateway menu, in Select Connection and as a project's Bus Connection, also those a gateway search can't find."
+msgstr "Vmesniki, enkrat vneseni z naslovom: na voljo v meniju Prehod, v Izbira povezave in kot povezava z vodilom projekta, tudi tisti, ki jih iskanje prehodov ne najde."
+
+msgid "{count} connection imported."
+msgid_plural "{count} connections imported."
+msgstr[0] "{count} povezava uvožena."
+msgstr[1] "{count} povezavi uvoženi."
+msgstr[2] "{count} povezave uvožene."
+msgstr[3] "{count} povezav uvoženih."
+
+msgid "{count} connection"
+msgid_plural "{count} connections"
+msgstr[0] "{count} povezava"
+msgstr[1] "{count} povezavi"
+msgstr[2] "{count} povezave"
+msgstr[3] "{count} povezav"
+
+msgid "The file could not be written: {error}"
+msgstr "Datoteke ni bilo mogoče zapisati: {error}"

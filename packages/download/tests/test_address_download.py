@@ -315,7 +315,9 @@ def _fake_serial_bus(
         return occupied
 
     async def fake_read(*args: object, **kwargs: object) -> list[IndividualAddress]:
-        raise AssertionError("programming mode must not be used")
+        # looked for first; no device is in programming mode
+        calls.append(("programming_mode", None))
+        return []
 
     monkeypatch.setattr(
         commissioning, "nm_individual_address_serial_number_read", fake_serial_read
@@ -337,10 +339,35 @@ async def test_download_by_serial_number(monkeypatch: pytest.MonkeyPatch) -> Non
 
     assert serial == _SERIAL
     assert calls == [
+        ("programming_mode", None),
         ("serial_read", _SERIAL),
         ("check", _NEW),
         ("serial_write", (_SERIAL, _NEW)),
     ]
+
+
+async def test_download_does_not_address_by_a_serial_number_devices_share(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Other devices may have it as well and would take the address too: the address goes
+    # through programming mode instead.
+    calls = _fake_serial_bus(monkeypatch, found=IndividualAddress("15.15.255"))
+
+    class _ProgrammingMode(Exception):
+        pass
+
+    async def fake_read(*args: object, **kwargs: object) -> list[IndividualAddress]:
+        calls.append(("programming_mode", None))
+        raise _ProgrammingMode
+
+    monkeypatch.setattr(commissioning, "nm_individual_address_read", fake_read)
+
+    with pytest.raises(_ProgrammingMode):
+        await commissioning.download_individual_address(
+            cast("XKNX", _XKNX()), _NEW, serial_number=bytes(6)
+        )
+
+    assert calls == [("check", _NEW), ("programming_mode", None)]
 
 
 async def test_download_by_serial_number_device_not_found(
@@ -352,7 +379,7 @@ async def test_download_by_serial_number_device_not_found(
         await commissioning.download_individual_address(
             cast("XKNX", _XKNX()), _NEW, serial_number=_SERIAL
         )
-    assert [c[0] for c in calls] == ["serial_read"]
+    assert [c[0] for c in calls] == ["programming_mode", "serial_read"]
 
 
 async def test_download_by_serial_number_refuses_an_address_in_use(
@@ -377,7 +404,7 @@ async def test_download_by_serial_number_already_has_the_address(
     await commissioning.download_individual_address(
         cast("XKNX", _XKNX()), _NEW, serial_number=_SERIAL
     )
-    assert [c[0] for c in calls] == ["serial_read"]
+    assert [c[0] for c in calls] == ["programming_mode", "serial_read"]
 
 
 async def test_overwrite_cannot_use_a_serial_number() -> None:

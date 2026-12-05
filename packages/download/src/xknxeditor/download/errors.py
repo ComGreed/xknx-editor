@@ -17,6 +17,11 @@ class LoadStateError(DownloadError):
     """A Load State Machine did not reach the expected state."""
 
 
+class SegmentNotAllocated(LoadStateError):
+    """An object reports no memory segment: a zero table reference outside the load state
+    Loaded."""
+
+
 class MemoryWriteNotAcknowledged(DownloadError):
     """A classic memory write received no acknowledgement from the device.
 
@@ -187,6 +192,28 @@ class AddressInUseError(DownloadError):
 
 class SerialNumberNotFoundError(DownloadError):
     """No device answers to the serial number an address download is addressed to."""
+
+
+class SerialNumberMismatchError(DownloadError):
+    """The device in programming mode is not the secured device with the serial number of its
+    device certificate."""
+
+
+class SerialNumberDeclined(SerialNumberMismatchError):
+    """The user did not take over the serial number of the secured device in programming mode:
+    the download is canceled."""
+
+
+class SerialNumberTakenOver(DownloadError):
+    """The user took over the serial number of the secured device in programming mode: the
+    download starts again with it (and its device certificate)."""
+
+    def __init__(self, serial_number: bytes) -> None:
+        super().__init__(
+            f"The serial number {serial_number.hex().upper()} of the device in programming "
+            "mode was taken over."
+        )
+        self.serial_number = serial_number
 
 
 class InterfaceNotConfirming(DownloadError):

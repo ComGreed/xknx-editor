@@ -1400,11 +1400,14 @@ msgstr "Fenster"
 msgid "Browser UI ({url})"
 msgstr "Browser-Oberfläche ({url})"
 
-msgid "No project open"
-msgstr "Kein Projekt geöffnet"
-
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
+
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, Schreiben auf den Bus gesperrt"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Jetzt gestartet, schreibt dieser Editor auf den Bus, anders als ein Editor oben, der das Schreiben auf den Bus sperrt. Um es auch in diesem zu sperren, starten Sie ihn mit --no-bus-writes oder schalten Sie „Schreiben auf den Bus sperren“ unter Einstellungen > Verbindung ein."
 
 msgid "Switch to It"
 msgstr "Dorthin wechseln"
@@ -1860,6 +1863,7 @@ msgstr "Suche"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "Alle Werkzeuge zeigt dem KI-Programm jedes Werkzeug. Suche zeigt nur eine Suche nach den Werkzeugen und eines, das sie aufruft, für KI-Modelle, deren Kontext für die ganze Liste zu klein ist. Werkzeugkatalog ergänzt eine kompakte Übersicht aller Werkzeuge. Ein KI-Programm sieht eine Änderung, sobald es sich neu verbindet."
+
 msgid "Delete"
 msgstr "Löschen"
 
@@ -1896,6 +1900,17 @@ msgstr "Wird beim Start kein Projekt angegeben, wird das zuletzt geöffnete Proj
 msgid "Tool catalog"
 msgstr "Werkzeugkatalog"
 
+msgid "Memory Use"
+msgstr "Speichernutzung"
+
+msgid "Low"
+msgstr "Gering"
+
+msgid "High"
+msgstr "Hoch"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Wie viel geladen bleibt, um schnell zwischen Geräten zu wechseln. Automatisch bemisst es nach dem beim Start freien Speicher; Gering eignet sich für einen kleinen Rechner wie einen Raspberry Pi, Hoch für einen Rechner mit viel Speicher."
+
 msgid "Without Password"
 msgstr "Ohne Passwort"
-

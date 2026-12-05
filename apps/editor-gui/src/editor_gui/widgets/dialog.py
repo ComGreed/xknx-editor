@@ -1,8 +1,9 @@
 """Modal dialogs and tool windows with one look.
 
 Every dialog opens centred on the main window, at most as large as it (it scrolls then), and
-stays centred while its content changes its size (wrapped text settles over the first frames,
-content loads later), until the user moves it. When the screen changes its size (a browser window
+stays centred while its content changes its size (content loads later), until the user moves it.
+It shows only once its size settled where it is centred (wrapped text changes a dialog's size over
+its first frames): it appears where it stays, never somewhere else first. When the screen changes its size (a browser window
 resized, a phone turned), it is centred and fitted to it again. It has a title bar and does not
 remember a position it was moved to. Its buttons sit in one row of equal-width buttons: the actions
 left-aligned (the first triggered by Enter), the button that dismisses the dialog (Cancel, Close,
@@ -33,6 +34,9 @@ _enter_frame = [-1]
 _MOVED_TOLERANCE = 1.5
 # Room a dialog leaves to each edge of a screen it does not fit on, at 100 % scaling.
 _SCREEN_MARGIN = 6.0
+# Frames a dialog stays hidden at most while its size settles (content that keeps changing its
+# size shows after them anyway).
+_SETTLE_FRAMES = 8
 
 
 @dataclass
@@ -44,6 +48,10 @@ class _Placement:
     screen: tuple[float, float]
     off_centre: bool = False
     moved: bool = False
+    # Whether it shows: once its size settled (see _track_placement).
+    shown: bool = False
+    # The frames it was hidden while its size settled.
+    settling: int = 0
 
 
 # The open dialogs' placements, by dialog id.
@@ -62,6 +70,22 @@ def _screen_size() -> tuple[float, float]:
     return (size.x, size.y)
 
 
+def _work_center() -> imgui.ImVec2:
+    """The centre of the room windows have: the main window less its menu bar. A window centred
+    on the whole main window would reach above that room, and imgui would push it back down every
+    other frame: the dialog jumps."""
+    viewport = imgui.get_main_viewport()
+    return imgui.ImVec2(
+        viewport.work_pos.x + viewport.work_size.x / 2,
+        viewport.work_pos.y + viewport.work_size.y / 2,
+    )
+
+
+def _work_size() -> imgui.ImVec2:
+    """The size of the room windows have, see :func:`_work_center`."""
+    return imgui.get_main_viewport().work_size
+
+
 def _center_next_window(title: str | None = None) -> None:
     """Centre the next window when it appears and, for the dialog ``title``, again whenever it got
     off centre because its size changed, unless the user moved it, and whenever the screen changed
@@ -72,7 +96,7 @@ def _center_next_window(title: str | None = None) -> None:
         or placement.screen != _screen_size()
     )
     imgui.set_next_window_pos(
-        imgui.get_main_viewport().get_center(),
+        _work_center(),
         imgui.Cond_.always if recentre else imgui.Cond_.appearing,
         imgui.ImVec2(0.5, 0.5),
     )
@@ -86,11 +110,9 @@ def _fit_screen(
     screen has the room. Returns the window flags for that: a horizontal scroll bar once the window
     is as wide as the screen allows (``width`` in pixels is the width it is given, else the size it
     had)."""
-    viewport = imgui.get_main_viewport()
+    work = _work_size()
     margin = 2 * px(_SCREEN_MARGIN)
-    room = imgui.ImVec2(
-        max(viewport.size.x - margin, px(160)), max(viewport.size.y - margin, px(120))
-    )
+    room = imgui.ImVec2(max(work.x - margin, px(160)), max(work.y - margin, px(120)))
     imgui.set_next_window_size_constraints(
         imgui.ImVec2(min(min_width, room.x), 0.0), room
     )
@@ -105,8 +127,7 @@ def _fit_screen(
 
 def screen_room() -> float:
     """The width a dialog can have on the screen (a phone's is narrow), in pixels."""
-    viewport = imgui.get_main_viewport()
-    return max(viewport.size.x - 2 * px(_SCREEN_MARGIN), px(160))
+    return max(_work_size().x - 2 * px(_SCREEN_MARGIN), px(160))
 
 
 def _screen_room_width() -> float:
@@ -125,7 +146,7 @@ def _track_placement(title: str) -> None:
     screen, which is no move). On a screen that changed its size it was centred again (see
     :func:`_center_next_window`) and counts as not moved."""
     pos, size = imgui.get_window_pos(), imgui.get_window_size()
-    center = imgui.get_main_viewport().get_center()
+    center = _work_center()
     current = (size.x, size.y)
     centred_now = _near((pos.x, pos.y), (center.x - size.x / 2, center.y - size.y / 2))
     placement = _placements.get(title)
@@ -134,9 +155,15 @@ def _track_placement(title: str) -> None:
         or imgui.is_window_appearing()
         or placement.screen != _screen_size()
     ):
-        # A dialog fitting its content is not placed yet in the frame it appears.
+        # A dialog fitting its content is not placed yet in the frame it appears. Shown before,
+        # it stays shown on a screen that changed its size.
         _placements[title] = _Placement(
-            current, _screen_size(), off_centre=not centred_now
+            current,
+            _screen_size(),
+            off_centre=not centred_now,
+            shown=placement is not None
+            and placement.shown
+            and not imgui.is_window_appearing(),
         )
         return
     centred_before = _near(
@@ -149,6 +176,12 @@ def _track_placement(title: str) -> None:
         and imgui.is_mouse_down(imgui.MouseButton_.left)
     ):
         placement.moved = True
+    if not placement.shown:
+        placement.settling += 1
+        # As large as in the last frame: it shows from the next frame on. imgui places a hidden
+        # window centred only once it shows, at the size it has then.
+        settled = placement.size == current
+        placement.shown = settled or placement.settling >= _SETTLE_FRAMES
     placement.off_centre = not centred_now
     placement.size = current
 
@@ -188,6 +221,13 @@ def begin_dialog(
     width there is, so its wrapped text reflows. It is at least as wide as its row of
     :func:`dialog_buttons` (as measured in the last frame).
     """
+    if not imgui.is_popup_open(title):
+        # Asked for every frame while closed (a tree asks for one per row): nothing to set up.
+        # What is kept by title belongs to the dialog of this title another window has open,
+        # if one has (#391: forgotten every frame, it stayed hidden and took every click).
+        if not _open_by_title(title):
+            _forget(title)
+        return False
     _center_next_window(title)
     buttons = _button_rows.get(title, 0.0) / px(1.0)
     min_width = max(min_width, buttons)
@@ -195,12 +235,20 @@ def begin_dialog(
         width = min(max(width, buttons), _screen_room_width())
     flags |= _fit_screen(title, px(width) if width is not None else None, px(min_width))
     if width is not None and height is not None:
-        imgui.set_next_window_size(px_vec2(width, height), imgui.Cond_.appearing)
+        # Its own size again on a screen that changed its size (a browser window made larger
+        # again), within the room the screen has.
+        placement = _placements.get(title)
+        refit = placement is not None and placement.screen != _screen_size()
+        imgui.set_next_window_size(
+            px_vec2(width, height),
+            imgui.Cond_.always if refit else imgui.Cond_.appearing,
+        )
     elif width is not None:
         imgui.set_next_window_size(px_vec2(width, 0.0), imgui.Cond_.always)
     else:
         flags |= imgui.WindowFlags_.always_auto_resize
     flags |= imgui.WindowFlags_.no_saved_settings
+    _hide_while_settling(title)
     with floating_window_border():
         opened = imgui.begin_popup_modal(title, None, flags)[0]
     if opened:
@@ -208,11 +256,42 @@ def begin_dialog(
         if title in _closable and not flags & imgui.WindowFlags_.no_title_bar:
             _title_close_button(title)
     else:
-        _placements.pop(title, None)
-        _button_rows.pop(title, None)
-        _closable.discard(title)
-        _closed.discard(title)
+        _forget(title)
     return opened
+
+
+def _hide_while_settling(title: str) -> None:
+    """Hide the dialog ``title`` in this frame while its size has not settled (it lays its
+    content out all the same, measuring its size); imgui centres it when it shows."""
+    placement = _placements.get(title)
+    if placement is not None and placement.shown:
+        return
+    window = internal.find_window_by_name(title)
+    # The bindings type it as non-optional, but it is None before the dialog's first frame (imgui
+    # hides a new window in its first frame itself).
+    if window is not None:  # pyright: ignore[reportUnnecessaryComparison]
+        # Counted down once as the window begins: hidden in this frame.
+        window.hidden_frames_cannot_skip_items = max(
+            window.hidden_frames_cannot_skip_items, 2
+        )
+
+
+def _open_by_title(title: str) -> bool:
+    """Whether a dialog of the title ``title`` is open in some window (dialogs of the same title
+    in different windows are different popups, but one window of that name)."""
+    context = imgui.get_current_context()
+    return any(
+        popup.window is not None and popup.window.name == title  # pyright: ignore[reportUnnecessaryComparison]
+        for popup in context.open_popup_stack
+    )
+
+
+def _forget(title: str) -> None:
+    """Drop what the dialog ``title`` kept while it was open (placement, buttons, close)."""
+    _placements.pop(title, None)
+    _button_rows.pop(title, None)
+    _closable.discard(title)
+    _closed.discard(title)
 
 
 def _title_close_button(title: str) -> None:
@@ -312,7 +391,7 @@ def dialog_room(minimum: float = 60.0) -> float:
     with its row of :func:`dialog_buttons` below still fits the screen; at least ``minimum``
     (unscaled pixels)."""
     style = imgui.get_style()
-    screen = max(imgui.get_main_viewport().size.y - 2 * px(_SCREEN_MARGIN), px(120))
+    screen = max(_work_size().y - 2 * px(_SCREEN_MARGIN), px(120))
     # The gap below the part, spacing, separator and spacing above the buttons, the buttons, and
     # the bottom padding of the window.
     buttons = (
@@ -465,9 +544,7 @@ def follow_screen(title: str, width: float, height: float = 0.0) -> int:
     docked = window is not None and window.dock_node is not None  # pyright: ignore[reportUnnecessaryComparison]
     if changed and not docked:
         imgui.set_next_window_pos(
-            imgui.get_main_viewport().get_center(),
-            imgui.Cond_.always,
-            imgui.ImVec2(0.5, 0.5),
+            _work_center(), imgui.Cond_.always, imgui.ImVec2(0.5, 0.5)
         )
         imgui.set_next_window_size(px_vec2(width, height), imgui.Cond_.always)
         # Scrolling sideways, a window keeps the width its content had.

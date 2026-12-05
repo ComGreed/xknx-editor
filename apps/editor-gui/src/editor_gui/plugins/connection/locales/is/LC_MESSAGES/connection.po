@@ -55,6 +55,15 @@ msgstr "Nota margvarpsbeiningu (í stað smugs)"
 msgid "Gateway IP"
 msgstr "IP-tala gáttar"
 
+msgid "An open connection to the gateway connects to the new address once it is entered."
+msgstr "Opin tenging við gáttina tengist nýja vistfanginu um leið og það er slegið inn."
+
+msgid "Use the Project's Bus Connection"
+msgstr "Nota brautartengingu verkefnisins"
+
+msgid "While a project is open whose backbone line has a Bus Connection (Topology), the connection goes through it instead of the gateway set here."
+msgstr "Á meðan verkefni er opið þar sem stofnlínan hefur brautartengingu (Grannfræði) fer tengingin um hana í stað gáttarinnar sem stillt er hér."
+
 msgid "Multicast Group"
 msgstr "Margvarpshópur"
 
@@ -282,6 +291,12 @@ msgstr "Annað tæki á tengibrautinni notar þegar einstaklingsvistfangið {add
 msgid "{address} is not an individual address (area.line.device)."
 msgstr "{address} er ekki einstaklingsvistfang (svæði.lína.tæki)."
 
+msgid "{address} is the address of a coupler (device address 0); a USB interface can't have it."
+msgstr "{address} er vistfang tengis (tækisvistfang 0); USB-skil getur ekki haft það."
+
+msgid "{address} is the default individual address; a USB interface can't have it."
+msgstr "{address} er sjálfgefið einstaklingsvistfang; USB-skil getur ekki haft það."
+
 msgid "The individual address of the interface is being set or checked."
 msgstr "Verið er að stilla eða athuga einstaklingsvistfang tengisins."
 
@@ -329,3 +344,237 @@ msgstr "Tímamörk svars (sekúndur)"
 
 msgid "How long to wait for a device's answer, e.g. to a memory or property read."
 msgstr "Hversu lengi er beðið eftir svari tækis, t.d. við lestri minnis eða eiginleika."
+
+msgid "Medium: {medium}"
+msgstr "Miðill: {medium}"
+
+msgid "Domain Address"
+msgstr "Lénsvistfang"
+
+msgid "From Line"
+msgstr "Frá Línu"
+
+msgid "The interface sends with this domain address and receives only the telegrams of devices with it."
+msgstr "Viðmótið sendir með þessu lénsvistfangi og tekur aðeins við skeytum frá tækjum sem hafa það."
+
+msgid "{address} is not an RF domain address (4 and 8 hexadecimal digits, e.g. 0001:23456789)."
+msgstr "{address} er ekki RF-lénsvistfang (4 og 8 sextándakerfistölustafir, t.d. 0001:23456789)."
+
+msgid "The domain address of the interface is being set."
+msgstr "Verið er að stilla lénsvistfang viðmótsins."
+
+msgid "The connected USB interface is not a KNX RF interface."
+msgstr "Tengda USB-viðmótið er ekki KNX RF-viðmót."
+
+msgid "The domain address could not be set: {error}"
+msgstr "Ekki tókst að stilla lénsvistfangið: {error}"
+
+msgid "Setting the domain address…"
+msgstr "Stillir lénsvistfangið…"
+
+msgid "Local Device Access"
+msgstr "Aðgangur að staðbundnu tæki"
+
+msgid "Connects to the KNX device the USB interface is part of (e.g. an actuator with a USB port of its own) instead of the bus. Only this device can then be reached, for downloads and readouts; group telegrams, broadcasts and the bus monitor are not available. Needs a cEMI interface."
+msgstr "Tengist KNX-tækinu sem USB-viðmótið er hluti af (t.d. stýribúnaði með eigið USB-tengi) í stað tengibrautarinnar. Þá næst aðeins í þetta tæki, fyrir niðurhleðslur og útlestur; hópskeyti, útsendingar og brautarvöktun eru ekki í boði. Krefst cEMI-viðmóts."
+
+msgid "Connect to the interface's own device (local device access)"
+msgstr "Tengjast eigin tæki viðmótsins (aðgangur að staðbundnu tæki)"
+
+msgid "{target}, local device access to {address}"
+msgstr "{target}, aðgangur að staðbundnu tæki {address}"
+
+msgid "(address unknown)"
+msgstr "(vistfang óþekkt)"
+
+msgid "Local device access: only this device is reached"
+msgstr "Aðgangur að staðbundnu tæki: aðeins næst í þetta tæki"
+
+msgid "Switching the connection…"
+msgstr "Skiptir um tengingu…"
+
+msgid "The connection could not be switched: {error}"
+msgstr "Ekki tókst að skipta um tengingu: {error}"
+
+msgid "The connection of the interface is being switched."
+msgstr "Verið er að skipta um tengingu viðmótsins."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached, not {address}."
+msgstr "Með aðgangi að staðbundnu tæki næst aðeins í eigið tæki USB-viðmótsins, {local}, ekki {address}."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: group telegrams can't be sent."
+msgstr "Með aðgangi að staðbundnu tæki næst aðeins í eigið tæki USB-viðmótsins, {local}: ekki er hægt að senda hópskeyti."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: broadcasts can't be sent."
+msgstr "Með aðgangi að staðbundnu tæki næst aðeins í eigið tæki USB-viðmótsins, {local}: ekki er hægt að senda útsendingar."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: the bus monitor can't run."
+msgstr "Með aðgangi að staðbundnu tæki næst aðeins í eigið tæki USB-viðmótsins, {local}: brautarvöktun getur ekki keyrt."
+
+msgid "Through local device access only the USB interface's own device {local} can be reached: scan from {local} to {local}."
+msgstr "Með aðgangi að staðbundnu tæki næst aðeins í eigið tæki USB-viðmótsins, {local}: leitaðu frá {local} til {local}."
+
+msgid "Protocol"
+msgstr "Samskiptaregla"
+
+msgid "KNXnet/IP Server"
+msgstr "KNXnet/IP-þjónn"
+
+msgid "Run a KNXnet/IP server for other tools (USB to IP bridge)"
+msgstr "Keyra KNXnet/IP-þjón fyrir önnur verkfæri (brú frá USB yfir í IP)"
+
+msgid "Other tools (another editor, Home Assistant, a commissioning tool) connect to it over the network and use this USB interface as a KNXnet/IP interface. Each tunnel gets one of the tunnel addresses, which have to be free addresses of the interface's line. It runs while the editor is connected to the bus through the interface, and opens a network port: turn it on only where that is wanted."
+msgstr "Önnur verkfæri (annar ritill, Home Assistant, gangsetningarverkfæri) tengjast honum um netið og nota þetta USB-viðmót sem KNXnet/IP-viðmót. Hver göng fá eitt af gangavistföngunum, sem verða að vera laus vistföng á línu viðmótsins. Hann keyrir á meðan ritillinn er tengdur við tengibrautina um viðmótið og opnar netgátt: kveiktu aðeins á honum þar sem það er æskilegt."
+
+msgid "Port"
+msgstr "Gátt"
+
+msgid "Listen On"
+msgstr "Hlusta á"
+
+msgid "All network interfaces"
+msgstr "Öll netviðmót"
+
+msgid "This computer only"
+msgstr "Aðeins þessi tölva"
+
+msgid "Answer searches (discovery)"
+msgstr "Svara leitum (discovery)"
+
+msgid "Offer TCP"
+msgstr "Bjóða TCP"
+
+msgid "Tunnel Addresses"
+msgstr "Gangavistföng"
+
+msgid "Suggest"
+msgstr "Stinga upp á"
+
+msgid "Name"
+msgstr "Heiti"
+
+msgid "KNXnet/IP server on port {port}, {count} tunnel"
+msgid_plural "KNXnet/IP server on port {port}, {count} tunnels"
+msgstr[0] "KNXnet/IP-þjónn á gátt {port}, {count} göng"
+msgstr[1] "KNXnet/IP-þjónn á gátt {port}, {count} göng"
+
+msgid "The KNXnet/IP server is not running."
+msgstr "KNXnet/IP-þjónninn er ekki í gangi."
+
+msgid "No tunnels open"
+msgstr "Engin göng opin"
+
+msgid "Channel"
+msgstr "Rás"
+
+msgid "Client"
+msgstr "Biðlari"
+
+msgid "Address"
+msgstr "Vistfang"
+
+msgid "At least one tunnel address is needed."
+msgstr "Að minnsta kosti eitt gangavistfang þarf."
+
+msgid "The tunnel address {address} is given twice."
+msgstr "Gangavistfangið {address} er gefið tvisvar."
+
+msgid "{address} is the individual address of the interface itself."
+msgstr "{address} er einstaklingsvistfang viðmótsins sjálfs."
+
+msgid "{address} is not on the line of the interface ({line})."
+msgstr "{address} er ekki á línu viðmótsins ({line})."
+
+msgid "{address} is the individual address of the device {name}."
+msgstr "{address} er einstaklingsvistfang tækisins {name}."
+
+msgid "{port} is not a port (1 to 65535)."
+msgstr "{port} er ekki gátt (1 til 65535)."
+
+msgid "The KNXnet/IP server runs only while the editor is connected through a KNX USB interface."
+msgstr "KNXnet/IP-þjónninn keyrir aðeins á meðan ritillinn er tengdur um KNX USB-viðmót."
+
+msgid "The KNXnet/IP server doesn't run with local device access: the connection reaches only the interface's own device."
+msgstr "KNXnet/IP-þjónninn keyrir ekki með aðgangi að staðbundnu tæki: tengingin nær aðeins í eigið tæki viðmótsins."
+
+msgid "The KNXnet/IP server is being started or stopped."
+msgstr "Verið er að ræsa eða stöðva KNXnet/IP-þjóninn."
+
+msgid "The KNXnet/IP server could not start: {error}"
+msgstr "Ekki tókst að ræsa KNXnet/IP-þjóninn: {error}"
+
+msgid "Configured Connections…"
+msgstr "Stilltar tengingar…"
+
+msgid "Configured Connections"
+msgstr "Stilltar tengingar"
+
+msgid "New"
+msgstr "Ný"
+
+msgid "Delete"
+msgstr "Eyða"
+
+msgid "Import…"
+msgstr "Flytja inn…"
+
+msgid "Export…"
+msgstr "Flytja út…"
+
+msgid "Use as project connection"
+msgstr "Nota sem tengingu verkefnisins"
+
+msgid "Project connection"
+msgstr "Tenging verkefnisins"
+
+msgid "IP Address or Host Name"
+msgstr "IP-tala eða hýsilheiti"
+
+msgid "Automatic"
+msgstr "Sjálfvirkt"
+
+msgid "Use NAT mode"
+msgstr "Nota NAT-ham"
+
+msgid "No configured connections yet."
+msgstr "Engar stilltar tengingar enn."
+
+msgid "The address is neither an IP address nor a valid host name."
+msgstr "Vistfangið er hvorki IP-tala né gilt hýsilheiti."
+
+msgid "IP Tunneling"
+msgstr "IP Tunneling"
+
+msgid "The file could not be read: {error}"
+msgstr "Ekki tókst að lesa skrána: {error}"
+
+msgid "Connections exported to {name}."
+msgstr "Tengingar fluttar út í {name}."
+
+msgid "XML Files"
+msgstr "XML-skrár"
+
+msgid "Import Connections"
+msgstr "Flytja inn tengingar"
+
+msgid "Export Connections"
+msgstr "Flytja út tengingar"
+
+msgid "Open a project to use a connection as its connection."
+msgstr "Opnaðu verkefni til að nota tengingu sem tengingu þess."
+
+msgid "Interfaces entered once by their address: offered in the Gateway menu, in Select Connection and as a project's Bus Connection, also those a gateway search can't find."
+msgstr "Viðmót sem slegin eru inn einu sinni með vistfangi sínu: í boði í valmyndinni Gátt, í Velja tengingu og sem brautartenging verkefnis, einnig þau sem gáttaleit finnur ekki."
+
+msgid "{count} connection imported."
+msgid_plural "{count} connections imported."
+msgstr[0] "{count} tenging flutt inn."
+msgstr[1] "{count} tengingar fluttar inn."
+
+msgid "{count} connection"
+msgid_plural "{count} connections"
+msgstr[0] "{count} tenging"
+msgstr[1] "{count} tengingar"
+
+msgid "The file could not be written: {error}"
+msgstr "Ekki tókst að skrifa skrána: {error}"

@@ -67,7 +67,6 @@ from editor_gui.plugins.project.ui import (
 )
 from editor_gui.plugins.project.ui.comment import CommentPanel
 from editor_gui.plugins.project.ui.configure import edit_being_stored, reset_presets
-from editor_gui.plugins.project.ui.dali_commissioning import DaliCommissioningPanel
 from editor_gui.plugins.project.ui.device_certificate import (
     CertificateState,
     DeviceCertificateDialog,
@@ -79,7 +78,6 @@ from editor_gui.plugins.project.ui.group_value import GroupValueActions
 from editor_gui.plugins.project.ui.mdt_dca import MdtDcaPanel
 from editor_gui.plugins.project.ui.memory_preview import MemoryPreviewWindow
 from editor_gui.plugins.project.ui.paste_special import PasteSpecialDialog
-from editor_gui.plugins.project.ui.plugin_params_panel import PluginParamsPanel
 from editor_gui.plugins.project.ui.preflight_result import PreflightResultWindow
 from editor_gui.plugins.project.ui.program_queue import ProgramQueuePanel, scope_label
 from editor_gui.plugins.project.ui.project_diff import (
@@ -90,7 +88,6 @@ from editor_gui.plugins.project.ui.project_diff import (
 )
 from editor_gui.plugins.project.ui.read_device_dialog import ReadDeviceDialog
 from editor_gui.plugins.project.ui.secure_commissioning import SecureCommissioningDialog
-from editor_gui.plugins.project.ui.siemens_dali import SiemensDaliPanel
 from editor_gui.plugins.project.ui.space_details import SpaceDetailsPanel
 from editor_gui.plugins.project.ui.tools import apply_name_swap, shifted_ia
 from editor_gui.plugins.project.ui.topology import Area, Line, Segment
@@ -127,6 +124,11 @@ if TYPE_CHECKING:
     from editor_gui.device_info import DeviceInfo
     from editor_gui.plugin_params import CollectionBinding
     from editor_gui.plugins.project.ui.configure import ProgramRequest
+    from editor_gui.plugins.project.ui.dali_commissioning import DaliCommissioningPanel
+    from editor_gui.plugins.project.ui.gira_dali import GiraDaliPanel
+    from editor_gui.plugins.project.ui.plugin_params_panel import PluginParamsPanel
+    from editor_gui.plugins.project.ui.siemens_dali import SiemensDaliPanel
+    from editor_gui.plugins.project.ui.siemens_dali2 import SiemensDali2Panel
     from xknxeditor.catalog import ProgramSummary
     from xknxeditor.dali import DaliBusState, EcgAssignment, Scene
     from xknxeditor.download.image import GroupCommunication
@@ -162,6 +164,7 @@ _QUEUED_OPERATIONS = frozenset(
         "restart",
         "reset",
         "dali",
+        "gira_dali",
         "siemens_dali",
         "siemens_dca",
         "mdt_symbols",
@@ -186,7 +189,7 @@ def _project_version(device: "Device") -> int | None:
 
     parsed = parse_app_id(device.app.id)
     return (
-        parsed.version if parsed is not None else device.app.program.application_version
+        parsed.version if parsed is not None else device.app.facts.application_version
     )
 
 
@@ -201,9 +204,11 @@ class ProjectPlugin:
         get_latest_value: Callable[[str, str | None], tuple[str, str, float] | None]
         | None = None,
         get_interfaces: Callable[[], list[tuple[str, str, int, str]]] = list,
+        get_configured_interfaces: Callable[[], list[tuple[str, str]]] = list,
     ) -> None:
         """``get_interfaces`` lists the KNXnet/IP interfaces found on the network, each as
-        (name, IP address, port, individual address)."""
+        (name, IP address, port, individual address); ``get_configured_interfaces`` the
+        configured connections, each as (connection string, text)."""
         self._api = api
         self._get_selected_node_ids = get_selected_node_ids
         api.project.set_logger(Logger(api.log, "project"))
@@ -294,6 +299,7 @@ class ProjectPlugin:
             on_select_element=api.project.select_element,
             get_selected_topology=lambda: api.project.selected_topology,
             get_device_segments=api.project.device_segments,
+            get_device_product=api.project.device_product,
             on_add_segment=self._on_add_segment,
             on_remove_segment=self._on_remove_segment,
             on_move_device_to_segment=self._on_move_device_to_segment,
@@ -310,6 +316,8 @@ class ProjectPlugin:
             ),
             one_undo_step=api.project.one_undo_step,
             paste_dialog=self._paste_dialog("topology"),
+            is_coupler=api.project.is_coupler,
+            get_filter_table=api.project.coupler_filter_table,
         )
         self._compare_panel = DeviceComparePanel(
             get_devices=lambda: api.project.devices,
@@ -387,6 +395,7 @@ class ProjectPlugin:
             next_free_sub=self._next_free_sub,
             get_ga_range_tree=api.project.get_group_range_tree,
             render_dali=self._render_dali_tab,
+            render_gira_dali=self._render_gira_dali_tab,
             render_siemens_dali=self._render_siemens_dali_tab,
             render_plugin_params=self._render_plugin_params_tab,
             has_plugin_params=lambda d: (
@@ -435,12 +444,6 @@ class ProjectPlugin:
             find_serial_owner=self._serial_owner,
             find_product=api.catalog.find_product,
         )
-        self._dali_panel = DaliCommissioningPanel(
-            self._run_dali,
-            self._persist_dali_backup,
-            self._dali_channel_count,
-            _generation=lambda: api.project.generation,
-        )
         from editor_gui.plugins.project.ui.mdt_firmware import MdtFirmwarePanel
         from editor_gui.plugins.project.ui.native_plugin import NativePluginPanel
 
@@ -449,22 +452,6 @@ class ProjectPlugin:
         self._mdt_dca_panel = MdtDcaPanel(
             self._queue_bus_action,
             connected=lambda: api.connection.xknx is not None,
-        )
-        self._siemens_dali_panel = SiemensDaliPanel(
-            self._run_siemens_dali, _generation=lambda: api.project.generation
-        )
-        self._plugin_params_panel = PluginParamsPanel(
-            self.handle_param_change,
-            self.add_plugin_collection_item,
-            self.remove_plugin_collection_item,
-            self._handle_program_dca,
-            _on_setup_display=self._handle_setup_display,
-            _on_import_prj=self._handle_import_prj,
-            _on_export_prj=self._handle_export_prj,
-            _detect_display_type=self._detect_triton_type,
-            _generation=lambda: api.project.generation,
-            _mapping_for=api.project.plugin_mapping,
-            _sections_for=api.project.plugin_sections,
         )
         self._generic_plugin_panel = GenericPluginPanel(
             self.generic_plugin_view,
@@ -515,6 +502,7 @@ class ProjectPlugin:
             notify=api.tell_refused,
             one_undo_step=api.project.one_undo_step,
             paste_dialog=self._paste_dialog("group_addresses"),
+            get_project_generation=lambda: api.project.generation,
         )
 
         # Drawn below a group address's details with its raw address (e.g. what uses it in Home
@@ -540,6 +528,7 @@ class ProjectPlugin:
                 )
                 for name, host, port, address in get_interfaces()
             ],
+            configured_interfaces=get_configured_interfaces,
             on_set_dpt=api.project.set_element_dpt,
             on_set_domain_address=api.project.set_element_domain_address,
             on_set_number=lambda trade_id, number: api.project.set_trade_field(
@@ -599,6 +588,7 @@ class ProjectPlugin:
             on_add_trade_device=api.project.add_trade_device,
             on_remove_trade_device=api.project.remove_trade_device,
             get_space_devices=api.project.get_space_devices,
+            get_app_version=api.project.device_app_version,
             get_parked_address=api.project.parked_address,
             notify=api.tell_refused,
             one_undo_step=api.project.one_undo_step,
@@ -1218,11 +1208,22 @@ class ProjectPlugin:
                     channel=channel,
                     writes=options.get("writes", True),
                 )
+            case "gira_dali":
+                text = f"{S.EDITOR_TAB_GIRA_DALI}: {options['text'].removesuffix('…')}"
+                start = functools.partial(
+                    conn.run_gira_dali,
+                    op=options["op"],
+                    **({"writes": options["writes"]} if "writes" in options else {}),
+                )
             case "siemens_dali":
                 text = (
                     f"{S.EDITOR_TAB_SIEMENS_DALI}: {options['text'].removesuffix('…')}"
                 )
-                start = functools.partial(conn.run_siemens_dali, op=options["op"])
+                start = functools.partial(
+                    conn.run_siemens_dali,
+                    op=options["op"],
+                    **({"writes": options["writes"]} if "writes" in options else {}),
+                )
             case "siemens_dca":
                 text = S.PLUGIN_PARAMS_PROGRAM_DCA
                 start = functools.partial(
@@ -1279,6 +1280,7 @@ class ProjectPlugin:
                 "read_memory",
                 "read_plugin_memory",
                 "dali",
+                "gira_dali",
                 "siemens_dali",
                 "mdt_symbols",
                 "read_mdt_symbols",
@@ -1339,6 +1341,7 @@ class ProjectPlugin:
                 "read_memory",
                 "read_plugin_memory",
                 "dali",
+                "gira_dali",
                 "siemens_dali",
                 "mdt_symbols",
                 "read_mdt_symbols",
@@ -1400,6 +1403,78 @@ class ProjectPlugin:
         future.add_done_callback(done)
         return future
 
+    @functools.cached_property
+    def _dali_panel(self) -> "DaliCommissioningPanel":
+        from editor_gui.plugins.project.ui.dali_commissioning import (
+            DaliCommissioningPanel,
+        )
+
+        api = self._api
+        return DaliCommissioningPanel(
+            self._run_dali,
+            self._persist_dali_backup,
+            self._dali_channel_count,
+            _generation=lambda: api.project.generation,
+            _project=api.project,
+        )
+
+    @functools.cached_property
+    def _gira_dali_panel(self) -> "GiraDaliPanel":
+        from editor_gui.plugins.project.ui.gira_dali import GiraDaliPanel
+
+        return GiraDaliPanel(self._run_gira_dali, self._api.project)
+
+    def _end_gira_dali_frame(self) -> None:
+        """Stop the Gira DALI panel's blinking on devices it did not show; nothing to do before
+        the panel was first shown."""
+        panel: GiraDaliPanel | None = self.__dict__.get("_gira_dali_panel")
+        if panel is not None:
+            panel.end_frame(connected=self._api.connection.can_reach_bus())
+
+    @functools.cached_property
+    def _siemens_dali_panel(self) -> "SiemensDaliPanel":
+        from editor_gui.plugins.project.ui.siemens_dali import SiemensDaliPanel
+
+        api = self._api
+        return SiemensDaliPanel(
+            self._run_siemens_dali, _generation=lambda: api.project.generation
+        )
+
+    @functools.cached_property
+    def _siemens_dali2_panel(self) -> "SiemensDali2Panel":
+        from editor_gui.plugins.project.ui.siemens_dali2 import SiemensDali2Panel
+
+        api = self._api
+        return SiemensDali2Panel(
+            self._run_siemens_dali,
+            _generation=lambda: api.project.generation,
+            _identification=api.connection.siemens_dali2_identification,
+            _project=api.project,
+        )
+
+    @functools.cached_property
+    def _plugin_params_panel(self) -> "PluginParamsPanel":
+        from editor_gui.plugins.project.ui.plugin_params_panel import PluginParamsPanel
+
+        api = self._api
+        return PluginParamsPanel(
+            self.handle_param_change,
+            self.add_plugin_collection_item,
+            self.remove_plugin_collection_item,
+            self._handle_program_dca,
+            _on_setup_display=self._handle_setup_display,
+            _on_import_prj=self._handle_import_prj,
+            _on_export_prj=self._handle_export_prj,
+            _detect_display_type=self._detect_triton_type,
+            _generation=lambda: api.project.generation,
+            _mapping_for=api.project.plugin_mapping,
+            _sections_for=api.project.plugin_sections,
+            _e64_write=api.project.edit_e64pro,
+            _e64_project=api.project,
+            _e64_run=self._run_dali,
+            _dgwd_project=api.project,
+        )
+
     def _render_dali_tab(self, device: "Device") -> None:
         """Render the DALI commissioning tab body (MDT DALI devices), passing bus-connected state."""
         self._dali_panel.render(device, connected=self._api.connection.can_reach_bus())
@@ -1440,12 +1515,12 @@ class ProjectPlugin:
         assignments: "list[EcgAssignment]",
         scenes: "list[Scene]",
         channel: int,
-    ) -> None:
+    ) -> bool:
         """Write a DALI channel's state back into the project blob after a bus commissioning
         run (see :func:`editor_gui.programming_dali.persist_dali_backup`)."""
         from editor_gui.programming_dali import persist_dali_backup
 
-        persist_dali_backup(
+        return persist_dali_backup(
             self._api.project,
             device,
             scan,
@@ -1455,18 +1530,61 @@ class ProjectPlugin:
             label=S.DALI_PERSIST_LABEL,
         )
 
+    def _render_gira_dali_tab(self, device: "Device") -> None:
+        """Render the Gira / Insta DALI bus scan, test/identify, project edit, and commissioning tab."""
+        self._gira_dali_panel.render(
+            device, connected=self._api.connection.can_reach_bus()
+        )
+
+    def _run_gira_dali(
+        self,
+        device: "Device",
+        op: "Any",
+        text: str,
+        ended: Callable[[], None],
+        writes: bool = False,
+    ) -> None:
+        """Queue a Gira DALI operation; call ``ended`` once it has ended."""
+        options: dict[str, Any] = {"writes": True} if writes else {}
+        self._queue_bus_action(
+            device.node_id,
+            "gira_dali",
+            op=op,
+            text=text,
+            ended=ended,
+            **options,
+        )
+
     def _render_siemens_dali_tab(self, device: "Device") -> None:
-        """Render the Siemens N141/03 DALI read-only snapshot tab body."""
+        """Render the commissioning panel matching the Siemens application."""
+        from xknxeditor.dali.siemens_dali2 import line_count
+
+        if line_count(device.app.id if device.app else None):
+            self._siemens_dali2_panel.render(
+                device, connected=self._api.connection.can_reach_bus()
+            )
+            return
         self._siemens_dali_panel.render(
             device, connected=self._api.connection.can_reach_bus()
         )
 
     def _run_siemens_dali(
-        self, device: "Device", op: "Any", text: str, ended: Callable[[], None]
+        self,
+        device: "Device",
+        op: "Any",
+        text: str,
+        ended: Callable[[], None],
+        writes: bool = False,
     ) -> None:
-        """Queue a Siemens DALI read coroutine named ``text``; ``ended`` once it has ended."""
+        """Queue a Siemens DALI operation; call ``ended`` once it has ended."""
+        options: dict[str, Any] = {"writes": True} if writes else {}
         self._queue_bus_action(
-            device.node_id, "siemens_dali", op=op, text=text, ended=ended
+            device.node_id,
+            "siemens_dali",
+            op=op,
+            text=text,
+            ended=ended,
+            **options,
         )
 
     def _render_plugin_params_tab(self, device: "Device") -> None:
@@ -1499,6 +1617,7 @@ class ProjectPlugin:
         from xknxeditor.vendor.siemens_generic import parse_settings
         from xknxeditor.vendor.siemens_generic.image import compile_image
         from xknxeditor.vendor.siemens_generic.prepare import validate_profile
+        from xknxeditor.vendor.siemens_generic.recover import memory_location
 
         source = sources(device)
         assert device.app is not None
@@ -1506,11 +1625,17 @@ class ProjectPlugin:
         settings = parse_settings(blob(device))
         if settings is None:
             raise ValueError("Siemens configuration is unreadable")
-        compiled = compile_image(
+        compile_image(
             source.description, settings, {"DeviceOrderNumber": device.order_number}
         )
+        # Where a download writes the parameter memory: relative to the application's
+        # segment (object 4) for a relative download.
+        location = memory_location(source.description)
         return MemoryReadRequest(
-            "plugin_parameters", compiled.base, compiled.used_length
+            "plugin_parameters",
+            location.address,
+            location.length,
+            4 if location.relative else None,
         )
 
     def _generic_memory_owner(self, device: "Device") -> tuple[int, str, str | None]:
@@ -1606,17 +1731,19 @@ class ProjectPlugin:
             return None
         static = getattr(device.app.program, "static", None)
         extension = getattr(static, "extension", None)
+        # Every baggage: the XML ones hold the description, the plug-in's setup names its
+        # version.
         baggage_ids: list[str] = []
         for b in cast("list[Any]", getattr(extension, "baggage", None) or []):
             ref_id = str(getattr(b, "ref_id", None) or "")
-            if ref_id and is_xml_baggage(ref_id):
+            if ref_id:
                 baggage_ids.append(ref_id)
         blobs: list[bytes] = []
         for entry in cast("list[Any]", getattr(device, "binary_data", None) or []):
             data = getattr(entry, "data", None)
             if data:
                 blobs.append(bytes(cast("bytes", data)))
-        if not baggage_ids or not blobs:
+        if not any(is_xml_baggage(i) for i in baggage_ids) or not blobs:
             return None
         if memory is not None:
             blobs = [
@@ -1643,10 +1770,18 @@ class ProjectPlugin:
                             parse_settings,
                             pick_language,
                         )
+                        from xknxeditor.vendor.siemens_generic.recover import (
+                            memory_location,
+                            stored_image,
+                        )
 
                         settings = parse_settings(blob)
                         assert settings is not None
-                        if memory.address != sources.description.memory_base:
+                        location = memory_location(sources.description)
+                        if (
+                            memory.request.address,
+                            memory.request.object_index is not None,
+                        ) != (location.address, location.relative):
                             raise ValueError(
                                 "Device memory no longer matches this layout"
                             )
@@ -1654,7 +1789,9 @@ class ProjectPlugin:
                             sources.description,
                             replace(
                                 settings,
-                                memory_image=memory.data,
+                                memory_image=stored_image(
+                                    sources.description, memory.data
+                                ),
                                 memory_mask=None,
                                 last_download="",
                             ),
@@ -1867,7 +2004,7 @@ class ProjectPlugin:
             (
                 e
                 for e in getattr(device, "binary_data", []) or []
-                if e.data and "BLOB_PARA" in (e.name or "")
+                if e.data and e.name == "BLOB_PARA"
             ),
             None,
         )
@@ -1914,7 +2051,7 @@ class ProjectPlugin:
             (
                 e
                 for e in getattr(device, "binary_data", []) or []
-                if e.data and "BLOB_PARA" in (e.name or "")
+                if e.data and e.name == "BLOB_PARA"
             ),
             None,
         )
@@ -1947,14 +2084,12 @@ class ProjectPlugin:
         )
 
     def _handle_program_dca(self, device: "Device") -> None:
-        """Queue programming the Siemens N141/03 DaliDevice property-image onto the device.
-        ``ConnectionService`` runs it; the actual write pass lives in
-        ``plugin_blob_readers.siemens_dali.download``."""
+        """Queue the classic Siemens DALI configuration download."""
         entry = next(
             (
                 e
                 for e in getattr(device, "binary_data", []) or []
-                if e.data and "BLOB_PARA" in (e.name or "")
+                if e.data and e.name == "BLOB_PARA"
             ),
             None,
         )
@@ -2066,11 +2201,9 @@ class ProjectPlugin:
         ]
 
     def _link_com_object(self, com_object_db_id: int, group_address_id: int) -> None:
-        # The first group address a com-object links to becomes its sending address.
-        existing = self._api.project.get_links_for_com_object(com_object_db_id)
-        self._api.project.link_com_object_to_ga(
-            com_object_db_id, group_address_id, is_sending=not existing
-        )
+        # The first group address a com-object links to becomes its sending address (the
+        # project's rule for every link).
+        self._api.project.link_com_object_to_ga(com_object_db_id, group_address_id)
 
     def _paste_com_object_links(
         self, target_db_id: int, links: list[tuple[int, bool]], replace: bool
@@ -2603,9 +2736,9 @@ class ProjectPlugin:
 
     def _help_text(self, device: "Device", context: str) -> str | None:
         """A help page from the ContextHelpFile baggage of the device's source .knxprod."""
-        if device.app is None or not device.app.loaded:
+        if device.app is None or (facts := device.app.available_facts()) is None:
             return None
-        help_file = device.app.program.context_help_file
+        help_file = facts.context_help_file
         if not help_file:
             return None
         baggages = self._device_baggages(device)
@@ -2613,9 +2746,9 @@ class ProjectPlugin:
 
     def _icon(self, device: "Device", name: str) -> Icon | None:
         """An icon from the IconFile baggage of the device's source .knxprod."""
-        if device.app is None or not device.app.loaded:
+        if device.app is None or (facts := device.app.available_facts()) is None:
             return None
-        icon_file = device.app.program.icon_file
+        icon_file = facts.icon_file
         if not icon_file:
             return None
         key = f"{device.app.id}|{name}"
@@ -2777,6 +2910,13 @@ class ProjectPlugin:
             )
             return
         try:
+            from editor_gui.plugin_blob_readers.dali_backup import e64pro
+
+            if blob_name == e64pro.BACKUP_NAME and e64pro.supports(device):
+                edit = e64pro.edit_from_ref(bytes(entry.data), ref_id, new_value)
+                if edit is not None:
+                    self._api.project.edit_e64pro(device, bytes(entry.data), edit)
+                    return
             new_blob = apply_edit(entry.data, ref_id, new_value)
         except ValueError as exc:
             self._api.log.warning(
@@ -3332,12 +3472,66 @@ class ProjectPlugin:
         finally:
             item.full_download_question = None
 
+    async def _confirm_serial_number(
+        self, item: QueueItem, found: bytes, stored: bytes
+    ) -> bool:
+        """Ask in the Operations panel whether to take over the serial number ``found`` of the
+        secured device in programming mode, the project having ``stored`` for it."""
+        self._api.log.info(
+            "serial number of the device in programming mode needs confirmation",
+            plugin="project",
+            found=found.hex().upper(),
+            stored=stored.hex().upper(),
+        )
+        from concurrent.futures import Future
+
+        answer: Future[bool] = Future()
+        item.serial_number_asked = (found, stored)
+        item.serial_number_question = answer
+        try:
+            return await asyncio.wrap_future(answer)
+        finally:
+            item.serial_number_question = None
+
+    def _program_again_with(self, item: QueueItem, serial_number: bytes) -> None:
+        """The serial number of the secured device in programming mode was taken over: record
+        it and queue the download again, which then asks for that device's certificate unless
+        the project has it."""
+        device = self._api.project.find_device_by_node_id(item.node_id)
+        if device is None:
+            return
+        self._set_serial_number(device, serial_number)
+        self._program_queue.enqueue(
+            QueueItem(
+                node_id=item.node_id,
+                address=item.address,
+                name=item.name,
+                scope=item.scope,
+                medium_config=item.medium_config,
+                without_plugin=item.without_plugin,
+                current_address=item.current_address,
+                serial_number=serial_number if item.serial_number is not None else None,
+                origin=item.origin,
+            )
+        )
+
+    def _on_main(self, fn: Callable[[], None]) -> None:
+        """Run ``fn`` on the UI thread (directly without one)."""
+        if self._api.main_thread is not None:
+            self._api.main_thread.submit(fn)
+        else:
+            fn()
+
     @staticmethod
     def _program_error_text(error: BaseException) -> str | None:
         """Translated text of the download errors the editor explains itself."""
         from xknx.exceptions import ManagementConnectionTimeout
 
         from editor_gui.plugins.connection.service import DeviceCertificateRequired
+        from xknxeditor.download.communication_path import (
+            CommunicationPathError,
+            SecureSystemBroadcastBlocked,
+        )
         from xknxeditor.download.errors import PartialDownloadError
         from xknxeditor.download.partial import (
             DifferentProgramLoaded,
@@ -3362,6 +3556,12 @@ class ProjectPlugin:
             )
         if confirmation_timed_out(error):
             return S.INTERFACE_NOT_CONFIRMING.format(detail=str(error))
+        if isinstance(error, SecureSystemBroadcastBlocked):
+            return S.SECURE_SYSTEM_BROADCAST_BLOCKED.format(coupler=str(error.coupler))
+        if isinstance(error, CommunicationPathError):
+            return S.COMMUNICATION_PATH_NOT_OPENED.format(
+                coupler=str(error.coupler), detail=error.reason
+            )
         return None
 
     def _describe_program_error(
@@ -3451,11 +3651,15 @@ class ProjectPlugin:
 
     def _store_read_serial(self, device: "Device", result: "DeviceInfo") -> None:
         """Save the serial number read from the device, when it runs the project device's
-        application (so another product at that address is not taken for it)."""
+        application (so another product at that address is not taken for it) and the serial
+        number tells the device apart."""
+        from xknxeditor.download.serial_numbers import suspicious_serial_number
+
         serial = result.serial_number
         if (
             serial is None
             or len(serial) != 6
+            or suspicious_serial_number(serial)
             or result.application is None
             or device.app is None
             or not same_application(device.app.id, result.application)
@@ -3504,6 +3708,16 @@ class ProjectPlugin:
         return products[0].name if products else None
 
     def _start_program(self, item: QueueItem) -> "Future[Any] | None":
+        """Start one queued operation (see ``_start_queued``); one the connection refused
+        before it started (e.g. a device it can't reach) gets the reason as its message."""
+        connection = self._api.connection
+        connection.take_refusal()  # an older refusal is not this operation's
+        future = self._start_queued(item)
+        if future is None and (reason := connection.take_refusal()) is not None:
+            item.message = reason
+        return future
+
+    def _start_queued(self, item: QueueItem) -> "Future[Any] | None":
         """Start one queued programming via the normal single-device path (slot, progress, notice,
         commissioning all handled by ``program_device`` + the commissioning callback). Returns the
         Future, or None if it could not start (not connected / device gone)."""
@@ -3558,6 +3772,9 @@ class ProjectPlugin:
                 # An unload of everything from the editor waits for the user's programming
                 # mode; over MCP it writes the address by serial number or switches it on.
                 in_programming_mode=True,
+                confirm_serial_number=functools.partial(
+                    self._confirm_serial_number, item
+                ),
             )
         except DeviceCertificateRequired:
             item.message = S.DEVICE_CERTIFICATE_REQUIRED
@@ -3598,6 +3815,18 @@ class ProjectPlugin:
         scope_value = getattr(item.scope, "value", "full")
 
         def _on_done(f: "Future[Any]") -> None:
+            from xknxeditor.download.errors import SerialNumberTakenOver
+
+            error = None if f.cancelled() else f.exception()
+            if isinstance(error, SerialNumberTakenOver):
+                item.message = S.SERIAL_NUMBER_TAKEN_OVER.format(
+                    serial=serial_text(error.serial_number)
+                )
+                self._on_main(
+                    functools.partial(
+                        self._program_again_with, item, error.serial_number
+                    )
+                )
             if f.cancelled() or f.exception() is not None:
                 self._api.log.debug(
                     "program: finished without commissioning record",
@@ -3614,7 +3843,11 @@ class ProjectPlugin:
             self._record_commissioning(
                 node_id,
                 scope_value,
-                result if isinstance(result, bytes) else None,
+                # the serial number read from the device the address went to (also over another
+                # one stored for it)
+                result
+                if isinstance(result, bytes)
+                else getattr(result, "serial_number", None),
                 getattr(result, "mac_address", None),
                 result=result,
                 ip_secure=ip_secure,
@@ -3936,6 +4169,7 @@ class ProjectPlugin:
         self._group_addresses_panel.start_import()
 
     def render_overlays(self) -> None:
+        self._end_gira_dali_frame()
         self._comment_panel.tick()
         self._group_addresses_panel.render_import()
         self._read_device_dialog.render()
@@ -3950,4 +4184,4 @@ class ProjectPlugin:
         pass
 
     def on_unload(self) -> None:
-        pass
+        self._end_gira_dali_frame()

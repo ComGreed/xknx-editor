@@ -1117,7 +1117,6 @@ msgstr "Comparar Dispositivos"
 msgid "Open a project with at least two devices to compare."
 msgstr "Abra um projeto com pelo menos dois dispositivos para comparar."
 
-
 msgid "Filter devices by address, name or description…"
 msgstr "Filtrar dispositivos por endereço, nome ou descrição…"
 
@@ -1453,6 +1452,15 @@ msgstr "A aguardar confirmação"
 
 msgid "The application program currently loaded in the device is different from the projected application program"
 msgstr "O programa de aplicação carregado atualmente no dispositivo é diferente do programa projetado"
+
+msgid "The device in programming mode has the serial number {found}, the project has {stored} for this device."
+msgstr "O dispositivo em modo de programação tem o número de série {found}, o projeto tem {stored} para este dispositivo."
+
+msgid "Do you want to take over its serial number? The download then starts again with it and asks for its device certificate if the project does not have it."
+msgstr "Pretende adotar o seu número de série? A programação recomeça então com ele e pede o certificado do dispositivo se o projeto não o tiver."
+
+msgid "Serial number {serial} taken over: the download starts again with it."
+msgstr "Número de série {serial} adotado: a programação recomeça com ele."
 
 msgid "Do you want to overwrite the application program (this may take several minutes)?"
 msgstr "Pretende substituir o programa de aplicação (pode demorar alguns minutos)?"
@@ -2099,14 +2107,14 @@ msgstr "Configuração do plugin"
 msgid "Press 'Read DALI Bus' to list the ECGs on the gateway."
 msgstr "Prima «Ler bus DALI» para listar os ECG no gateway."
 
+msgid "Press 'Read from Device' or 'Scan Bus' to list the DALI devices."
+msgstr "Prima «Ler do Dispositivo» ou «Pesquisar Bus» para listar os dispositivos DALI."
+
 msgid "Random Address"
 msgstr "Endereço aleatório"
 
 msgid "Read DALI Bus"
 msgstr "Ler bus DALI"
-
-msgid "Read-only snapshot. Writing group assignments, scenes or firmware is not available yet and remains in the manufacturer's plugin."
-msgstr "Instantâneo só de leitura. A escrita de atribuições de grupo, cenas ou firmware ainda não está disponível e permanece no plugin do fabricante."
 
 msgid "Read-only view. The hierarchy is a best-effort reconstruction from parameter name prefixes; names and groupings may be rough. Writing values is not available yet."
 msgstr "Vista só de leitura. A hierarquia é uma reconstrução, no melhor dos esforços, a partir de prefixos dos nomes dos parâmetros; nomes e agrupamentos podem ser aproximados. A escrita de valores ainda não está disponível."
@@ -2122,9 +2130,6 @@ msgstr "Slot"
 
 msgid "The application has no static parameters."
 msgstr "A aplicação não tem parâmetros estáticos."
-
-msgid "This gateway's commissioning protocol has not been verified against a capture; writes may misbehave. Proceed with care."
-msgstr "O protocolo de comissionamento deste gateway não foi verificado contra uma captura; as escritas podem comportar-se mal. Prossiga com cuidado."
 
 msgid "Program DCA State"
 msgstr "Programar estado DCA"
@@ -3231,6 +3236,7 @@ msgstr "Selecione outro passo na lista para repor o projeto nesse ponto"
 
 msgid "Current state of the project"
 msgstr "Estado atual do projeto"
+
 msgid "Configuration Comparison"
 msgstr "Comparação de configuração"
 
@@ -3328,7 +3334,6 @@ msgstr "Mostrar memória do dispositivo"
 msgid "Read this segment from the device and compare it with the image. Writes nothing."
 msgstr "Lê este segmento do dispositivo e compara-o com a imagem. Não escreve nada."
 
-
 msgid "Compare device memory without changing the saved configuration."
 msgstr "Compare a memória do dispositivo sem alterar a configuração guardada."
 
@@ -3346,6 +3351,7 @@ msgstr "Selecione os dois dispositivos a comparar."
 
 msgid "Loading application programs… {done}/{total}"
 msgstr "A carregar os programas de aplicação… {done}/{total}"
+
 msgid "Symbol"
 msgstr "Símbolo"
 
@@ -3550,12 +3556,12 @@ msgstr "Lido em"
 msgid "Catalog: {source} (latest entry: {date})."
 msgstr "Catálogo: {source} (última entrada: {date})."
 
-
 msgid "Latest Compatible Version"
 msgstr "Última versão compatível"
 
 msgid "Not determined"
 msgstr "Não determinada"
+
 msgid "Compares the device's hardware/software identity with this catalog. Does not install firmware. Catalog import: MDT Firmware Update .etsapp or Firmware.zip."
 msgstr "Compara a identificação de hardware/software do dispositivo com este catálogo. Não instala firmware. Importar catálogo: MDT Firmware Update .etsapp ou Firmware.zip."
 
@@ -3708,3 +3714,801 @@ msgstr "A interface não confirmou o envio a tempo ({detail})."
 
 msgid "A slow connection, such as a remote tunnel or a VPN, needs longer waits: raise the Confirmation Timeout in Settings > Connection."
 msgstr "Uma ligação lenta, como um túnel remoto ou uma VPN, precisa de esperas mais longas: aumente o Tempo Limite de Confirmação em Configurações > Ligação."
+
+msgid "The communication path through the coupler {coupler} could not be opened ({detail}). Check the coupler and its security settings."
+msgstr "Não foi possível abrir o caminho de comunicação através do acoplador {coupler} ({detail}). Verifique o acoplador e as respetivas definições de segurança."
+
+msgid "The domain address of this secure device could not be loaded because the coupler {coupler} does not support security."
+msgstr "Não foi possível carregar o endereço de domínio deste dispositivo seguro porque o acoplador {coupler} não suporta segurança."
+
+msgid "Actions"
+msgstr "Ações"
+
+msgid "Add Command"
+msgstr "Adicionar comando"
+
+msgid "Assigned Groups and ECGs"
+msgstr "Grupos e balastros atribuídos"
+
+msgid "Colour"
+msgstr "Cor"
+
+msgid "Control Gear and Groups"
+msgstr "Balastros e grupos"
+
+msgid "Delay"
+msgstr "Atraso"
+
+msgid "ECG"
+msgstr "Balastro"
+
+msgid "Effects"
+msgstr "Efeitos"
+
+msgid "Fade Time"
+msgstr "Tempo de transição"
+
+msgid "Flag"
+msgstr "Indicador"
+
+msgid "General Inputs"
+msgstr "Entradas genéricas"
+
+msgid "Input Devices"
+msgstr "Dispositivos de entrada"
+
+msgid "Instance"
+msgstr "Instância"
+
+msgid "KNX Scene"
+msgstr "Cena KNX"
+
+msgid "Keep Colour"
+msgstr "Manter cor"
+
+msgid "Keep Value"
+msgstr "Manter valor"
+
+msgid "Loop"
+msgstr "Repetição"
+
+msgid "Manual Override"
+msgstr "Controlo manual"
+
+msgid "Midnight Reset"
+msgstr "Reposição à meia-noite"
+
+msgid "Mo Tu We Th Fr Sa Su"
+msgstr "Seg Ter Qua Qui Sex Sáb Dom"
+
+msgid "Mode"
+msgstr "Modo"
+
+msgid "Motion / Brightness"
+msgstr "Movimento / luminosidade"
+
+msgid "No Entries"
+msgstr "Sem entradas"
+
+msgid "Origin"
+msgstr "Origem"
+
+msgid "Physical Devices Without a Unique Assignment"
+msgstr "Dispositivos físicos sem atribuição única"
+
+msgid "Physical Inputs"
+msgstr "Entradas físicas"
+
+msgid "Push-Buttons"
+msgstr "Botões de pressão"
+
+msgid "Reference"
+msgstr "Referência"
+
+msgid "Single ECG"
+msgstr "Balastro individual"
+
+msgid "Target"
+msgstr "Destino"
+
+msgid "Time"
+msgstr "Hora"
+
+msgid "Time Control"
+msgstr "Programação horária"
+
+msgid "View"
+msgstr "Ver"
+
+msgid "Weekdays"
+msgstr "Dias da semana"
+
+msgid "Add Target"
+msgstr "Adicionar destino"
+
+msgid "Apply"
+msgstr "Aplicar"
+
+msgid "Approximate Preview"
+msgstr "Pré-visualização aproximada"
+
+msgid "Colour Temperature"
+msgstr "Temperatura de cor"
+
+msgid "Groups"
+msgstr "Grupos"
+
+msgid "Search"
+msgstr "Pesquisa"
+
+msgid "White"
+msgstr "Branco"
+
+msgid "Brightness"
+msgstr "Luminosidade"
+
+msgid "Min. Brightness"
+msgstr "Luminosidade mín."
+
+msgid "Max. Brightness"
+msgstr "Luminosidade máx."
+
+msgid "Switch-on Limit"
+msgstr "Limite ao ligar"
+
+msgid "DCA Details"
+msgstr "Detalhes da DCA"
+
+msgid "Import DCA XML…"
+msgstr "Importar XML da DCA…"
+
+msgid "Export DCA XML…"
+msgstr "Exportar XML da DCA…"
+
+msgid "Replace the DCA configuration of {device} with the selected XML file?"
+msgstr "Substituir a configuração DCA de {device} pelo ficheiro XML selecionado?"
+
+msgid "DCA configuration imported."
+msgstr "Configuração DCA importada."
+
+msgid "DCA configuration exported."
+msgstr "Configuração DCA exportada."
+
+msgid "Color Temperature"
+msgstr "Temperatura de cor"
+
+msgid "Keep Color"
+msgstr "Manter cor"
+
+msgid "No entries"
+msgstr "Sem entradas"
+
+msgid "Assigned Groups and ECGs…"
+msgstr "Grupos e balastros atribuídos…"
+
+msgid "Add Target…"
+msgstr "Adicionar destino…"
+
+msgid "Approximate preview"
+msgstr "Pré-visualização aproximada"
+
+msgid "Manual override"
+msgstr "Controlo manual"
+
+msgid "Midnight reset"
+msgstr "Reposição à meia-noite"
+
+msgid "Import DCA Configuration"
+msgstr "Importar configuração DCA"
+
+msgid "Edit DCA configuration"
+msgstr "Editar configuração DCA"
+
+msgid "Import DCA configuration"
+msgstr "Importar configuração DCA"
+
+msgid "Invalid DCA configuration."
+msgstr "Configuração DCA inválida."
+
+msgid "Expected a complete DCA device configuration."
+msgstr "É necessária uma configuração completa do dispositivo DCA."
+
+msgid "DALI project data changed. Reopen the selection and try again."
+msgstr "Os dados do projeto DALI foram alterados. Reabra a seleção e tente novamente."
+
+msgid "The selected DCA item is unavailable. Reopen the selection."
+msgstr "O item DCA selecionado não está disponível. Reabra a seleção."
+
+msgid "Invalid value."
+msgstr "Valor inválido."
+
+msgid "Invalid or unsupported color value."
+msgstr "Valor de cor inválido ou não suportado."
+
+msgid "This DCA operation is not supported."
+msgstr "Esta operação DCA não é suportada."
+
+msgid "Expected {minimum}-{maximum}."
+msgstr "Esperado: {minimum}-{maximum}."
+
+msgid "Expected HH:MM."
+msgstr "Esperado: HH:MM."
+
+msgid "Select seven weekdays."
+msgstr "Selecione sete dias da semana."
+
+msgid "The target already belongs to the scene."
+msgstr "O destino já pertence à cena."
+
+msgid "At most 300 time control commands are supported."
+msgstr "São suportados no máximo 300 comandos de controlo horário."
+
+msgid "At most 500 effect steps are supported."
+msgstr "São suportados no máximo 500 passos de efeitos."
+
+msgid "Descriptions can contain at most {maximum} characters."
+msgstr "As descrições podem conter no máximo {maximum} caracteres."
+
+msgid "Mo"
+msgstr "seg."
+
+msgid "Tu"
+msgstr "ter."
+
+msgid "We"
+msgstr "qua."
+
+msgid "Th"
+msgstr "qui."
+
+msgid "Fr"
+msgstr "sex."
+
+msgid "Sa"
+msgstr "sáb."
+
+msgid "Su"
+msgstr "dom."
+
+msgid "A test is pending."
+msgstr "Existe um teste pendente."
+
+msgid "Battery"
+msgstr "Bateria"
+
+msgid "Brightness sensor"
+msgstr "Sensor de luminosidade"
+
+msgid "Converters"
+msgstr "Conversores"
+
+msgid "Descriptions"
+msgstr "Descrições"
+
+msgid "Diagnostic Report"
+msgstr "Relatório de diagnóstico"
+
+msgid "Duration"
+msgstr "Duração"
+
+msgid "Duration test running"
+msgstr "Teste de duração em curso"
+
+msgid "Edit several descriptions and apply them together in one undo step."
+msgstr "Edite várias descrições e aplique-as em conjunto num único passo de anulação."
+
+msgid "Emergency"
+msgstr "Emergência"
+
+msgid "Emergency Failure"
+msgstr "Falha de emergência"
+
+msgid "Emergency Mode"
+msgstr "Modo de emergência"
+
+msgid "Emergency Status"
+msgstr "Estado de emergência"
+
+msgid "Errors"
+msgstr "Erros"
+
+msgid "Event sensor"
+msgstr "Sensor de eventos"
+
+msgid "Extended emergency"
+msgstr "Emergência prolongada"
+
+msgid "Failure Rate"
+msgstr "Taxa de falhas"
+
+msgid "Fixed inhibit"
+msgstr "Inibição fixa"
+
+msgid "Function test running"
+msgstr "Teste funcional em curso"
+
+msgid "Generic sensor"
+msgstr "Sensor genérico"
+
+msgid "Inhibit"
+msgstr "Inibição"
+
+msgid "Lamps"
+msgstr "Lâmpadas"
+
+msgid "Motion sensor"
+msgstr "Sensor de movimento"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Push button"
+msgstr "Botão de pressão"
+
+msgid "Read Report"
+msgstr "Ler relatório"
+
+msgid "Read the diagnostic report from the gateway to display its current counters and saved test results."
+msgstr "Leia o relatório de diagnóstico do gateway para apresentar os contadores atuais e os resultados de testes guardados."
+
+msgid "Replace the selected slot with the XML configuration? Other slots remain unchanged."
+msgstr "Substituir a posição selecionada pela configuração XML? As outras posições permanecem inalteradas."
+
+msgid "Rest"
+msgstr "Repouso"
+
+msgid "Result"
+msgstr "Resultado"
+
+msgid "Test"
+msgstr "Teste"
+
+msgid "The input types are not compatible."
+msgstr "Os tipos de entrada não são compatíveis."
+
+msgid "This physical input is already assigned."
+msgstr "Esta entrada física já está atribuída."
+
+msgid "Total Failure Rate"
+msgstr "Taxa total de falhas"
+
+msgid "Value input"
+msgstr "Entrada de valor"
+
+msgid "Call scene"
+msgstr "Chamar cena"
+
+msgid "Call effect"
+msgstr "Chamar efeito"
+
+msgid "Start"
+msgstr "Iniciar"
+
+msgid "Controlled by effect object"
+msgstr "Controlado pelo objeto de efeito"
+
+msgid "Import Descriptions…"
+msgstr "Importar descrições…"
+
+msgid "Export Descriptions…"
+msgstr "Exportar descrições…"
+
+msgid "Replace the descriptions included in the file? You can undo this change."
+msgstr "Substituir as descrições incluídas no ficheiro? Pode anular esta alteração."
+
+msgid "Clear Descriptions"
+msgstr "Limpar descrições"
+
+msgid "These descriptions cannot be preserved as TXT. Choose XML."
+msgstr "Estas descrições não podem ser preservadas como TXT. Escolha XML."
+
+msgid "Insert Before"
+msgstr "Inserir antes"
+
+msgid "Sort by Time"
+msgstr "Ordenar por hora"
+
+msgid "Sort by Function"
+msgstr "Ordenar por função"
+
+msgid "Clear Actions"
+msgstr "Limpar ações"
+
+msgid "Discover Inputs"
+msgstr "Procurar entradas"
+
+msgid "Stop Blinking"
+msgstr "Parar intermitência"
+
+msgid "Function Test"
+msgstr "Teste funcional"
+
+msgid "Duration Test"
+msgstr "Teste de duração"
+
+msgid "Battery Test"
+msgstr "Teste da bateria"
+
+msgid "Read Calibration"
+msgstr "Ler calibração"
+
+msgid "Set Calibration Level"
+msgstr "Definir nível de calibração"
+
+msgid "Save Calibration"
+msgstr "Guardar calibração"
+
+msgid "Read Memory Byte"
+msgstr "Ler byte de memória"
+
+msgid "Write Memory Byte"
+msgstr "Escrever byte de memória"
+
+msgid "Read Names"
+msgstr "Ler nomes"
+
+msgid "Write Names"
+msgstr "Escrever nomes"
+
+msgid "Read Motion Diagnostics"
+msgstr "Ler diagnóstico de movimento"
+
+msgid "Inhibit Converters"
+msgstr "Inibir conversores"
+
+msgid "Replace ECGs…"
+msgstr "Substituir balastros…"
+
+msgid "Service"
+msgstr "Serviço"
+
+msgid "Calibration"
+msgstr "Calibração"
+
+msgid "Memory Bank"
+msgstr "Banco de memória"
+
+msgid "Measured Illuminance (lx)"
+msgstr "Iluminância medida (lx)"
+
+msgid "Enable memory write lock"
+msgstr "Ativar bloqueio de escrita da memória"
+
+msgid "Start automatic ECG replacement on this gateway? This changes the DALI assignments and cannot be undone in the project."
+msgstr "Iniciar a substituição automática de balastros nesta interface? Isto altera as atribuições DALI e não pode ser anulado no projeto."
+
+msgid "Restore Gateway…"
+msgstr "Restaurar interface…"
+
+msgid "Restore the saved physical inventory and configuration to this gateway and restart it? This overwrites its DALI state and cannot be undone in the project."
+msgstr "Restaurar os dispositivos físicos e a configuração guardados nesta interface e reiniciá-la? Isto substitui o estado DALI e não pode ser anulado no projeto."
+
+msgid "Template members"
+msgstr "Membros do modelo"
+
+msgid "Read Values"
+msgstr "Ler Valores"
+
+msgid "Copy Name"
+msgstr "Copiar Nome"
+
+msgid "Copy Path"
+msgstr "Copiar Caminho"
+
+msgid "Show Filter Table…"
+msgstr "Mostrar tabela de filtros…"
+
+msgid "Filter Table"
+msgstr "Tabela de filtros"
+
+msgid "This coupler routes no group addresses."
+msgstr "Este acoplador não encaminha nenhum endereço de grupo."
+
+msgid "The filter table needs downloading."
+msgstr "A tabela de filtros precisa de ser descarregada."
+
+msgid "DALI (Gira)"
+msgstr "DALI (Gira)"
+
+msgid "Sync to Project"
+msgstr "Sincronizar para o projeto"
+
+msgid "Sync Gira DALI configuration to project"
+msgstr "Sincronizar configuração Gira DALI para o projeto"
+
+msgid "Read Live State"
+msgstr "Ler estado em tempo real"
+
+msgid "Bus and project are in sync."
+msgstr "O barramento e o projeto estão sincronizados."
+
+msgid "Bus differs from project."
+msgstr "O barramento difere do projeto."
+
+msgid "Press 'Read DALI Bus' to compare against the saved project."
+msgstr "Prima 'Ler barramento DALI' para comparar com o projeto guardado."
+
+msgid "Bus Project ID"
+msgstr "ID de projeto do barramento"
+
+msgid "Saved Project ID"
+msgstr "ID de projeto guardado"
+
+msgid "Control Devices"
+msgstr "Dispositivos de controlo"
+
+msgid "Synced"
+msgstr "Sincronizado"
+
+msgid "Only on bus"
+msgstr "Apenas no barramento"
+
+msgid "Only in project"
+msgstr "Apenas no projeto"
+
+msgid "Gear fault"
+msgstr "Falha de balastro"
+
+msgid "Lamp fault"
+msgstr "Falha de lâmpada"
+
+msgid "Missing"
+msgstr "Em falta"
+
+msgid "Identify"
+msgstr "Identificar"
+
+msgid "Learn Scene"
+msgstr "Gravar cena"
+
+msgid "Edit Project Configuration"
+msgstr "Editar configuração do projeto"
+
+msgid "Edit Gira DALI configuration"
+msgstr "Editar configuração Gira DALI"
+
+msgid "Move or Swap Short Address"
+msgstr "Mover ou trocar endereço curto"
+
+msgid "Target Short Address"
+msgstr "Endereço curto de destino"
+
+msgid "Commissioning"
+msgstr "Comissionamento"
+
+msgid "Search New ECGs"
+msgstr "Procurar novos balastros"
+
+msgid "Full Search ECGs…"
+msgstr "Pesquisa completa de balastros…"
+
+msgid "Program Short Addresses…"
+msgstr "Programar endereços curtos…"
+
+msgid "Delete Group Assignments…"
+msgstr "Eliminar atribuições de grupo…"
+
+msgid "Reset ECGs…"
+msgstr "Repor balastros…"
+
+msgid "Search New Control Devices"
+msgstr "Procurar novos dispositivos de controlo"
+
+msgid "Full Search Control Devices…"
+msgstr "Pesquisa completa de dispositivos de controlo…"
+
+msgid "Reset Control Devices…"
+msgstr "Repor dispositivos de controlo…"
+
+msgid "Re-discover all ECGs on this DALI line? Existing unreferenced addresses may be reassigned."
+msgstr "Detetar novamente todos os balastros nesta linha DALI? Os endereços existentes sem referência podem ser reatribuídos."
+
+msgid "Write the project group assignments to the DALI gateway?"
+msgstr "Gravar as atribuições de grupo do projeto no gateway DALI?"
+
+msgid "Write the project short addresses and group assignments to the DALI gateway?"
+msgstr "Gravar os endereços curtos e as atribuições de grupo do projeto no gateway DALI?"
+
+msgid "Delete all group assignments on this DALI line?"
+msgstr "Eliminar todas as atribuições de grupo nesta linha DALI?"
+
+msgid "Factory reset all ECGs on this DALI line? All short addresses and group assignments will be lost."
+msgstr "Repor as definições de fábrica de todos os balastros nesta linha DALI? Todos os endereços curtos e atribuições de grupo serão perdidos."
+
+msgid "Re-discover all DALI-2 control devices on this line?"
+msgstr "Detetar novamente todos os dispositivos de controlo DALI-2 nesta linha?"
+
+msgid "Factory reset all DALI-2 control devices on this line?"
+msgstr "Repor as definições de fábrica de todos os dispositivos de controlo DALI-2 nesta linha?"
+
+msgid "Connect to a KNX interface to communicate with the DALI gateway."
+msgstr "Ligue-se a uma interface KNX para comunicar com o gateway DALI."
+
+msgid "The gateway's Project ID differs from the saved project. Search for new ECGs anyway?"
+msgstr "O ID do projeto do gateway difere do projeto guardado. Procurar novos ECG mesmo assim?"
+
+msgid "Central addressing mode is active. Group and single-device assignments are locked."
+msgstr "O modo de endereçamento central está ativo. As atribuições de grupos e dispositivos individuais estão bloqueadas."
+
+msgid "Gateway commissioning is currently busy."
+msgstr "O comissionamento do gateway está atualmente ocupado."
+
+msgid "Bus Project ID differs from the saved project. Confirm before overwriting."
+msgstr "O ID do projeto no barramento difere do projeto guardado. Confirme antes de substituir."
+
+msgid "Project parameters changed. Download the application to apply changes to the gateway."
+msgstr "Os parâmetros do projeto foram alterados. Descarregue a aplicação para aplicar as alterações ao gateway."
+
+msgid "Allow multiple group assignments"
+msgstr "Permitir múltiplas atribuições de grupo"
+
+msgid "Assign"
+msgstr "Atribuir"
+
+msgid "Unassign"
+msgstr "Desatribuir"
+
+msgid "Auto-blink selected ECG"
+msgstr "Piscar automaticamente o ECG selecionado"
+
+msgid "Auto-identify selected control device"
+msgstr "Identificar automaticamente o dispositivo de controlo selecionado"
+
+msgid "Emergency Ident"
+msgstr "Identificação de emergência"
+
+msgid "Dim Up"
+msgstr "Aumentar regulação"
+
+msgid "Dim Down"
+msgstr "Reduzir regulação"
+
+msgid "Compatibility mode"
+msgstr "Modo de compatibilidade"
+
+msgid "Adapt brightness"
+msgstr "Adaptar brilho"
+
+msgid "Limit error"
+msgstr "Erro de limite"
+
+msgid "Fading"
+msgstr "Em transição"
+
+msgid "Reset state"
+msgstr "Estado de reposição"
+
+msgid "Power cycle"
+msgstr "Ciclo de alimentação"
+
+msgid "SA {sa}"
+msgstr "EC {sa}"
+
+msgid "Type {code}"
+msgstr "Tipo {code}"
+
+msgid "Fluorescent"
+msgstr "Fluorescente"
+
+msgid "Discharge"
+msgstr "Descarga"
+
+msgid "Halogen"
+msgstr "Halogéneo"
+
+msgid "Dimmer"
+msgstr "Regulador"
+
+msgid "0-10V"
+msgstr "0–10 V"
+
+msgid "Switch"
+msgstr "Interruptor"
+
+msgid "Sequencer"
+msgstr "Sequenciador"
+
+msgid "DT0 Fluorescent"
+msgstr "DT0 Fluorescente"
+
+msgid "DT2 Discharge"
+msgstr "DT2 Descarga"
+
+msgid "DT3 Halogen"
+msgstr "DT3 Halogéneo"
+
+msgid "DT4 Incandescent"
+msgstr "DT4 Incandescente"
+
+msgid "DT6 LED"
+msgstr "DT6 LED"
+
+msgid "DT7 Switch"
+msgstr "DT7 Interruptor"
+
+msgid "DT8 Tc"
+msgstr "DT8 Tc"
+
+msgid "DT8 RGB"
+msgstr "DT8 RGB"
+
+msgid "DT8 RGBW"
+msgstr "DT8 RGBW"
+
+msgid "Universal"
+msgstr "Universal"
+
+msgid "Push-button"
+msgstr "Botão de pressão"
+
+msgid "Absolute input"
+msgstr "Entrada absoluta"
+
+msgid "Presence"
+msgstr "Detetor de presença"
+
+msgid "Light sensor"
+msgstr "Sensor de luz"
+
+msgid "Group must be in 1..{max_group}."
+msgstr "O grupo deve estar entre 1 e {max_group}."
+
+msgid "ECG {sa} is already assigned to a single-device channel."
+msgstr "O balastro {sa} já está atribuído a um canal de dispositivo individual."
+
+msgid "ECG {sa} is already in group {groups}. Enable multiple group assignments to add it to another group."
+msgstr "O balastro {sa} já está no grupo {groups}. Ative atribuições a vários grupos para o adicionar a outro grupo."
+
+msgid "Group {group} supports at most {max_ecgs} ECGs."
+msgstr "O grupo {group} suporta no máximo {max_ecgs} balastros."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (TW)."
+msgstr "O balastro {sa} ({device_type}) não suporta temperatura de cor DT8 (TW)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 colour temperature (Tc)."
+msgstr "O balastro {sa} ({device_type}) não suporta temperatura de cor DT8 (Tc)."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGB colour."
+msgstr "O balastro {sa} ({device_type}) não suporta cor DT8 RGB."
+
+msgid "ECG {sa} ({device_type}) does not support DT8 RGBW colour."
+msgstr "O balastro {sa} ({device_type}) não suporta cor DT8 RGBW."
+
+msgid "ECG {sa} is assigned to group {groups}; unassign it from groups before assigning as a single device."
+msgstr "O balastro {sa} está atribuído ao grupo {groups}; remova-o dos grupos antes de o atribuir como dispositivo individual."
+
+msgid "ECG {sa} ({device_type}) does not match configured type {expected_type}."
+msgstr "O balastro {sa} ({device_type}) não corresponde ao tipo configurado {expected_type}."
+
+msgid "Single device {device_no} is not configured on line {line}."
+msgstr "O dispositivo individual {device_no} não está configurado na linha {line}."
+
+msgid "ECG {sa} is already assigned to single device {device_no}."
+msgstr "O balastro {sa} já está atribuído ao dispositivo individual {device_no}."
+
+msgid "ECG name exceeds maximum length of {max_bytes} bytes."
+msgstr "O nome do balastro excede o comprimento máximo de {max_bytes} bytes."
+
+msgid "Sensor name exceeds maximum length of {max_bytes} bytes."
+msgstr "O nome do sensor excede o comprimento máximo de {max_bytes} bytes."
+
+msgid "Invalid DALI group number: {token}."
+msgstr "Número de grupo DALI inválido: {token}."
+
+msgid "DALI group number must be in 1..{max_group}, got {group}."
+msgstr "O número de grupo DALI deve estar entre 1 e {max_group}, obtido {group}."
+
+msgid "Device application has no ECG name parameter for line {line} short address {sa}."
+msgstr "A aplicação do dispositivo não tem parâmetro de nome de balastro para a linha {line}, endereço curto {sa}."
+
+msgid "Device application has no sensor name parameter for line {line} short address {sa}."
+msgstr "A aplicação do dispositivo não tem parâmetro de nome de sensor para a linha {line}, endereço curto {sa}."
+
+msgid "Device application has no readable Gira IBN parameters."
+msgstr "A aplicação do dispositivo não tem parâmetros Gira IBN legíveis."
+
+msgid "Short address must be in 0..{max_sa}, got {sa}."
+msgstr "O endereço curto deve estar entre 0 e {max_sa}, obtido {sa}."
+
+msgid "Single device number must be in 1..{max_device}, got {device_no}."
+msgstr "O número de dispositivo individual deve estar entre 1 e {max_device}, obtido {device_no}."

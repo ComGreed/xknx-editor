@@ -1306,11 +1306,14 @@ msgstr "Venster"
 msgid "Browser UI ({url})"
 msgstr "Browserinterface ({url})"
 
-msgid "No project open"
-msgstr "Geen project geopend"
-
 msgid "{kind}: {project}"
 msgstr "{kind}: {project}"
+
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind}: {project}, schrijven naar de bus geblokkeerd"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Als deze editor nu start, schrijft hij naar de bus, anders dan een editor hierboven die het schrijven naar de bus blokkeert. Om het ook in deze te blokkeren, start u hem met --no-bus-writes of zet u ‘Schrijven naar de bus blokkeren’ aan onder Instellingen > Verbinding."
 
 msgid "Switch to It"
 msgstr "Ernaar overschakelen"
@@ -1634,7 +1637,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Automatisch"
 
 msgid "Importing the project's product data…"
 msgstr "Productgegevens van het project worden geïmporteerd…"
@@ -1763,6 +1766,7 @@ msgstr "Zoeken"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "Alle hulpmiddelen toont de AI-tool elk hulpmiddel. Zoeken toont alleen een zoekfunctie voor de hulpmiddelen en één die ze aanroept, voor AI-modellen waarvan de context te klein is voor de hele lijst. Hulpmiddelencatalogus voegt een beknopt overzicht van alle hulpmiddelen toe. Een AI-tool ziet een wijziging zodra het opnieuw verbinding maakt."
+
 msgid "Delete"
 msgstr "Verwijderen"
 
@@ -1799,6 +1803,17 @@ msgstr "Als bij het opstarten geen project wordt opgegeven, wordt het laatst geo
 msgid "Tool catalog"
 msgstr "Hulpmiddelencatalogus"
 
+msgid "Memory Use"
+msgstr "Geheugengebruik"
+
+msgid "Low"
+msgstr "Laag"
+
+msgid "High"
+msgstr "Hoog"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Hoeveel geladen blijft om snel tussen apparaten te wisselen. Automatisch stemt het af op het vrije geheugen bij het starten; Laag past bij een kleine computer zoals een Raspberry Pi, Hoog bij een computer met veel geheugen."
+
 msgid "Without Password"
 msgstr "Zonder wachtwoord"
-

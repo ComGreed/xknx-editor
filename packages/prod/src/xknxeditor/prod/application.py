@@ -10,14 +10,18 @@ most recently used ones, and reloads them when it is used again.
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Iterator
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Generator, Iterator
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Literal, overload
+from weakref import WeakValueDictionary
 
 from xknxeditor.namespaces import detect_version
 
 from .gc_pause import gc_paused
+from .registry import ApplicationFacts
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -34,20 +38,115 @@ if TYPE_CHECKING:
     )
     from xknxeditor.namespaces.intermediate.load_procedures_t import LoadProcedures
 
+    from .parse_cache import CacheHit
     from .parser_v2.dynamic import DynamicTreeBuilder, DynamicUI
 
 
-# How many reloadable applications keep their parsed program and evaluation tree in memory.
-RESIDENT_APPLICATIONS = 6
+logger = logging.getLogger(__name__)
+
+
+# The memory the reloadable applications whose parsed program and evaluation tree stay in
+# memory may take together, estimated (see set_resident_budget): the least recently used
+# beyond it are parsed again when used. The one used last and those being evaluated stay.
+_DEFAULT_BUDGET = 600_000_000
+# Approximate RSS cost per octet of XML for a parsed program and its tree. A fresh-process
+# load from the compact cache used about 3.5 to 5.1 times the XML size for 50 to 73 MB programs.
+_MEMORY_PER_XML_OCTET = 5
+_UNKNOWN_MEMORY = 20_000_000
 
 _resident_lock = threading.RLock()
 _resident: OrderedDict[int, Application] = OrderedDict()
+_loading: dict[int, str] = {}
+_budget = [_DEFAULT_BUDGET]
+# Application id -> its estimated memory, from the size of its XML.
+_memory: dict[str, int] = {}
+
+
+class EvaluationPin:
+    """Shared by the evaluators of one parsed program."""
+
+
+# Dropping the last pin makes the program eligible for eviction on the next cache use.
+_evaluated: WeakValueDictionary[int, EvaluationPin] = WeakValueDictionary()
+
+
+def pin_program(program: ApplicationProgram) -> EvaluationPin:
+    """Keep a program resident for as long as a DynamicUI holds this pin and the program."""
+    with _resident_lock:
+        return _evaluated.setdefault(id(program), EvaluationPin())
+
+
+def set_resident_budget(octets: int) -> None:
+    """Let the applications kept in memory take about ``octets`` together (a host with little
+    memory keeps few, one with much keeps all of a project's); those beyond it are dropped
+    now."""
+    with _resident_lock:
+        _budget[0] = max(0, octets)
+        _evict()
+
+
+def resident_budget() -> int:
+    """The memory the applications kept in memory may take together (see set_resident_budget)."""
+    return _budget[0]
+
+
+def _evict(*, keep_last: bool = True) -> None:
+    """Make room for loads in progress, dropping idle programs in LRU order (with the lock held).
+
+    A new load can replace the last resident application. Once it is published it becomes
+    the last one, which stays even when its estimate alone exceeds the budget.
+    """
+    total = sum(_memory.get(app.id, _UNKNOWN_MEMORY) for app in _resident.values())
+    total += sum(
+        _memory.get(app_id, _UNKNOWN_MEMORY)
+        for key, app_id in _loading.items()
+        if key not in _resident
+    )
+    if total <= _budget[0]:
+        return
+    last = next(reversed(_resident), None) if keep_last else None
+    for key, app in tuple(_resident.items()):
+        if total <= _budget[0] or key == last:
+            break
+        app.unload()
+        if key not in _resident:
+            total -= _memory.get(app.id, _UNKNOWN_MEMORY)
+
+
+@contextmanager
+def reserve_application_memory(
+    application_id: str, *, xml_size: int
+) -> Generator[None]:
+    """Make room for an application loaded directly from the catalog."""
+    load = object()
+    key = id(load)
+    try:
+        with _resident_lock:
+            _memory[application_id] = xml_size * _MEMORY_PER_XML_OCTET
+            _loading[key] = application_id
+            _evict(keep_last=False)
+        yield
+    finally:
+        with _resident_lock:
+            _loading.pop(key, None)
+
+
+def note_application_size(application_id: str, xml_size: int) -> None:
+    """Update the XML-based estimate before decoding and resize any existing reservations."""
+    estimate = xml_size * _MEMORY_PER_XML_OCTET
+    with _resident_lock:
+        if _memory.get(application_id) == estimate:
+            return
+        _memory[application_id] = estimate
+        if application_id in _loading.values():
+            _evict(keep_last=False)
 
 
 class Application:
     """A lazily resolved application program: `.program` is raw IR, methods yield computed types."""
 
     __slots__ = (
+        "_facts",
         "_id",
         "_load_lock",
         "_name",
@@ -59,15 +158,23 @@ class Application:
     )
 
     def __init__(
-        self, program: ApplicationProgram, version: str, manufacturer_id: str
+        self,
+        program: ApplicationProgram,
+        version: str,
+        manufacturer_id: str,
+        tree: DynamicTreeBuilder | None = None,
     ) -> None:
         self._program: ApplicationProgram | None = program
+        self._facts: ApplicationFacts | Callable[[], ApplicationFacts | None] | None = (
+            ApplicationFacts.from_program(program)
+        )
         self._id = program.id
         self._name = program.name or program.id
         self.version = version
         self.manufacturer_id = manufacturer_id
-        self._tree_builder: DynamicTreeBuilder | None = None
-        self._reloader: Callable[[], ApplicationProgram] | None = None
+        # The evaluation tree, when the program came with it (see parse_cache).
+        self._tree_builder: DynamicTreeBuilder | None = tree
+        self._reloader: Callable[[], ApplicationProgram | Application] | None = None
         self._load_lock = threading.Lock()
 
     @classmethod
@@ -77,12 +184,14 @@ class Application:
         name: str,
         version: str,
         manufacturer_id: str,
-        loader: Callable[[], ApplicationProgram],
+        loader: Callable[[], ApplicationProgram | Application],
+        *,
+        facts: ApplicationFacts | Callable[[], ApplicationFacts | None] | None = None,
     ) -> Application:
-        """An application known by its id, name and versions only; ``loader`` parses its program
-        when it is first used."""
+        """An application with optional header facts whose program is loaded on first use."""
         app = cls.__new__(cls)
         app._program = None
+        app._facts = facts
         app._id = application_id
         app._name = name
         app.version = version
@@ -95,60 +204,127 @@ class Application:
     @property
     def loaded(self) -> bool:
         """Whether the parsed program and its evaluation tree are in memory."""
-        return self._program is not None and self._tree_builder is not None
+        with _resident_lock:
+            return self._program is not None and self._tree_builder is not None
 
     def __repr__(self) -> str:
         return f"Application(id={self._id!r}, version={self.version!r})"
 
-    def set_reloader(self, reloader: Callable[[], ApplicationProgram]) -> None:
-        """Allow dropping the parsed program while unused; ``reloader`` parses it again."""
+    def set_reloader(
+        self, reloader: Callable[[], ApplicationProgram | Application]
+    ) -> None:
+        """Allow dropping the parsed program while unused; ``reloader`` parses it again (or
+        gives the application loaded again, with its tree)."""
         with _resident_lock:
             self._reloader = reloader
             if self._program is not None:
                 self._mark_used()
+
+    def unload(self) -> None:
+        """Drop the idle program and its tree if they can be loaded again."""
+        with _resident_lock:
+            if self._can_unload():
+                _resident.pop(id(self), None)
+                self._program = None
+                self._tree_builder = None
+
+    def _can_unload(self) -> bool:
+        return (
+            self._reloader is not None
+            and id(self) not in _loading
+            and id(self._program) not in _evaluated
+        )
 
     def _mark_used(self) -> None:
         if self._reloader is None:
             return
         _resident[id(self)] = self
         _resident.move_to_end(id(self))
-        while len(_resident) > RESIDENT_APPLICATIONS:
-            _key, oldest = _resident.popitem(last=False)
-            oldest._program = None
-            oldest._tree_builder = None
+        _evict()
 
     def _resolve(
-        self, *, with_tree: bool
-    ) -> tuple[ApplicationProgram, DynamicTreeBuilder | None]:
-        # Loading holds only this application's lock, so other applications stay usable meanwhile
-        # (e.g. while one loads in the background).
+        self, *, with_tree: bool, pin: bool = False
+    ) -> tuple[ApplicationProgram, DynamicTreeBuilder | None, EvaluationPin | None]:
         with self._load_lock:
-            program = self._program
-            if program is None:
-                assert self._reloader is not None
-                with gc_paused():
-                    program = self._reloader()
-            tree_builder = self._tree_builder
-            if with_tree and tree_builder is None:
-                from .parser_v2.dynamic import DynamicTreeBuilder as _DynamicTreeBuilder
+            reserved = False
+            try:
+                with _resident_lock:
+                    program, tree_builder = self._program, self._tree_builder
+                    reloader = self._reloader
+                    if program is not None and (
+                        tree_builder is not None or not with_tree
+                    ):
+                        self._mark_used()
+                        return (
+                            program,
+                            tree_builder,
+                            pin_program(program) if pin else None,
+                        )
+                    if reloader is not None:
+                        reserved = True
+                        _loading[id(self)] = self.id
+                        _evict(keep_last=False)
+                # Decode and build outside the resident lock. Other callers can use their
+                # applications, and eviction accounts for all concurrent loads.
+                if program is None:
+                    assert reloader is not None
+                    with gc_paused(long_lived=True):
+                        loaded = reloader()
+                    if isinstance(loaded, Application):
+                        program, tree_builder, _ = loaded._resolve(with_tree=False)
+                    else:
+                        program, tree_builder = loaded, None
+                if with_tree and tree_builder is None:
+                    from .parser_v2.dynamic import (
+                        DynamicTreeBuilder as _DynamicTreeBuilder,
+                    )
 
-                with gc_paused():
-                    tree_builder = _DynamicTreeBuilder(program)
-            # Publish the program and its tree together under the LRU lock, which eviction also
-            # holds: otherwise a concurrent eviction during the (slow) tree build could null the
-            # fields between the two assignments and leave a half-loaded state - a program without
-            # its tree, or a tree paired with a later-reloaded (possibly updated) program. Marking
-            # used in the same section keeps this application resident past that eviction pass.
-            with _resident_lock:
-                self._program = program
-                if tree_builder is not None:
+                    with gc_paused(long_lived=True):
+                        tree_builder = _DynamicTreeBuilder(program)
+                # Publish both fields and update the LRU in the same critical section.
+                with _resident_lock:
+                    if self._facts is None or callable(self._facts):
+                        self._facts = ApplicationFacts.from_program(program)
+                    self._program = program
                     self._tree_builder = tree_builder
-                self._mark_used()
-        return program, tree_builder
+                    self._mark_used()
+                    return program, tree_builder, pin_program(program) if pin else None
+            finally:
+                if reserved:
+                    with _resident_lock:
+                        _loading.pop(id(self), None)
 
     @property
     def program(self) -> ApplicationProgram:
         return self._resolve(with_tree=False)[0]
+
+    @property
+    def facts(self) -> ApplicationFacts:
+        """Header values without loading or retaining the program when they are known."""
+        facts = self.available_facts()
+        return (
+            facts if facts is not None else ApplicationFacts.from_program(self.program)
+        )
+
+    def available_facts(self) -> ApplicationFacts | None:
+        """Header values available without loading the application program."""
+        # Not under the load lock: a load or tree build of this application holds it for
+        # seconds. Two threads may both read the header; the first result is kept.
+        # A resident program has its facts set (in __init__ and _resolve).
+        with _resident_lock:
+            facts = self._facts
+        if not callable(facts):
+            return facts
+        read = facts
+        try:
+            facts = read()
+        except Exception as exc:
+            logger.debug("application header of %s not readable: %s", self.id, exc)
+            facts = None
+        with _resident_lock:
+            if self._facts is read:
+                self._facts = facts
+            return self._facts if not callable(self._facts) else facts
 
     @property
     def id(self) -> str:
@@ -172,10 +348,29 @@ class Application:
     def load_procedure_style(self) -> LoadProcedureStyle | None:
         return self.program.load_procedure_style
 
-    def resolved(self) -> tuple[ApplicationProgram, DynamicTreeBuilder]:
-        """The program together with the evaluation tree built from that same program."""
-        program, tree_builder = self._resolve(with_tree=True)
+    @overload
+    def resolved(
+        self, *, pin: Literal[False] = False
+    ) -> tuple[ApplicationProgram, DynamicTreeBuilder]: ...
+
+    @overload
+    def resolved(
+        self, *, pin: Literal[True]
+    ) -> tuple[ApplicationProgram, DynamicTreeBuilder, EvaluationPin]: ...
+
+    def resolved(
+        self, *, pin: bool = False
+    ) -> (
+        tuple[ApplicationProgram, DynamicTreeBuilder]
+        | tuple[ApplicationProgram, DynamicTreeBuilder, EvaluationPin]
+    ):
+        """Return the matching program and tree. With ``pin=True``, also return a residency
+        pin acquired before releasing the cache lock. Pass it to the evaluator that uses them."""
+        program, tree_builder, program_pin = self._resolve(with_tree=True, pin=pin)
         assert tree_builder is not None
+        if pin:
+            assert program_pin is not None
+            return program, tree_builder, program_pin
         return program, tree_builder
 
     def tree_builder(self) -> DynamicTreeBuilder:
@@ -190,10 +385,10 @@ class Application:
         """Build a new caller-owned DynamicUI (with its own GlobalState), or None if no dynamic section."""
         if self.program.dynamic is None:
             return None
-        program, tree_builder = self.resolved()
+        program, tree_builder, program_pin = self.resolved(pin=True)
         from .parser_v2.dynamic import DynamicUI as _DynamicUI
 
-        return _DynamicUI(program, tree_builder=tree_builder)
+        return _DynamicUI(program, tree_builder=tree_builder, program_pin=program_pin)
 
 
 def _programs(knx: Knx) -> Iterator[ApplicationProgram]:
@@ -209,20 +404,77 @@ def parse_application_xml(
     manufacturer_id: str,
     language: str | None = None,
     cache_dir: Path | None = None,
+    source: str | None = None,
 ) -> list[Application]:
     """Parse one application XML on its own (no hardware/catalog context).
 
     With ``language`` (e.g. "de-DE" or "de") the .knxprod translations are overlaid for localized
-    labels. ``cache_dir`` turns on a content-addressed disk cache for the parse (see :mod:`parse_cache`)."""
-    from .parse_cache import cached_to_ir
+    labels. ``cache_dir`` turns on a content-addressed disk cache for the parse (see :mod:`parse_cache`);
+    with ``source`` (where the XML was read from, see :func:`cached_applications`) a later parse of
+    it finds the cache entry without reading the XML."""
+    from .parse_cache import cached_parse, remember_source
 
     version = detect_version(xml_bytes)
-    knx = cached_to_ir(xml_bytes, version, cache_dir)
+    hit = cached_parse(xml_bytes, version, cache_dir)
+    if cache_dir is not None and source is not None:
+        remember_source(source, xml_bytes, version, cache_dir)
+    return _applications(hit, manufacturer_id, language)
+
+
+def cached_applications(
+    source: str,
+    manufacturer_id: str,
+    language: str | None = None,
+    cache_dir: Path | None = None,
+    *,
+    before_load: Callable[[int], None] | None = None,
+) -> list[Application] | None:
+    """What :func:`parse_application_xml` gave for the XML of ``source`` (a stored product file
+    and an application in it, named so that another content has another name), from the parse
+    cache, without reading the XML: opening a large product file and unpacking its XML take
+    longer than the cached parse. None when the cache has no entry for it. If given,
+    ``before_load`` receives the XML size before decoding a cache entry."""
+    from .parse_cache import cached_for_source
+
+    if cache_dir is None:
+        return None
+    found = cached_for_source(source, cache_dir, before_load=before_load)
+    if found is None:
+        return None
+    return _applications(found, manufacturer_id, language)
+
+
+def _applications(
+    hit: CacheHit, manufacturer_id: str, language: str | None
+) -> list[Application]:
+    from .parse_cache import store_trees, tree_code
+
+    knx = hit.knx
+    memory = hit.size * _MEMORY_PER_XML_OCTET
+    programs = list(_programs(knx))
+    trees = hit.trees
+    if trees is None and hit.path is not None and tree_code() is not None:
+        # Before the translations: the cache keeps the program as its XML has it, and a tree
+        # is the same in every language.
+        from .parser_v2.dynamic import DynamicTreeBuilder
+
+        with gc_paused(long_lived=True):
+            trees = {p.id: DynamicTreeBuilder(p) for p in programs}
+        store_trees(hit.path, knx, trees)
     if language:
         from .translate import apply_translations
 
         apply_translations(knx, language)
+    with _resident_lock:
+        for program in programs:
+            # The programs of one XML share it (rare): each counts all of it.
+            _memory[program.id] = memory
     return [
-        Application(program=p, version=version, manufacturer_id=manufacturer_id)
-        for p in _programs(knx)
+        Application(
+            program=p,
+            version=hit.version,
+            manufacturer_id=manufacturer_id,
+            tree=trees.get(p.id) if trees is not None else None,
+        )
+        for p in programs
     ]

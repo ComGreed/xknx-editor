@@ -1,6 +1,13 @@
 import collections
 import contextlib
 import functools
+import gc
+
+# The imports below make some 350,000 objects that stay as long as the program does: without the
+# collector, which would look at them again and again meanwhile, they take a tenth less time.
+_collecting = gc.isenabled()
+gc.disable()
+
 import os
 import platform
 import re
@@ -14,6 +21,7 @@ import unicodedata
 from collections.abc import Callable, Generator, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -25,7 +33,6 @@ from imgui_bundle import hello_imgui, imgui
 from imgui_bundle import portable_file_dialogs as pfd
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
-from xknxproject.exceptions import InvalidPasswordException, XknxProjectException
 
 from editor_gui import (
     __version__,
@@ -93,11 +100,11 @@ from editor_gui.plugins.base import API_VERSION, Logger, PanelDefinition, Plugin
 from editor_gui.plugins.bus_diagram import BusDiagramPlugin
 from editor_gui.plugins.catalog import CatalogPlugin, CatalogService
 from editor_gui.plugins.cockpit import CockpitPlugin
-from editor_gui.plugins.connection import ConnectionPlugin
+from editor_gui.plugins.connection.configured_ui import connection_label
 from editor_gui.plugins.connection.plugin import (
     SETTINGS_PAGE as CONNECTION_SETTINGS_PAGE,
 )
-from editor_gui.plugins.connection.plugin import parse_connection_type
+from editor_gui.plugins.connection.plugin import ConnectionPlugin, parse_connection_type
 from editor_gui.plugins.connection.service import ConnectionService
 from editor_gui.plugins.connection.strings import S as _connection_strings
 from editor_gui.plugins.health import HealthPlugin
@@ -112,7 +119,10 @@ from editor_gui.plugins.mcp import McpServerPlugin
 from editor_gui.plugins.mcp.plugin import advertise_url as _mcp_advertise_url
 from editor_gui.plugins.monitor import MonitorPlugin
 from editor_gui.plugins.project import ProjectPlugin, ProjectService
-from editor_gui.plugins.project.knxproj_manufacturer import collect_manufacturer_bundle
+from editor_gui.plugins.project.knxproj_manufacturer import (
+    catalog_export_sources,
+    collect_manufacturer_bundle,
+)
 from editor_gui.plugins.project.plugin_export import binary_data_for_export
 from editor_gui.plugins.project.space_text import space_type_name
 from editor_gui.plugins.project.strings import S as PROJECT_S
@@ -182,6 +192,7 @@ from editor_gui.widgets.tables import (
     text_table_height,
 )
 from editor_gui.widgets.tabs import begin_tab_bar
+from editor_gui.widgets.text_selection import TextSelection
 from editor_gui.widgets.text_util import fit_text, human_size, text_clipped_tooltip
 from editor_gui.widgets.toasts import Toasts, log_toast
 from editor_gui.widgets.tree import collapsing_header
@@ -194,7 +205,8 @@ from xknxeditor.prod.errors import (
     PasswordRequired,
     check_cancelled,
 )
-from xknxeditor.prod.vd import is_vd_file
+from xknxeditor.prod.gc_pause import keep_long_lived
+from xknxeditor.prod.parse_cache import set_tree_code
 from xknxeditor.proj import (
     MYKNX_DLL_NAME,
     CompactCancelled,
@@ -241,6 +253,9 @@ from xknxeditor.proj.core.project_store_serialize import (
 )
 from xknxeditor.proj.db import frame_db_profiler, make_engine, url_for
 from xknxeditor.proj.models import Device, Installation, Project
+
+if _collecting:
+    gc.enable()
 
 _REPO_URL = "https://github.com/xknx/xknx-editor"
 # Direct downloads for hosts without a working OpenGL driver (VMs such as UTM/QEMU): the installer,
@@ -304,6 +319,20 @@ def no_bus_writes(argv: list[str]) -> bool:
     """Whether ``--no-bus-writes`` keeps Block Bus Writes on for this start, whatever the
     setting says."""
     return "--no-bus-writes" in argv[1:]
+
+
+def writes_note(running: list[Instance], blocked_here: bool) -> str | None:
+    """What the dialog at a start while ``running`` editors run says about bus writes: that this
+    one writes to the bus (``blocked_here`` False) while one of them blocks them, as a start from
+    the Start menu has no --no-bus-writes; else nothing."""
+    if blocked_here or not any(other.bus_writes_blocked for other in running):
+        return None
+    return S.EDITOR_WRITES_NOT_BLOCKED
+
+
+def log_frames(argv: list[str]) -> bool:
+    """Whether ``--log-frames`` logs every frame exchanged with the KNX interface, raw."""
+    return "--log-frames" in argv[1:]
 
 
 def no_connect(argv: list[str]) -> bool:
@@ -492,10 +521,10 @@ _VD_PASSWORD_HINT_URL = "https://github.com/christoph2/knx/blob/72b6732322cc2f46
 _STATUS_PADDING = 7.0
 
 # Refresh rate (Hz) once input stops, and while a progress dialog shows work going on (on the
-# desktop, in the browser view).
+# desktop, in the browser view: as often as its animations move there, see widgets.animation).
 _FPS_IDLE = 6.0
 _FPS_PROGRESS = 30.0
-_FPS_PROGRESS_WEB = 10.0
+_FPS_PROGRESS_WEB = 2.0
 
 
 def progress_fps() -> float:
@@ -890,6 +919,8 @@ class KnxGuiApp:
         self._about_requested = False
         # GitHub update check (best-effort, off the UI thread; see update_check.py).
         self._update_info: UpdateInfo | None = None
+        # The text selected in the release notes of the update dialog (it can be copied).
+        self._update_notes_selection = TextSelection("update_notes")
         self._update_prompt_requested = False
         self._update_thread: threading.Thread | None = None
         # "user"/"machine" when running from an installation of the Windows installer, which
@@ -974,6 +1005,21 @@ class KnxGuiApp:
         self._connection_service.keyring = self._keyring_plugin.service
         self._connection_service.project_keys = self._project_service.device_keys
         self._connection_service.project_access_key = self._project_service.access_key
+        self._connection_service.project_rf_domain_address = (
+            self._project_service.device_rf_domain_address
+        )
+        self._connection_service.project_route_couplers = (
+            self._project_service.route_couplers
+        )
+        self._connection_service.project_rf_device_modes = (
+            self._project_service.rf_device_modes
+        )
+        self._connection_service.project_ip_domain_address = (
+            self._project_service.device_ip_domain_address
+        )
+        self._connection_service.project_serial_number_known = (
+            self._project_service.serial_number_known
+        )
         self._connection_service.project_device = (
             self._project_service.find_device_by_address
         )
@@ -985,6 +1031,9 @@ class KnxGuiApp:
         )
         self._connection_service.project_data_secure = (
             self._project_service.data_secure_tables
+        )
+        self._connection_service.project_secure_sender = lambda address, write: (
+            self._project_service.secure_group_sender(address, write=write)
         )
         self._signing_plugin = SigningPlugin(self._plugin_api)
         self._recover_plugin = RecoverPlugin(self._plugin_api)
@@ -1016,6 +1065,10 @@ class KnxGuiApp:
                 )
                 for g in self._connection_plugin.gateways
                 if g.supports_tunnelling
+            ],
+            get_configured_interfaces=lambda: [
+                (c.to_parameter(), connection_label(c))
+                for c in self._connection_plugin.configured_connections
             ],
         )
         self._project_plugin.show_context_help = bool(
@@ -1115,7 +1168,14 @@ class KnxGuiApp:
 
     def setup(self) -> None:
         self._log.info("editor started", installation=self._update_scope or "none")
-        self._catalog_plugin.start_alternative()
+        self._apply_memory_use()
+        # Programs and devices are left out of the garbage collections (see gc_pause), which
+        # would otherwise stop the user interface for seconds now and then.
+        keep_long_lived(True)
+        # The parse cache keeps the evaluation trees too, as this code builds them.
+        from editor_gui.device_snapshot import code_fingerprint
+
+        set_tree_code(code_fingerprint())
         self._can_launch_file_dialog(show_error=False)
         # In the browser UI, notes about downloads show as this app's toasts.
         if web.active_hub is not None:
@@ -1148,6 +1208,10 @@ class KnxGuiApp:
     def block_bus_writes_this_start(self) -> None:
         """``--no-bus-writes``: nothing is written to the bus until the editor ends."""
         self._connection_plugin.block_bus_writes_this_start()
+
+    def log_frames(self) -> None:
+        """``--log-frames``: every frame exchanged with the KNX interface goes into the log."""
+        self._log_service.log_frames()
 
     def _start_session(self) -> None:
         """What a start does besides showing the app: connect, restart the MCP server, and open the
@@ -1206,7 +1270,12 @@ class KnxGuiApp:
 
         mode = BROWSER if hub is not None else DESKTOP
         try:
-            self._registry = Registry(mode, web.page_url, received)
+            self._registry = Registry(
+                mode,
+                web.page_url,
+                received,
+                bus_writes_blocked=self._connection_service.writes_blocked,
+            )
         except OSError as e:
             self._log.warning("not registered for other editors", error=str(e))
 
@@ -1263,7 +1332,12 @@ class KnxGuiApp:
             else S.EDITOR_WINDOW
         )
         project = Path(other.project).name if other.project else S.EDITOR_NO_PROJECT
-        return S.EDITOR_ENTRY.format(kind=kind, project=project)
+        entry = (
+            S.EDITOR_ENTRY_WRITES_BLOCKED
+            if other.bus_writes_blocked
+            else S.EDITOR_ENTRY
+        )
+        return entry.format(kind=kind, project=project)
 
     def _render_running_editors_modal(self) -> None:
         """At a start while other editors run: switch to one of them, or start this one too."""
@@ -1278,6 +1352,12 @@ class KnxGuiApp:
         switched = self._render_editor_rows(
             self.running_editors, self.startup_file, self.startup_password_file
         )
+        note = writes_note(
+            self.running_editors, self._connection_service.writes_blocked()
+        )
+        if note is not None:
+            imgui.spacing()
+            imgui.text_wrapped(note)
         imgui.spacing()
         clicked = dialog_buttons(S.EDITOR_START_ANOTHER, S.BTN_CANCEL)
         if switched or clicked == 1:
@@ -1296,16 +1376,31 @@ class KnxGuiApp:
         file: str | None,
         password_file: str | None = None,
     ) -> bool:
-        """One row per editor with its "Switch to It" button; whether one was switched to."""
+        """One row per editor with its "Switch to It" button; whether one was switched to. On a
+        narrow screen (a phone) the label wraps and the button goes below it."""
         switched = False
+        style = imgui.get_style()
+        button = imgui.calc_text_size(S.EDITOR_SWITCH).x + 2 * style.frame_padding.x
+        indent = imgui.get_tree_node_to_label_spacing()
         for index, other in enumerate(editors):
             imgui.push_id(f"editor-{index}")
+            label = self._editor_label(other)
+            one_line = (
+                indent + imgui.calc_text_size(label).x + style.item_spacing.x + button
+                <= imgui.get_content_region_avail().x
+            )
             imgui.align_text_to_frame_padding()
-            imgui.bullet_text(self._editor_label(other))
-            imgui.same_line()
-            if imgui.button(S.EDITOR_SWITCH) and self._switch_to(
-                other, file, password_file
-            ):
+            if one_line:
+                imgui.bullet_text(label)
+                imgui.same_line()
+            else:
+                imgui.bullet()
+                imgui.text_wrapped(label)
+                imgui.indent(indent)
+            clicked = imgui.button(S.EDITOR_SWITCH)
+            if not one_line:
+                imgui.unindent(indent)
+            if clicked and self._switch_to(other, file, password_file):
                 switched = True
             imgui.pop_id()
         return switched
@@ -1350,6 +1445,36 @@ class KnxGuiApp:
         data = load_settings("app")
         data["update_check_enabled"] = enabled
         save_settings("app", data)
+
+    def _memory_use(self) -> str:
+        from editor_gui.memory_use import normalized
+
+        return normalized(load_settings("app").get("memory_use"))
+
+    def _set_memory_use(self, mode: str) -> None:
+        from editor_gui.memory_use import normalized
+
+        data = load_settings("app")
+        data["memory_use"] = normalized(mode)
+        save_settings("app", data)
+        self._apply_memory_use()
+
+    def _apply_memory_use(self) -> None:
+        """Size what stays in memory to switch between devices (see :mod:`memory_use`):
+        at the start and when the setting changes."""
+        from editor_gui.memory_use import available_memory, memory_use
+        from xknxeditor.prod.application import set_resident_budget
+
+        mode = self._memory_use()
+        use = memory_use(mode, available_memory() if mode == "automatic" else None)
+        set_resident_budget(use.applications)
+        self._project_service.set_resident_devices(use.devices)
+        self._log.info(
+            "memory use",
+            mode=mode,
+            applications_mb=use.applications // 1_000_000,
+            devices=use.devices,
+        )
 
     def _open_last_project_enabled(self) -> bool:
         return bool(load_settings("app").get("open_last_project", False))
@@ -1840,34 +1965,18 @@ class KnxGuiApp:
                 signed=signer is not None,
                 remove_unused_products=remove_unused,
             )
-            extra_files: dict[str, bytes] = {}
-            master_xml: bytes | None = None
-            try:
-                bundle = collect_manufacturer_bundle(
-                    prepared.program_refs, self._catalog_service
-                )
-                extra_files, master_xml = bundle.extra_files, bundle.master_xml
-                self._log.info(
-                    "manufacturer bundle collected",
-                    manufacturers=len(bundle.resolved_manufacturers),
-                    files=len(extra_files),
-                    skipped=len(bundle.skipped_refs),
-                )
-            except (
-                Exception
-            ) as e:  # best effort: export the structure even if bundling fails
-                self._log.warning(
-                    "manufacturer bundle failed", error=f"{type(e).__name__}: {e}"
-                )
-            stage(S.EXPORT_STAGE_WRITE)
             try:
                 result = export_knxproj(
                     prepared.source,
                     Path(dest),
                     password=prepared.password,
                     schema=schema,
-                    extra_files=extra_files,
-                    master_xml=master_xml,
+                    catalog_sources=partial(
+                        catalog_export_sources,
+                        catalog=self._catalog_service,
+                        log=self._log,
+                        on_collected=lambda: stage(S.EXPORT_STAGE_WRITE),
+                    ),
                     # The current signed master, cached with the app's master data for exports
                     # without a download.
                     fetch_master=True,
@@ -2907,7 +3016,7 @@ class KnxGuiApp:
     def _render_progress_modal(self) -> None:
         # Without input the window drops to the idle refresh rate, at which a progress bar looks
         # frozen; it keeps redrawing at the active rate while work is in progress (in the browser
-        # view at a lower one: its animations move in steps anyway, every frame is sent).
+        # view twice a second: its animations move in steps that often, every frame is sent).
         idling = hello_imgui.get_runner_params().fps_idling
         idling.fps_idle = progress_fps() if self._progress_running else _FPS_IDLE
         if self._progress_requested:
@@ -2973,6 +3082,10 @@ class KnxGuiApp:
         """Attempt the import. Returns ``True`` if a password is required (or wrong) and the caller
         should prompt; ``False`` on success, cancel (``cancel`` set before the new project was
         installed) or any other failure (which is logged)."""
+        from xknxproject.exceptions import (
+            InvalidPasswordException,
+            XknxProjectException,
+        )
 
         def report(done: int, total: int, label: str = "") -> None:
             text = S.PROGRESS_DEVICES.format(done=done, total=total)
@@ -3257,7 +3370,11 @@ class KnxGuiApp:
                 # The import holds the shared IO lock while it writes (per-frame catalog reads
                 # bail meanwhile), not while it converts; then device resolution is rebuilt.
                 imported = self._catalog_service.import_product_source_contents(
-                    data, master, cancel=cancel, progress=self._conversion_progress
+                    data,
+                    master,
+                    cancel=cancel,
+                    progress=self._conversion_progress,
+                    parsed_share=self._parsed_share,
                 )
                 self._project_service.refresh_catalog_resolution(rebuild=True)
             except ImportCancelled:
@@ -3289,6 +3406,8 @@ class KnxGuiApp:
         Files that are not a product source are skipped."""
 
         def candidates() -> list[Path]:
+            from xknxeditor.prod.vd import is_vd_file
+
             return sorted(
                 p
                 for p in Path(folder).rglob("*")
@@ -3348,6 +3467,7 @@ class KnxGuiApp:
                             master,
                             cancel=cancel,
                             progress=self._conversion_progress,
+                            parsed_share=self._parsed_share,
                         )
                     except ImportCancelled:
                         break
@@ -3529,18 +3649,37 @@ class KnxGuiApp:
         copy first, unless ``consented`` (by default: when a password is given, as the password
         prompt is answered after that question)."""
 
-        def products(done: int, total: int) -> None:
+        # The application programs parsed, out of how many, and the share of their XML.
+        counted = [0, 0]
+        parsed: list[float | None] = [None]
+
+        def show_products() -> None:
+            done, total = counted
+            share = parsed[0]
+            if share is None and total:
+                share = done / total
             self.set_progress(
-                done / total if total else None,
+                share,
                 S.PROGRESS_PROJECT_PRODUCTS_COUNT.format(done=done, total=total)
                 if total
                 else S.PROGRESS_PROJECT_PRODUCTS,
                 note=S.PROGRESS_PROJECT_PRODUCTS_NOTE,
             )
 
+        def products(done: int, total: int) -> None:
+            counted[:] = [done, total]
+            if not total:
+                parsed[0] = None
+            show_products()
+
+        def products_parsed(share: float) -> None:
+            parsed[0] = share
+            show_products()
+
         def worker() -> None:
             self._project_service.build_progress = report
             self._project_service.product_import_progress = products
+            self._project_service.product_import_share = products_parsed
             try:
                 self._project_service.open(Path(path), password)
                 self._prepare_views()
@@ -3564,6 +3703,7 @@ class KnxGuiApp:
             finally:
                 self._project_service.build_progress = None
                 self._project_service.product_import_progress = None
+                self._project_service.product_import_share = None
 
         # Open on a worker thread behind the spinner: building a large project's device view is slow.
         # A network location asks for consent first (work on a local copy), then runs the worker.
@@ -4134,7 +4274,10 @@ class KnxGuiApp:
             self._log.info("loading knxprod", path=path)
             try:
                 imported = self._catalog_service.import_knxprod_contents(
-                    Path(path), cancel=cancel, progress=self._conversion_progress
+                    Path(path),
+                    cancel=cancel,
+                    progress=self._conversion_progress,
+                    parsed_share=self._parsed_share,
                 )
                 name = Path(path).name
                 if added := imported.products:
@@ -4175,6 +4318,8 @@ class KnxGuiApp:
                 )
 
         # A .vd1-.vd5 product database is converted first, which takes a while for a big one.
+        from xknxeditor.prod.vd import is_vd_file
+
         progress = (
             S.PROGRESS_CONVERT_VD if is_vd_file(path) else S.PROGRESS_LOAD_KNXPROD
         )
@@ -4189,6 +4334,11 @@ class KnxGuiApp:
         self.set_progress(
             done / total, S.PROGRESS_APPLICATION_PROGRAMS.format(done=done, total=total)
         )
+
+    def _parsed_share(self, share: float) -> None:
+        """Progress of a product import: the share of its application programs parsed; the
+        rest of the import (storing them in the catalog) follows."""
+        self.set_progress(share if share < 1 else None, S.PROGRESS_LOAD_KNXPROD)
 
     def _sync_device_section(self) -> None:
         """While a space is selected in the Buildings tree, an area or a line in the Topology tree,
@@ -4798,14 +4948,15 @@ class KnxGuiApp:
             | imgui.TableFlags_.scroll_y
             | imgui.TableFlags_.no_saved_settings
         )
-        height = min(px(380.0), text_table_height(len(rows)))
+        table_width = self._product_table_width(rows)
+        height = min(px(380.0), text_table_height(len(rows), table_width))
         # Its own table per import result: the widths follow each one's content.
         if not begin_data_table(
             f"##product_import_{id(rows)}",
             len(columns),
             flags,
             imgui.ImVec2(0.0, height),
-            min_width=self._product_table_width(rows),
+            min_width=table_width,
         ):
             return
         for (label, _get, stretch, cap), width in zip(columns, widths, strict=True):
@@ -4934,7 +5085,9 @@ class KnxGuiApp:
             if imgui.begin_child("##update-notes", px_vec2(0.0, 220.0), True):
                 # The release notes are Markdown: short sections of short items, laid out closer
                 # than help pages.
-                render_markdown(info.notes, COMPACT_MARKDOWN)
+                render_markdown(
+                    info.notes, COMPACT_MARKDOWN, self._update_notes_selection
+                )
             imgui.end_child()
         if host.home_assistant():
             # Home Assistant updates the editor with its integration.
@@ -5452,6 +5605,11 @@ class KnxGuiApp:
             self._compact_result = None
             imgui.close_current_popup()
         end_dialog()
+
+    def release_unused_parameters(self) -> None:
+        """Release the evaluated parameters no panel or tool used in the last frame, outside the
+        selection (once per frame, before it starts; see Settings > General > Memory Use)."""
+        self._project_service.release_unused_dynamic_ui()
 
     def note_input(self) -> None:
         """Note the time when the last frame had input: the mouse moved, scrolled or held, a key
@@ -6019,29 +6177,21 @@ class KnxGuiApp:
 
         def _export() -> None:
             stage(S.EXPORT_STAGE_BUNDLE)
-            extra_files: dict[str, bytes] = {}
-            master_xml: bytes | None = None
-            try:
-                bundle = collect_manufacturer_bundle(
-                    prepared.program_refs, self._catalog_service
-                )
-                extra_files, master_xml = bundle.extra_files, bundle.master_xml
-            except Exception as e:
-                self._log.warning(
-                    "manufacturer bundle failed", error=f"{type(e).__name__}: {e}"
-                )
             work: Path | None = None
             try:
                 work = Path(tempfile.mkdtemp(prefix="xknx_etsexport_"))
                 staged = work / Path(dest).name
-                stage(S.EXPORT_STAGE_WRITE)
                 result = export_knxproj(
                     prepared.source,
                     staged,
                     password=prepared.password,
                     schema=schema,
-                    extra_files=extra_files,
-                    master_xml=master_xml,
+                    catalog_sources=partial(
+                        catalog_export_sources,
+                        catalog=self._catalog_service,
+                        log=self._log,
+                        on_collected=lambda: stage(S.EXPORT_STAGE_WRITE),
+                    ),
                     fetch_master=True,
                     master_cache_dir=config_dir(),
                     remove_unused_products=remove_unused,
@@ -7065,6 +7215,19 @@ class KnxGuiApp:
                 set=lambda enabled: self._set_update_check_enabled(bool(enabled)),
             ),
             Setting(
+                "memory_use",
+                lambda: S.SETTING_MEMORY_USE,
+                "choice",
+                get=self._memory_use,
+                set=lambda mode: self._set_memory_use(str(mode)),
+                choices=lambda: [
+                    ("automatic", S.MEMORY_USE_AUTOMATIC),
+                    ("low", S.MEMORY_USE_LOW),
+                    ("high", S.MEMORY_USE_HIGH),
+                ],
+                hint=lambda: S.SETTING_MEMORY_USE_HINT,
+            ),
+            Setting(
                 "open_last_project",
                 lambda: S.SETTING_OPEN_LAST_PROJECT,
                 "bool",
@@ -8012,6 +8175,8 @@ def _main() -> None:
     app.no_connect = no_connect(sys.argv)
     if no_bus_writes(sys.argv):
         app.block_bus_writes_this_start()
+    if log_frames(sys.argv):
+        app.log_frames()
     # Editors running already are offered first; --new-instance starts another without asking.
     if "--new-instance" not in sys.argv:
         app.running_editors = others()
@@ -8107,6 +8272,7 @@ def _main() -> None:
         # lists and trees, Escape leaves them.
         imgui.get_io().config_flags |= imgui.ConfigFlags_.nav_enable_keyboard
         app.note_input()
+        app.release_unused_parameters()
         if frame_db_profiler.enabled:
             app.watch_db_frame()
 

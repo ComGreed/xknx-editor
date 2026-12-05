@@ -1249,6 +1249,12 @@ msgstr "Interface navigateur ({url})"
 msgid "{kind}: {project}"
 msgstr "{kind} : {project}"
 
+msgid "{kind}: {project}, bus writes blocked"
+msgstr "{kind} : {project}, écritures sur le bus bloquées"
+
+msgid "Started now, this editor writes to the bus, unlike an editor above that blocks bus writes. To block them in this one too, start it with --no-bus-writes or turn on Block Bus Writes in Settings > Connection."
+msgstr "Démarré maintenant, cet éditeur écrit sur le bus, contrairement à un éditeur ci-dessus qui bloque les écritures sur le bus. Pour les bloquer aussi dans celui-ci, démarrez-le avec --no-bus-writes ou activez « Bloquer les écritures sur le bus » dans Réglages > Connexion."
+
 msgid "Switch to It"
 msgstr "Y basculer"
 
@@ -1574,7 +1580,7 @@ msgid "Export Method"
 msgstr "Export Method"
 
 msgid "Automatic"
-msgstr "Automatic"
+msgstr "Automatique"
 
 msgid "Importing the project's product data…"
 msgstr "Importation des données produit du projet…"
@@ -1703,6 +1709,7 @@ msgstr "Recherche"
 
 msgid "All tools lists every tool to the AI tool. Search lists only a search for the tools and one that calls them, for AI models whose context is too small for the whole list. Tool catalog adds a compact inventory of every tool. An AI tool sees a change once it reconnects."
 msgstr "Tous les outils présente chaque outil à l’outil d’IA. Recherche ne présente qu’une recherche des outils et un outil qui les appelle, pour les modèles d’IA dont le contexte est trop petit pour la liste complète. Catalogue des outils ajoute un inventaire compact de tous les outils. Un outil d’IA voit le changement dès qu’il se reconnecte."
+
 msgid "Delete"
 msgstr "Supprimer"
 
@@ -1739,6 +1746,17 @@ msgstr "Si aucun projet n'est indiqué au démarrage, ouvre le dernier projet ou
 msgid "Tool catalog"
 msgstr "Catalogue des outils"
 
+msgid "Memory Use"
+msgstr "Utilisation de la mémoire"
+
+msgid "Low"
+msgstr "Faible"
+
+msgid "High"
+msgstr "Élevée"
+
+msgid "How much stays loaded to switch between devices quickly. Automatic sizes it from the memory free at the start; Low suits a small computer such as a Raspberry Pi, High a computer with plenty of memory."
+msgstr "Ce qui reste chargé pour passer rapidement d'un appareil à l'autre. Automatique l'adapte à la mémoire libre au démarrage ; Faible convient à un petit ordinateur comme un Raspberry Pi, Élevée à un ordinateur disposant de beaucoup de mémoire."
+
 msgid "Without Password"
 msgstr "Sans mot de passe"
-
